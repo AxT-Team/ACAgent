@@ -7,7 +7,7 @@ ACAgent 把 **主机探针**（类似 Nezha Agent：CPU / 内存 / 磁盘 / 网�
 面向 10～20 台服务器的中小规模场景，后端使用 Go，前端使用 React。
 
 > **项目状态：设计阶段。** 当前仓库包含设计文档，代码按 [里程碑](#路线图) 逐步实现。
-> 下文中的安装、配置示例为规划中的形态，以最终实现为准。
+> 当前为 MVP（M1–M4 主体已实现），接口和配置在 1.0 前可能调整。
 
 ---
 
@@ -17,8 +17,8 @@ ACAgent 把 **主机探针**（类似 Nezha Agent：CPU / 内存 / 磁盘 / 网�
 - [设计原则：没有远程执行](#设计原则没有远程执行)
 - [不做什么](#不做什么)
 - [架构](#架构)
-- [快速开始（规划）](#快速开始规划)
-- [配置示例（规划）](#配置示例规划)
+- [快速开始](#快速开始)
+- [配置示例](#配置示例)
 - [通过 CDN 部署](#通过-cdn-部署)
 - [安全](#安全)
 - [仓库结构](#仓库结构)
@@ -112,7 +112,7 @@ flowchart LR
 
 完整设计见 [docs/DESIGN.md](docs/DESIGN.md)。
 
-## 快速开始（规划）
+## 快速开始
 
 ### 1. 部署 Server
 
@@ -123,43 +123,49 @@ flowchart LR
 sudo install -m 0755 acserver /usr/local/bin/acserver
 sudo mkdir -p /etc/acserver /var/lib/acserver
 
-# 创建管理员（交互式输入密码）
-sudo acserver admin create --username admin --config /etc/acserver/config.yaml
+# 配置模板见 deploy/server.example.yaml，首次启动时用 admin.password 创建管理员
+sudo cp deploy/server.example.yaml /etc/acserver/config.yaml
 
-# 启动（建议使用 deploy/systemd/acserver.service）
-sudo acserver serve --config /etc/acserver/config.yaml
+# 启动（建议使用 deploy/acserver.service）
+sudo acserver -config /etc/acserver/config.yaml
+
+# 忘记密码时重置
+sudo acserver passwd -config /etc/acserver/config.yaml admin
 ```
 
 Docker 方式：
 
 ```bash
+docker build -f deploy/Dockerfile -t acserver .
 docker run -d --name acserver \
   -p 8080:8080 \
-  -v /opt/acserver:/var/lib/acserver \
-  ghcr.io/axt-team/acserver:latest
+  -v /opt/acserver/config.yaml:/etc/acserver/config.yaml:ro \
+  -v /opt/acserver/data:/data \
+  acserver
+# 容器内 config.yaml 需设置 listen: ":8080"、data_dir: "/data"
 ```
 
 然后用 Caddy / Nginx 或 CDN 为其提供 HTTPS，访问管理后台。
 
 ### 2. 添加主机并安装 Agent
 
-在管理后台 **Agent 管理 → 新增主机**，面板会生成一条安装命令，在目标服务器上执行：
+在管理后台 **主机 → 添加主机**，面板会生成一条安装命令，在目标服务器上执行：
 
 ```bash
 curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
-  --endpoint wss://probe.example.com/api/agent/ws \
+  --endpoint wss://probe.example.com/agent/ws \
   --token aca_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-安装脚本会：下载二进制 → 校验 SHA-256 → 创建 `acagent` 用户 → 写入配置 → 安装并启动 systemd 服务。
+安装脚本会：下载二进制 →（存在 .sha256 时）校验 SHA-256 → 写入配置 → 安装并启动 systemd 服务（DynamicUser 沙箱，仅保留 CAP_NET_RAW）。
 
-升级：重新执行同一条安装命令。卸载：`sudo bash install.sh --uninstall`。
+升级：重新执行同一条安装命令。卸载：`curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --uninstall`。
 
 ### 3. 配置通知
 
 在 **通知渠道** 中添加 Telegram Bot 或 SMTP 邮箱，点击"发送测试消息"确认可用，然后在 **告警规则** 中关联渠道。
 
-## 配置示例（规划）
+## 配置示例
 
 ### Server：`/etc/acserver/config.yaml`
 
@@ -197,7 +203,7 @@ status_page:
 server:
   endpoints:
     - wss://probe-direct.example.com/api/agent/ws
-    - wss://probe.example.com/api/agent/ws
+    - wss://probe.example.com/agent/ws
   selection: auto                # auto：测速择优；ordered：按顺序优先
   token: aca_xxxxxxxxxxxxxxxxxxxxxxxx
 
@@ -238,7 +244,7 @@ buffer:
 
 ## 仓库结构
 
-规划中的目录布局：
+目录布局：
 
 ```text
 cmd/acagent/        Agent 入口
@@ -254,37 +260,40 @@ docs/               设计文档
 
 ## 开发
 
-> 代码尚未提交，以下为规划中的开发流程。
-
-依赖：Go（最新稳定版）、Node.js 20+、`protoc` 与 `protoc-gen-go`、`golangci-lint`。
+依赖：Go 1.26+、Node.js 22+、`protoc` 与 `protoc-gen-go`（仅修改协议时需要）。
 
 ```bash
 make proto        # 生成 Protobuf 代码
 make web          # 构建前端（输出到 web/dist，供 go:embed 使用）
-make build        # 构建 acserver 与 acagent
-make test         # 运行测试
-make lint         # golangci-lint（含禁止 Agent 引入 os/exec 的 depguard 规则）+ ESLint
-make fmt-check    # 检查 gofmt / Prettier 格式
+make build        # 构建 bin/acserver 与 bin/acagent（CGO_ENABLED=0）
+make test         # 运行 Go 测试
+make lint         # go vet + Agent 禁用 os/exec 检查 + 前端类型检查
+make fmt-check    # 检查 gofmt
 ```
+
+`scripts/check-agent-imports.sh` 会检查 Agent 的一方代码没有引入 `os/exec` / `plugin`。第三方依赖 gopsutil 的内部包链接了 `os/exec`（少数平台兜底逻辑），ACAgent 自身不会调用。
 
 本地联调：
 
 ```bash
-cd web && npm run dev                                    # 前端开发服务器，代理 API 到 8080
-go run ./cmd/acserver serve --config ./dev/server.yaml   # 本地 Server
-go run ./cmd/acagent --config ./dev/agent.yaml           # 本地 Agent
+go run ./cmd/acserver -config ./dev/server.yaml   # 本地 Server，默认 127.0.0.1:8080
+cd web && npm run dev                             # 前端开发服务器 :5173，代理 /api 到 ACSERVER_URL
+go run ./cmd/acagent -config ./dev/agent.yaml     # 本地 Agent，endpoint 可用 ws://127.0.0.1:8080/agent/ws
+go run ./cmd/acserver passwd -config ./dev/server.yaml admin   # 重置管理员密码
 ```
+
+配置模板见 `deploy/server.example.yaml`、`deploy/agent.example.yaml`。
 
 ## 路线图
 
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
-| M0 设计 | 设计文档、协议草案、安全模型 | 进行中 |
-| M1 骨架 | Agent 采集 + WSS 上报，Server 网关 + 实时 Hub，最简概览页 | 计划中 |
-| M2 存储与面板 | SQLite、降采样、历史曲线、登录 / TOTP、Agent 管理与一键安装 | 计划中 |
-| M3 可用性监控 | HTTP / TCP / ICMP / DNS / TLS / Push，Server 与 Agent 执行 | 计划中 |
-| M4 告警通知 | 规则引擎、Telegram / 邮件、维护窗口、月流量 | 计划中 |
-| M5 打磨 | 状态页、多入口择优、备用 HTTPS 通道、备份、Docker、文档 | 计划中 |
+| M0 设计 | 设计文档、协议草案、安全模型 | 完成 |
+| M1 骨架 | Agent 采集 + WSS 上报，Server 网关 + 实时 Hub，最简概览页 | 完成 |
+| M2 存储与面板 | SQLite、降采样、历史曲线、登录 / TOTP、Agent 管理与一键安装 | 完成（TOTP 未做） |
+| M3 可用性监控 | HTTP / TCP / ICMP / DNS / TLS / Push，Server 与 Agent 执行 | 完成 |
+| M4 告警通知 | 规则引擎、Telegram / 邮件、维护窗口、月流量 | 规则与通知完成，维护窗口 / 月流量未做 |
+| M5 打磨 | 状态页、多入口择优、备用 HTTPS 通道、备份、Docker、文档 | 状态页 / 多入口 / Docker 完成，其余未做 |
 | v2 | 多地监控仲裁、更多平台、PostgreSQL 存储 | 待定 |
 
 ## 文档
@@ -292,7 +301,7 @@ go run ./cmd/acagent --config ./dev/agent.yaml           # 本地 Agent
 | 文档 | 内容 |
 | --- | --- |
 | [docs/DESIGN.md](docs/DESIGN.md) | 整体设计：目标边界、架构、组件、传输、存储、监控、告警、前端、可靠性、部署、选型、里程碑 |
-| [docs/PROTOCOL.md](docs/PROTOCOL.md) | Agent ↔ Server 通信协议与 Protobuf 定义草案 |
+| [docs/PROTOCOL.md](docs/PROTOCOL.md) | Agent ↔ Server 通信协议与 Protobuf 定义 |
 | [docs/SECURITY.md](docs/SECURITY.md) | 威胁模型与安全措施 |
 
 ## 许可证

@@ -1,0 +1,157 @@
+// Package auth implements password hashing and cookie sessions.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/argon2"
+
+	"github.com/AxT-Team/ACAgent/internal/server/store"
+)
+
+const (
+	CookieName = "acs_session"
+	sessionTTL = 7 * 24 * time.Hour
+
+	argonTime    = 2
+	argonMemory  = 64 * 1024
+	argonThreads = 2
+	argonKeyLen  = 32
+)
+
+type ctxKey struct{}
+
+// HashPassword returns an encoded argon2id hash.
+func HashPassword(password string) string {
+	salt := RandomBytes(16)
+	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonTime, argonThreads,
+		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
+}
+
+func VerifyPassword(encoded, password string) bool {
+	parts := strings.Split(encoded, "$")
+	if len(parts) != 6 || parts[1] != "argon2id" {
+		return false
+	}
+	var memory, iterations uint32
+	var threads uint8
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &iterations, &threads); err != nil {
+		return false
+	}
+	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
+	if err != nil {
+		return false
+	}
+	want, err := base64.RawStdEncoding.DecodeString(parts[5])
+	if err != nil {
+		return false
+	}
+	got := argon2.IDKey([]byte(password), salt, iterations, memory, threads, uint32(len(want)))
+	return subtle.ConstantTimeCompare(got, want) == 1
+}
+
+func RandomBytes(n int) []byte {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return b
+}
+
+// RandomToken returns a URL-safe random string.
+func RandomToken(n int) string {
+	return base64.RawURLEncoding.EncodeToString(RandomBytes(n))
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+type Manager struct {
+	store  *store.Store
+	secure bool
+}
+
+func NewManager(st *store.Store, secureCookie bool) *Manager {
+	return &Manager{store: st, secure: secureCookie}
+}
+
+func (m *Manager) Login(ctx context.Context, w http.ResponseWriter, username, password string) (*store.User, error) {
+	u, err := m.store.UserByName(ctx, username)
+	if err != nil {
+		VerifyPassword(HashPassword("dummy"), password) // keep timing similar
+		return nil, errors.New("invalid credentials")
+	}
+	if !VerifyPassword(u.PasswordHash, password) {
+		return nil, errors.New("invalid credentials")
+	}
+
+	token := RandomToken(32)
+	expires := time.Now().Add(sessionTTL)
+	if err := m.store.CreateSession(ctx, hashToken(token), u.ID, expires.UnixMilli()); err != nil {
+		return nil, err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: CookieName, Value: token, Path: "/", Expires: expires,
+		HttpOnly: true, Secure: m.secure, SameSite: http.SameSiteStrictMode,
+	})
+	return u, nil
+}
+
+func (m *Manager) Logout(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(CookieName); err == nil {
+		_ = m.store.DeleteSession(ctx, hashToken(c.Value))
+	}
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
+}
+
+func (m *Manager) userFromRequest(r *http.Request) (*store.User, error) {
+	c, err := r.Cookie(CookieName)
+	if err != nil {
+		return nil, err
+	}
+	return m.store.SessionUser(r.Context(), hashToken(c.Value))
+}
+
+// Require rejects unauthenticated requests and cross-site mutations.
+func (m *Manager) Require(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+			http.Error(w, `{"error":"cross-origin request rejected"}`, http.StatusForbidden)
+			return
+		}
+		u, err := m.userFromRequest(r)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
+	})
+}
+
+func UserFrom(ctx context.Context) *store.User {
+	u, _ := ctx.Value(ctxKey{}).(*store.User)
+	return u
+}
+
+func sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return r.Header.Get("X-Requested-With") == "acserver"
+	}
+	host := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
+	return host == r.Host
+}

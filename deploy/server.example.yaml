@@ -1,0 +1,8 @@
+listen: "127.0.0.1:8080"
+data_dir: "/var/lib/acserver"
+# Public URL used when generating agent install commands.
+public_url: "https://probe.example.com"
+admin:
+  username: admin
+  # Only used to create the first admin when the database is empty.
+  password: "change-me"

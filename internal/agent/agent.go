@@ -1,0 +1,174 @@
+// Package agent wires collectors, prober and transport together.
+package agent
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/AxT-Team/ACAgent/internal/agent/buffer"
+	"github.com/AxT-Team/ACAgent/internal/agent/collector"
+	"github.com/AxT-Team/ACAgent/internal/agent/config"
+	"github.com/AxT-Team/ACAgent/internal/agent/prober"
+	"github.com/AxT-Team/ACAgent/internal/agent/transport"
+	pb "github.com/AxT-Team/ACAgent/proto/acagentv1"
+)
+
+const (
+	maxBoostInterval = 600 * time.Second
+	probeBatchWait   = 2 * time.Second
+	probeBatchSize   = 50
+)
+
+type Agent struct {
+	cfg       *config.Config
+	log       *slog.Logger
+	version   string
+	buf       *buffer.Buffer
+	collector *collector.Collector
+	prober    *prober.Scheduler
+
+	mu            sync.Mutex
+	interval      time.Duration
+	boostUntil    time.Time
+	intervalReset chan struct{}
+}
+
+func New(cfg *config.Config, version string, log *slog.Logger) *Agent {
+	return &Agent{
+		cfg:           cfg,
+		log:           log,
+		version:       version,
+		buf:           buffer.New(cfg.Buffer.MaxItems, cfg.Buffer.MaxAge),
+		collector:     collector.New(cfg.Collect),
+		interval:      cfg.Report.Interval,
+		intervalReset: make(chan struct{}, 1),
+	}
+}
+
+func (a *Agent) Run(ctx context.Context) error {
+	sched, err := prober.New(ctx, a.cfg.Probes, a.log.With("module", "prober"))
+	if err != nil {
+		return err
+	}
+	a.prober = sched
+
+	go a.collectLoop(ctx)
+	go a.probeLoop(ctx)
+
+	client := transport.New(a.cfg.Server, a.buf, a, a.version, a.log.With("module", "transport"))
+	client.Run(ctx)
+	return nil
+}
+
+func (a *Agent) collectLoop(ctx context.Context) {
+	a.collector.Sample(ctx) // prime rate counters
+	timer := time.NewTimer(a.currentInterval())
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.intervalReset:
+		case <-timer.C:
+			sample := a.collector.Sample(ctx)
+			seq := a.buf.NextSeq()
+			a.buf.Push(seq, &pb.Envelope{Body: &pb.Envelope_Metrics{Metrics: &pb.MetricsReport{
+				Seq:          seq,
+				Samples:      []*pb.MetricSample{sample},
+				DroppedCount: a.buf.TakeDropped(),
+			}}})
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(a.currentInterval())
+	}
+}
+
+func (a *Agent) probeLoop(ctx context.Context) {
+	var batch []*pb.ProbeResult
+	flush := time.NewTicker(probeBatchWait)
+	defer flush.Stop()
+	send := func() {
+		if len(batch) == 0 {
+			return
+		}
+		seq := a.buf.NextSeq()
+		a.buf.Push(seq, &pb.Envelope{Body: &pb.Envelope_ProbeResults{ProbeResults: &pb.ProbeResults{
+			Seq:     seq,
+			Results: batch,
+		}}})
+		batch = nil
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-a.prober.Results():
+			batch = append(batch, r)
+			if len(batch) >= probeBatchSize {
+				send()
+			}
+		case <-flush.C:
+			send()
+		}
+	}
+}
+
+func (a *Agent) currentInterval() time.Duration {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.boostUntil.IsZero() && time.Now().After(a.boostUntil) {
+		a.interval = a.cfg.Report.Interval
+		a.boostUntil = time.Time{}
+	}
+	return a.interval
+}
+
+// HelloInfo implements transport.Handler.
+func (a *Agent) HelloInfo() *pb.Hello {
+	return &pb.Hello{
+		TasksVersion: a.prober.Version(),
+		HostInfo:     a.collector.HostInfo(context.Background()),
+	}
+}
+
+func (a *Agent) OnHelloAck(ack *pb.HelloAck) {
+	drift := time.Duration(ack.GetServerTimeUnixMs()-time.Now().UnixMilli()) * time.Millisecond
+	if drift > 30*time.Second || drift < -30*time.Second {
+		a.log.Warn("clock drift detected", "drift", drift)
+	}
+}
+
+func (a *Agent) OnTaskSync(sync *pb.TaskSync) {
+	a.prober.Sync(sync)
+}
+
+func (a *Agent) OnSetReportInterval(m *pb.SetReportInterval) {
+	interval := time.Duration(m.GetIntervalS()) * time.Second
+	duration := time.Duration(m.GetDurationS()) * time.Second
+	if interval < time.Second || interval > time.Minute {
+		return
+	}
+	duration = min(duration, maxBoostInterval)
+
+	a.mu.Lock()
+	if duration == 0 {
+		a.interval = a.cfg.Report.Interval
+		a.boostUntil = time.Time{}
+	} else {
+		a.interval = interval
+		a.boostUntil = time.Now().Add(duration)
+	}
+	a.mu.Unlock()
+
+	select {
+	case a.intervalReset <- struct{}{}:
+	default:
+	}
+}

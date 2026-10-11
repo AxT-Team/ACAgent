@@ -1,0 +1,196 @@
+syntax = "proto3";
+
+package acagent.v1;
+
+option go_package = "github.com/AxT-Team/ACAgent/proto/acagentv1";
+
+// ---------- 外层封装 ----------
+
+message Envelope {
+  oneof body {
+    // Agent -> Server
+    Hello hello = 1;
+    HostInfo host_info = 2;
+    MetricsReport metrics = 3;
+    ProbeResults probe_results = 4;
+    Ping ping = 5;
+
+    // Server -> Agent
+    HelloAck hello_ack = 16;
+    Ack ack = 17;
+    TaskSync task_sync = 18;
+    SetReportInterval set_report_interval = 19;
+    Pong pong = 20;
+  }
+}
+
+message EnvelopeBatch {
+  repeated Envelope items = 1;
+}
+
+// ---------- Agent -> Server ----------
+
+message Hello {
+  string agent_version = 1;
+  uint64 last_acked_seq = 2;
+  uint64 tasks_version = 3;
+  int64 agent_time_unix_ms = 4;
+  HostInfo host_info = 5;
+  string endpoint = 6;          // 当前使用的入口，便于面板展示
+  uint32 endpoint_rtt_ms = 7;
+}
+
+message HostInfo {
+  uint64 seq = 1;
+  string hostname = 2;
+  string os = 3;                // linux / freebsd / windows
+  string platform = 4;          // ubuntu 24.04 等
+  string kernel = 5;
+  string arch = 6;
+  string cpu_model = 7;
+  uint32 cpu_cores = 8;
+  uint64 mem_total = 9;
+  uint64 swap_total = 10;
+  uint64 disk_total = 11;
+  string virtualization = 12;
+  int64 boot_time_unix = 13;
+}
+
+message MetricsReport {
+  uint64 seq = 1;
+  repeated MetricSample samples = 2;
+  uint64 dropped_count = 3;
+}
+
+message MetricSample {
+  int64 ts_unix_ms = 1;
+  float cpu_percent = 2;
+  float load1 = 3;
+  float load5 = 4;
+  float load15 = 5;
+  uint64 mem_used = 6;
+  uint64 swap_used = 7;
+  uint64 disk_used = 8;
+  repeated DiskUsage disks = 9;
+  uint64 disk_read_bps = 10;
+  uint64 disk_write_bps = 11;
+  uint64 net_in_bps = 12;
+  uint64 net_out_bps = 13;
+  uint64 net_in_total = 14;     // 自开机以来累计
+  uint64 net_out_total = 15;
+  uint32 tcp_conns = 16;
+  uint32 udp_conns = 17;
+  uint32 process_count = 18;
+  uint64 uptime_seconds = 19;
+  repeated Temperature temperatures = 20;
+}
+
+message DiskUsage {
+  string mountpoint = 1;
+  uint64 used = 2;
+  uint64 total = 3;
+}
+
+message Temperature {
+  string sensor = 1;
+  float celsius = 2;
+}
+
+message ProbeResults {
+  uint64 seq = 1;
+  repeated ProbeResult results = 2;
+}
+
+message ProbeResult {
+  string task_id = 1;
+  int64 ts_unix_ms = 2;
+  bool ok = 3;
+  uint32 latency_ms = 4;
+  uint32 status_code = 5;       // http 状态码
+  float packet_loss = 6;        // icmp 丢包率 0~1
+  int64 cert_expire_unix = 7;   // tls 证书到期时间
+  string error = 8;             // 截断到 256 字节
+}
+
+message Ping {
+  int64 agent_time_unix_ms = 1;
+}
+
+// ---------- Server -> Agent ----------
+
+message HelloAck {
+  int64 server_time_unix_ms = 1;
+  uint32 report_interval_s = 2;
+  uint64 resume_from_seq = 3;
+  uint64 tasks_version = 4;
+}
+
+message Ack {
+  uint64 up_to_seq = 1;
+}
+
+message TaskSync {
+  uint64 version = 1;
+  repeated ProbeTask tasks = 2;
+}
+
+message ProbeTask {
+  string id = 1;
+  uint32 interval_s = 2;        // >= 20
+  uint32 timeout_s = 3;         // 1 ~ 30
+
+  oneof spec {
+    HttpSpec http = 10;
+    TcpSpec tcp = 11;
+    IcmpSpec icmp = 12;
+    DnsSpec dns = 13;
+    TlsSpec tls = 14;
+  }
+}
+
+message HttpSpec {
+  string url = 1;               // 仅 http / https
+  string method = 2;            // GET / HEAD / POST
+  map<string, string> headers = 3;
+  string body = 4;              // POST 时可选，<= 4 KB
+  uint32 expect_status_min = 5;
+  uint32 expect_status_max = 6;
+  string keyword = 7;
+  bool keyword_invert = 8;
+  bool follow_redirects = 9;    // 最多 5 次，且仅 http / https
+  bool ignore_tls_error = 10;
+}
+
+message TcpSpec {
+  string host = 1;
+  uint32 port = 2;
+}
+
+message IcmpSpec {
+  string host = 1;
+  uint32 count = 2;             // 1 ~ 10
+  float max_loss = 3;
+}
+
+message DnsSpec {
+  string name = 1;
+  string record_type = 2;       // A / AAAA / CNAME / MX / TXT / NS
+  string resolver = 3;          // 可选，host:port
+  string expect = 4;            // 可选
+}
+
+message TlsSpec {
+  string host = 1;
+  uint32 port = 2;
+  string sni = 3;
+  uint32 warn_days = 4;
+}
+
+message SetReportInterval {
+  uint32 interval_s = 1;        // 1 ~ 60
+  uint32 duration_s = 2;        // 生效时长，到期恢复默认；<= 600
+}
+
+message Pong {
+  int64 server_time_unix_ms = 1;
+}
