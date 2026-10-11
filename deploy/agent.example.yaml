@@ -1,0 +1,12 @@
+server:
+  endpoints:
+    - wss://probe.example.com/agent/ws
+    - wss://probe-cdn.example.com/agent/ws
+  # auto: pick the lowest-latency endpoint; ordered: use the first that works.
+  selection: auto
+  token: "<agent token from the panel>"
+probes:
+  enabled: true
+  # Agent-side deny list; the server cannot override it.
+  deny_cidrs:
+    - 169.254.0.0/16
