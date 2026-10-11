@@ -110,7 +110,7 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	go maintenance(ctx, cfg, st, log.With("module", "maintenance"))
 
 	secureCookie := strings.HasPrefix(cfg.PublicURL, "https://")
-	apiServer := api.New(cfg, st, h, monitors, auth.NewManager(st, secureCookie), notifier, web.Dist(), log.With("module", "api"))
+	apiServer := api.New(cfg, st, h, monitors, auth.NewManager(st, secureCookie, cfg.AllowedOrigins), notifier, web.Dist(), log.With("module", "api"))
 	gw := gateway.New(st, h, monitors, cfg.Agent.ReportIntervalS, apiServer.ClientIP, log.With("module", "gateway"))
 
 	mux := http.NewServeMux()

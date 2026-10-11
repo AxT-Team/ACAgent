@@ -11,13 +11,17 @@ import (
 )
 
 type Config struct {
-	Listen     string    `yaml:"listen"`
-	DataDir    string    `yaml:"data_dir"`
-	PublicURL  string    `yaml:"public_url"`
-	TrustProxy bool      `yaml:"trust_proxy"`
-	Admin      Admin     `yaml:"admin"`
-	Agent      Agent     `yaml:"agent"`
-	Retention  Retention `yaml:"retention"`
+	Listen     string `yaml:"listen"`
+	DataDir    string `yaml:"data_dir"`
+	PublicURL  string `yaml:"public_url"`
+	TrustProxy bool   `yaml:"trust_proxy"`
+	// Extra browser origins (host patterns, e.g. "*.example.com") allowed
+	// for write requests and the live WebSocket, for use behind proxies
+	// that rewrite the Host header.
+	AllowedOrigins []string  `yaml:"allowed_origins"`
+	Admin          Admin     `yaml:"admin"`
+	Agent          Agent     `yaml:"agent"`
+	Retention      Retention `yaml:"retention"`
 }
 
 type Admin struct {
