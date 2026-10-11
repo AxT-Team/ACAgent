@@ -11,7 +11,7 @@ import (
 // browserWS streams hub events (agent/monitor/alert) as JSON text frames.
 // It is read-only: messages from the browser are ignored.
 func (s *Server) browserWS(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: s.auth.AllowedOrigins()})
 	if err != nil {
 		return
 	}

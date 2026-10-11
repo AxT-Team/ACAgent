@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -80,12 +81,13 @@ func hashToken(token string) string {
 }
 
 type Manager struct {
-	store  *store.Store
-	secure bool
+	store   *store.Store
+	secure  bool
+	origins []string
 }
 
-func NewManager(st *store.Store, secureCookie bool) *Manager {
-	return &Manager{store: st, secure: secureCookie}
+func NewManager(st *store.Store, secureCookie bool, allowedOrigins []string) *Manager {
+	return &Manager{store: st, secure: secureCookie, origins: allowedOrigins}
 }
 
 func (m *Manager) Login(ctx context.Context, w http.ResponseWriter, username, password string) (*store.User, error) {
@@ -128,7 +130,7 @@ func (m *Manager) userFromRequest(r *http.Request) (*store.User, error) {
 // Require rejects unauthenticated requests and cross-site mutations.
 func (m *Manager) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !m.sameOrigin(r) {
 			http.Error(w, `{"error":"cross-origin request rejected"}`, http.StatusForbidden)
 			return
 		}
@@ -147,11 +149,30 @@ func UserFrom(ctx context.Context) *store.User {
 	return u
 }
 
-func sameOrigin(r *http.Request) bool {
+func (m *Manager) sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return r.Header.Get("X-Requested-With") == "acserver"
 	}
 	host := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
-	return host == r.Host
+	if host == r.Host {
+		return true
+	}
+	return MatchOrigin(m.origins, host)
+}
+
+// AllowedOrigins returns the configured extra origin patterns.
+func (m *Manager) AllowedOrigins() []string {
+	return m.origins
+}
+
+// MatchOrigin reports whether host matches one of the path.Match patterns.
+func MatchOrigin(patterns []string, host string) bool {
+	for _, p := range patterns {
+		ok, err := path.Match(strings.ToLower(p), strings.ToLower(host))
+		if err == nil && ok {
+			return true
+		}
+	}
+	return false
 }
