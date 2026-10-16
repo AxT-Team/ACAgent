@@ -1,33 +1,28 @@
 import type { ReactNode } from "react";
 
-export type Tone = "blue" | "green" | "red" | "amber" | "violet" | "gray";
-
 interface StatCardProps {
   label: string;
-  caption?: string;
+  icon?: ReactNode;
   value: ReactNode;
   unit?: string;
-  hint?: ReactNode;
-  pill?: ReactNode;
-  pillTone?: Tone;
-  inverse?: boolean;
+  visual?: ReactNode;
+  foot?: ReactNode;
+  valueColor?: string;
 }
 
-export function StatCard({ label, caption, value, unit, hint, pill, pillTone = "gray", inverse }: StatCardProps) {
+export function StatCard({ label, icon, value, unit, visual, foot, valueColor }: StatCardProps) {
   return (
-    <div className={`stat ${inverse ? "inverse" : ""}`}>
-      <div className="stat-top">
-        <span className="stat-label">{label}</span>
-        {caption && <span className="stat-caption">{caption}</span>}
+    <div className="stat">
+      <div className="stat-label">
+        {icon}
+        {label}
       </div>
-      <div className="stat-value">
+      <div className="stat-value" style={valueColor ? { color: valueColor } : undefined}>
         {value}
-        {unit && <small>{unit}</small>}
+        {unit && <span className="stat-unit">{unit}</span>}
       </div>
-      <div className="stat-hint">
-        {pill !== undefined && <span className={`pill tone-${pillTone}`}>{pill}</span>}
-        <span className="ellipsis">{hint}</span>
-      </div>
+      {visual && <div className="stat-visual">{visual}</div>}
+      {foot && <div className="stat-foot">{foot}</div>}
     </div>
   );
 }

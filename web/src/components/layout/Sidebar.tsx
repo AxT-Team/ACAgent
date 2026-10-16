@@ -1,31 +1,10 @@
-import { Activity, BellRing, ExternalLink, LayoutGrid, LogOut, Send, Server } from "lucide-react";
+import { ExternalLink, LogOut, Search } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
-
-interface NavEntry {
-  to: string;
-  label: string;
-  icon: typeof LayoutGrid;
-  end?: boolean;
-}
-
-const groups: { label: string; items: NavEntry[] }[] = [
-  {
-    label: "Workspace",
-    items: [
-      { to: "/", label: "概览", icon: LayoutGrid, end: true },
-      { to: "/hosts", label: "主机", icon: Server },
-      { to: "/monitors", label: "可用性监控", icon: Activity },
-    ],
-  },
-  {
-    label: "Alerting",
-    items: [
-      { to: "/alerts", label: "告警中心", icon: BellRing },
-      { to: "/channels", label: "通知渠道", icon: Send },
-    ],
-  },
-];
+import { Kbd } from "../ui/Kbd";
+import { Logo } from "../ui/Logo";
+import { openCommandMenu } from "./CommandMenu";
+import { navGroups } from "./nav";
 
 interface SidebarProps {
   firing: number;
@@ -42,24 +21,19 @@ export function Sidebar({ firing, hosts, monitors }: SidebarProps) {
 
   return (
     <aside className="sidebar">
-      <div className="brand">
-        <div className="brand-logo">
-          ACAgent<span className="dot-accent">.</span>
-        </div>
-        <span className="tag">Console</span>
+      <div className="sb-brand">
+        <Logo />
+        <span className="env">Console</span>
       </div>
 
-      <div className="workspace">
-        <div className="workspace-logo">A</div>
-        <div style={{ minWidth: 0 }}>
-          <div className="workspace-name ellipsis">AxT Infrastructure</div>
-          <div className="workspace-sub">
-            {hosts} hosts · {monitors} checks
-          </div>
-        </div>
-      </div>
+      <button type="button" className="sb-search" onClick={openCommandMenu}>
+        <Search size={14} />
+        <span>搜索或跳转</span>
+        <Kbd>Ctrl</Kbd>
+        <Kbd>K</Kbd>
+      </button>
 
-      {groups.map((g) => (
+      {navGroups.map((g) => (
         <nav className="nav-group" key={g.label}>
           <div className="nav-label">{g.label}</div>
           {g.items.map((item) => (
@@ -69,10 +43,10 @@ export function Sidebar({ firing, hosts, monitors }: SidebarProps) {
               end={item.end}
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
             >
-              <item.icon size={16} strokeWidth={1.75} />
+              <item.icon size={15} strokeWidth={1.75} />
               {item.label}
-              {item.to === "/alerts" && firing > 0 && <span className="count">{firing}</span>}
-              {counts[item.to] !== undefined && <span className="count muted">{counts[item.to]}</span>}
+              {item.to === "/alerts" && firing > 0 && <span className="nav-count hot">{firing}</span>}
+              {counts[item.to] !== undefined && <span className="nav-count">{counts[item.to]}</span>}
             </NavLink>
           ))}
         </nav>
@@ -81,19 +55,21 @@ export function Sidebar({ firing, hosts, monitors }: SidebarProps) {
       <nav className="nav-group">
         <div className="nav-label">Public</div>
         <a className="nav-item" href="/status" target="_blank" rel="noreferrer">
-          <ExternalLink size={16} strokeWidth={1.75} />
+          <ExternalLink size={15} strokeWidth={1.75} />
           公开状态页
         </a>
       </nav>
 
-      <div className="sidebar-foot">
+      <div className="sb-foot">
         <div className="avatar">{user?.username.slice(0, 1).toUpperCase()}</div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="ellipsis">{user?.username}</div>
-          <div className="workspace-sub">Owner</div>
+          <div className="ellipsis" style={{ fontWeight: 500 }}>
+            {user?.username}
+          </div>
+          <div className="small muted">管理员</div>
         </div>
-        <button className="btn btn-ghost btn-icon" title="退出登录" onClick={() => void logout()}>
-          <LogOut size={15} />
+        <button type="button" className="btn btn-ghost btn-icon btn-sm" title="退出登录" onClick={() => void logout()}>
+          <LogOut size={14} />
         </button>
       </div>
     </aside>

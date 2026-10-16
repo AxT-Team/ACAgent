@@ -1,48 +1,52 @@
-import { ArrowDown, ArrowUp, Clock, Cpu } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Agent } from "../api/types";
-import { duration, pct, rate } from "../lib/format";
-import { OnlineBadge } from "./ui/Badge";
+import { ago, duration, pct, rate } from "../lib/format";
 import { Progress } from "./ui/Progress";
+import { Sparkline } from "./ui/Sparkline";
+import { StatusIcon } from "./ui/StatusIcon";
 
-export function HostCard({ agent }: { agent: Agent }) {
-  const l = agent.state.latest;
+interface HostCardProps {
+  agent: Agent;
+  history: number[];
+}
+
+export function HostCard({ agent, history }: HostCardProps) {
+  const state = agent.state;
+  const latest = state.latest;
   const info = agent.host_info;
-  const online = agent.state.online;
+  const online = state.online;
+
   return (
-    <Link to={`/hosts/${agent.id}`} className={`card host-card ${online ? "" : "offline"}`}>
+    <Link to={`/hosts/${agent.id}`} className={`host-card ${online ? "" : "offline"}`}>
       <div className="row between" style={{ alignItems: "flex-start" }}>
         <div style={{ minWidth: 0 }}>
-          <div className="row">
-            <span className="host-name ellipsis">{agent.name}</span>
-            {agent.group && <span className="chip">{agent.group}</span>}
+          <div className="lrow-title">
+            <StatusIcon state={online ? "up" : "offline"} />
+            <span className="ellipsis">{agent.name}</span>
           </div>
-          <div className="small muted ellipsis" style={{ marginTop: 4 }}>
-            {info.platform || "等待 Agent 首次连接"} {info.arch && `· ${info.arch}`}
+          <div className="lrow-sub ellipsis">
+            {info.platform || "未知系统"} · {info.arch} · {info.cpu_cores} 核
           </div>
         </div>
-        <OnlineBadge online={online} />
+        <Sparkline values={history} max={100} width={72} />
       </div>
-
-      <div className="host-meters">
-        <Progress label="CPU" value={l?.cpu ?? 0} />
-        <Progress label="MEM" value={pct(l?.mem_used, info.mem_total)} />
-        <Progress label="DISK" value={pct(l?.disk_used, info.disk_total)} />
+      <div className="meters">
+        <Progress label="CPU" value={latest?.cpu ?? 0} />
+        <Progress label="MEM" value={pct(latest?.mem_used, info.mem_total)} />
+        <Progress label="DISK" value={pct(latest?.disk_used, info.disk_total)} />
       </div>
-
-      <div className="host-foot">
+      <div className="host-card-foot">
         <span>
-          <ArrowDown size={12} /> {rate(l?.net_in)}
-        </span>
-        <span>
-          <ArrowUp size={12} /> {rate(l?.net_out)}
+          <ArrowDown size={12} />
+          {rate(latest?.net_in)}
         </span>
         <span>
-          <Cpu size={12} /> {l ? l.load1.toFixed(2) : "-"}
+          <ArrowUp size={12} />
+          {rate(latest?.net_out)}
         </span>
-        <span style={{ marginLeft: "auto" }}>
-          <Clock size={12} /> {duration(l?.uptime)}
-        </span>
+        <span className="spacer" />
+        <span>{online ? duration(latest?.uptime) : ago(state.last_seen || agent.last_seen_at)}</span>
       </div>
     </Link>
   );

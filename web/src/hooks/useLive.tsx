@@ -5,13 +5,17 @@ interface LiveValue {
   connected: boolean;
   agents: Record<string, AgentState>;
   monitors: Record<number, MonitorStatus>;
+  history: Record<string, number[]>;
   alertTick: number;
 }
+
+const HISTORY_SIZE = 48;
 
 const LiveContext = createContext<LiveValue>({
   connected: false,
   agents: {},
   monitors: {},
+  history: {},
   alertTick: 0,
 });
 
@@ -22,6 +26,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     connected: false,
     agents: {},
     monitors: {},
+    history: {},
     alertTick: 0,
   });
 
@@ -42,11 +47,19 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         const event = JSON.parse(msg.data as string);
         setValue((v) => {
           switch (event.type) {
-            case "agent":
+            case "agent": {
+              const cpu: number | undefined = event.data.latest?.cpu;
+              const previous = v.history[event.data.id] ?? [];
+              const history =
+                cpu === undefined
+                  ? v.history
+                  : { ...v.history, [event.data.id]: [...previous, cpu].slice(-HISTORY_SIZE) };
               return {
                 ...v,
                 agents: { ...v.agents, [event.data.id]: event.data },
+                history,
               };
+            }
             case "monitor":
               return {
                 ...v,

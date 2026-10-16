@@ -1,47 +1,129 @@
-import { BellRing, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import {
+  Activity,
+  BellRing,
+  Cpu,
+  Gauge,
+  HardDrive,
+  MemoryStick,
+  Pencil,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  WifiOff,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { Agent, AlertEvent, AlertKind, AlertRule, Channel, Monitor } from "../api/types";
-import { Badge } from "../components/ui/Badge";
-import { Card } from "../components/ui/Card";
+import { useConfirm } from "../components/feedback/Confirm";
+import { useToast } from "../components/feedback/Toast";
 import { Empty } from "../components/ui/Empty";
 import { Field, Segmented } from "../components/ui/Field";
+import { ListGroup } from "../components/ui/ListGroup";
 import { Modal } from "../components/ui/Modal";
+import { StatusIcon } from "../components/ui/StatusIcon";
+import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
-import { dateTime } from "../lib/format";
+import { dateTime, duration } from "../lib/format";
 
-const kinds: Record<AlertKind, { label: string; unit?: string; monitor?: boolean }> = {
-  offline: { label: "主机离线" },
-  cpu: { label: "CPU 使用率", unit: "%" },
-  mem: { label: "内存使用率", unit: "%" },
-  disk: { label: "磁盘使用率", unit: "%" },
-  load: { label: "Load1" },
-  monitor_down: { label: "监控故障", monitor: true },
-  cert_expiry: { label: "证书剩余天数", unit: "天", monitor: true },
+interface KindMeta {
+  label: string;
+  key: string;
+  icon: typeof Cpu;
+  unit?: string;
+  monitor?: boolean;
+  threshold?: boolean;
+}
+
+const kinds: Record<AlertKind, KindMeta> = {
+  offline: { label: "主机离线", key: "offline", icon: WifiOff },
+  cpu: { label: "CPU", key: "cpu", icon: Cpu, unit: "%", threshold: true },
+  mem: { label: "内存", key: "mem", icon: MemoryStick, unit: "%", threshold: true },
+  disk: { label: "磁盘", key: "disk", icon: HardDrive, unit: "%", threshold: true },
+  load: { label: "Load1", key: "load1", icon: Gauge, threshold: true },
+  monitor_down: { label: "监控故障", key: "down", icon: Activity, monitor: true },
+  cert_expiry: { label: "证书到期", key: "cert_days", icon: ShieldAlert, unit: "d", monitor: true, threshold: true },
+};
+
+function seconds(s: number): string {
+  return s % 60 === 0 ? `${s / 60}m` : `${s}s`;
+}
+
+function Condition({ rule }: { rule: AlertRule }) {
+  const k = kinds[rule.kind];
+  if (!k.threshold) {
+    return (
+      <span className="cond">
+        {k.key} <span className="op">≥</span> {seconds(rule.duration_s)}
+      </span>
+    );
+  }
+  return (
+    <span className="cond">
+      {k.key} <span className="op">{rule.kind === "cert_expiry" ? "<" : ">"}</span> {rule.threshold}
+      {k.unit ?? ""}
+      <span className="muted">for {seconds(rule.duration_s)}</span>
+    </span>
+  );
+}
+
+type Tab = "events" | "rules";
+
+const blank: Partial<AlertRule> = {
+  kind: "offline",
+  threshold: 0,
+  duration_s: 60,
+  enabled: true,
+  target: "",
+  channel_ids: [],
 };
 
 export function AlertsPage() {
   const live = useLive();
-  const [tab, setTab] = useState<"events" | "rules">("events");
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const [tab, setTab] = useState<Tab>("events");
   const events = useApi<AlertEvent[]>(`/api/alerts?t=${live.alertTick}`, 30000);
   const rules = useApi<AlertRule[]>("/api/alert-rules");
   const agents = useApi<Agent[]>("/api/agents");
   const monitors = useApi<Monitor[]>("/api/monitors");
   const channels = useApi<Channel[]>("/api/channels");
   const [editing, setEditing] = useState<Partial<AlertRule> | null>(null);
+  const eventList = events.data ?? [];
+  const ruleList = rules.data ?? [];
+  const firing = eventList.filter((e) => e.state === "firing");
+  const resolved = eventList.filter((e) => e.state !== "firing");
+
+  useEffect(() => {
+    if (params.get("new") === "1") {
+      setEditing({ ...blank });
+      setParams({}, { replace: true });
+    }
+  }, [params, setParams]);
 
   const targetName = (r: AlertRule) => {
     if (!r.target) {
       return kinds[r.kind].monitor ? "全部监控" : "全部主机";
     }
-    const list = kinds[r.kind].monitor ? monitors.data?.map((m) => ({ id: String(m.id), name: m.name })) : agents.data;
+    const list = kinds[r.kind].monitor
+      ? monitors.data?.map((m) => ({ id: String(m.id), name: m.name }))
+      : agents.data?.map((a) => ({ id: a.id, name: a.name }));
     return list?.find((x) => x.id === r.target)?.name ?? r.target;
   };
 
+  const toggle = async (r: AlertRule) => {
+    await api.put(`/api/alert-rules/${r.id}`, { ...r, enabled: !r.enabled });
+    toast(`${r.name} 已${r.enabled ? "停用" : "启用"}`);
+    void rules.reload();
+  };
+
   const remove = async (r: AlertRule) => {
-    if (window.confirm(`删除规则 ${r.name}？`)) {
+    const ok = await confirm({ title: `删除规则 ${r.name}`, confirm: "删除", danger: true });
+    if (ok) {
       await api.del(`/api/alert-rules/${r.id}`);
+      toast(`已删除 ${r.name}`);
       void rules.reload();
     }
   };
@@ -50,109 +132,109 @@ export function AlertsPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">(04) — Alerts</div>
           <h1 className="page-title">告警中心</h1>
-          <p className="page-sub">规则持续触发达到时长后告警，恢复时自动通知</p>
+          <p className="page-sub">条件持续满足达到设定时长后告警，恢复时自动通知，同一事件不会重复刷屏。</p>
         </div>
-        <div className="row">
-          <Segmented
-            options={[
-              { value: "events", label: "事件" },
-              { value: "rules", label: "规则" },
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
-          <button
-            className="btn btn-primary"
-            onClick={() =>
-              setEditing({
-                kind: "offline",
-                threshold: 0,
-                duration_s: 60,
-                enabled: true,
-                target: "",
-                channel_ids: [],
-              })
-            }
-          >
-            <Plus size={16} /> 新建规则
+        <div className="page-actions">
+          <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
+            <Plus size={14} />
+            新建规则
           </button>
         </div>
       </div>
 
-      {tab === "events" ? (
-        <Card title="告警事件" icon={<BellRing size={16} className="muted" />}>
-          {(events.data ?? []).length === 0 ? (
-            <Empty icon={<BellRing size={18} />} title="没有告警事件" />
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>状态</th>
-                  <th>内容</th>
-                  <th>规则</th>
-                  <th>开始</th>
-                  <th>恢复</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.data?.map((e) => (
-                  <tr key={e.id}>
-                    <td>
-                      <Badge tone={e.state === "firing" ? "red" : "green"} dot>
-                        {e.state === "firing" ? "告警中" : "已恢复"}
-                      </Badge>
-                    </td>
-                    <td>{e.message}</td>
-                    <td className="text-2">{e.rule_name}</td>
-                    <td className="text-2">{dateTime(e.started_at)}</td>
-                    <td className="text-2">{dateTime(e.resolved_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Card>
-      ) : (
-        <div className="grid grid-3">
-          {(rules.data ?? []).length === 0 && (
-            <div className="card" style={{ gridColumn: "1 / -1" }}>
-              <Empty
-                icon={<BellRing size={18} />}
-                title="还没有告警规则"
-                hint="例如：主机离线 60 秒、CPU 持续 5 分钟高于 90%"
-              />
-            </div>
-          )}
-          {rules.data?.map((r) => (
-            <div className="card card-body" key={r.id}>
-              <div className="row between">
-                <strong>{r.name}</strong>
-                <Badge tone={r.enabled ? "green" : "gray"}>{r.enabled ? "启用" : "停用"}</Badge>
-              </div>
-              <div className="text-2 small" style={{ marginTop: 8 }}>
-                {kinds[r.kind].label}
-                {kinds[r.kind].unit !== undefined || r.kind === "load"
-                  ? ` ${r.kind === "cert_expiry" ? "<" : ">"} ${r.threshold}${kinds[r.kind].unit ?? ""}`
-                  : ""}{" "}
-                · 持续 {r.duration_s}s
-              </div>
-              <div className="row between" style={{ marginTop: 14 }}>
-                <span className="chip">{targetName(r)}</span>
-                <div className="row">
-                  <button className="btn btn-ghost btn-icon" onClick={() => setEditing(r)}>
-                    <Pencil size={15} />
-                  </button>
-                  <button className="btn btn-ghost btn-icon" onClick={() => remove(r)}>
-                    <Trash2 size={15} />
-                  </button>
+      <div className="toolbar">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "events", label: "事件", count: eventList.length },
+            { value: "rules", label: "规则", count: ruleList.length },
+          ]}
+        />
+      </div>
+
+      {tab === "events" &&
+        (eventList.length === 0 ? (
+          <div className="card">
+            <Empty icon={<BellRing size={16} />} title="没有告警事件" hint="规则触发后，事件会出现在这里" />
+          </div>
+        ) : (
+          <div className="list-card">
+            {[
+              { title: "告警中", items: firing, icon: <StatusIcon state="down" /> },
+              { title: "已恢复", items: resolved, icon: <StatusIcon state="up" /> },
+            ]
+              .filter((g) => g.items.length > 0)
+              .map((g) => (
+                <ListGroup key={g.title} title={g.title} count={g.items.length} icon={g.icon}>
+                  {g.items.map((e) => (
+                    <EventRow key={e.id} event={e} />
+                  ))}
+                </ListGroup>
+              ))}
+          </div>
+        ))}
+
+      {tab === "rules" &&
+        (ruleList.length === 0 ? (
+          <div className="card">
+            <Empty
+              icon={<BellRing size={16} />}
+              title="还没有告警规则"
+              hint="例如：主机离线 60 秒、CPU 持续 5 分钟高于 90%、证书剩余不足 14 天"
+              action={
+                <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
+                  新建规则
+                </button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="list-card">
+            {ruleList.map((r) => {
+              const K = kinds[r.kind];
+              return (
+                <div key={r.id} className="lrow rule-row clickable" onClick={() => setEditing(r)}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="lrow-title">
+                      <K.icon size={14} className="muted" />
+                      <span className="ellipsis">{r.name}</span>
+                    </div>
+                    <div className="lrow-sub">{K.label}</div>
+                  </div>
+                  <div className="hide-sm">
+                    <Condition rule={r} />
+                  </div>
+                  <div className="hide-sm">
+                    <span className="chip">{targetName(r)}</span>
+                  </div>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch checked={r.enabled} onChange={() => void toggle(r)} />
+                  </div>
+                  <div className="lrow-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon btn-sm"
+                      onClick={() => setEditing(r)}
+                      title="编辑"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon btn-sm"
+                      onClick={() => remove(r)}
+                      title="删除"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        ))}
 
       {editing && (
         <RuleModal
@@ -161,12 +243,38 @@ export function AlertsPage() {
           monitors={monitors.data ?? []}
           channels={channels.data ?? []}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(name) => {
+            toast(`已保存 ${name}`);
             void rules.reload();
             setTab("rules");
           }}
         />
       )}
+    </div>
+  );
+}
+
+function EventRow({ event }: { event: AlertEvent }) {
+  const end = event.resolved_at || Date.now();
+  const lasted = duration(Math.max(60, (end - event.started_at) / 1000));
+  return (
+    <div className="lrow event-row">
+      <div style={{ minWidth: 0 }}>
+        <div className="lrow-title">
+          <StatusIcon state={event.state === "firing" ? "down" : "up"} />
+          <span className="ellipsis">{event.message}</span>
+        </div>
+        <div className="lrow-sub">{event.rule_name}</div>
+      </div>
+      <div className="hide-sm">
+        <span className="chip">{event.target_name || event.target || "-"}</span>
+      </div>
+      <div className="lrow-meta hide-sm" style={{ textAlign: "left" }}>
+        {dateTime(event.started_at)}
+      </div>
+      <div className="lrow-meta">
+        <div>{event.state === "firing" ? `已持续 ${lasted}` : `持续 ${lasted}`}</div>
+      </div>
     </div>
   );
 }
@@ -177,7 +285,7 @@ interface RuleModalProps {
   monitors: Monitor[];
   channels: Channel[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (name: string) => void;
 }
 
 function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleModalProps) {
@@ -190,120 +298,135 @@ function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleM
 
   const toggleChannel = (id: number) => {
     const ids = r.channel_ids ?? [];
-    setR({
-      ...r,
-      channel_ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
-    });
+    setR({ ...r, channel_ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] });
   };
 
   const save = async () => {
     try {
-      const body = {
-        ...r,
-        threshold: Number(r.threshold),
-        duration_s: Number(r.duration_s),
-      };
+      const body = { ...r, threshold: Number(r.threshold), duration_s: Number(r.duration_s) };
       if (r.id) {
         await api.put(`/api/alert-rules/${r.id}`, body);
       } else {
         await api.post("/api/alert-rules", body);
       }
-      onSaved();
+      onSaved(r.name ?? "");
       onClose();
     } catch (err) {
       setError((err as Error).message);
     }
   };
 
+  let preview: ReactNode = null;
+  if (r.kind) {
+    preview = <Condition rule={{ ...(r as AlertRule), threshold: Number(r.threshold ?? 0) }} />;
+  }
+
   return (
     <Modal
       open
-      title={r.id ? "编辑规则" : "新建规则"}
+      crumb="告警规则"
+      title={r.id ? r.name : "新建规则"}
       onClose={onClose}
+      onSubmit={save}
       footer={
         <>
-          <button className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             取消
           </button>
-          <button className="btn btn-primary" onClick={save}>
-            保存
+          <button type="button" className="btn btn-primary" onClick={save}>
+            {r.id ? "保存" : "创建"}
           </button>
         </>
       }
     >
       <div className="form">
-        <Field label="名称" full>
-          <input
-            className="input"
-            value={r.name ?? ""}
-            onChange={(e) => setR({ ...r, name: e.target.value })}
-            autoFocus
-          />
-        </Field>
-        <Field label="类型">
-          <select
-            className="select"
-            value={r.kind}
-            onChange={(e) => setR({ ...r, kind: e.target.value as AlertKind, target: "" })}
-          >
-            {Object.entries(kinds).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="对象">
-          <select className="select" value={r.target} onChange={(e) => setR({ ...r, target: e.target.value })}>
-            <option value="">{kind.monitor ? "全部监控" : "全部主机"}</option>
-            {targets.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {(kind.unit !== undefined || r.kind === "load") && (
-          <Field
-            label={`阈值${kind.unit ? `（${kind.unit}）` : ""}`}
-            hint={r.kind === "cert_expiry" ? "剩余天数低于该值时告警" : "高于该值时告警"}
-          >
+        <div className="form-section">
+          <div className="form-section-title">条件</div>
+          <div className="option-grid compact">
+            {(Object.keys(kinds) as AlertKind[]).map((k) => {
+              const K = kinds[k];
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  className={`option-card ${r.kind === k ? "on" : ""}`}
+                  onClick={() => setR({ ...r, kind: k, target: "" })}
+                >
+                  <K.icon size={15} />
+                  <div className="t">{K.label}</div>
+                </button>
+              );
+            })}
+          </div>
+          <Field label="名称" full>
+            <input
+              className="input"
+              value={r.name ?? ""}
+              onChange={(e) => setR({ ...r, name: e.target.value })}
+              placeholder="例如 生产机 CPU 过高"
+              autoFocus
+            />
+          </Field>
+          <Field label="对象">
+            <select className="select" value={r.target} onChange={(e) => setR({ ...r, target: e.target.value })}>
+              <option value="">{kind.monitor ? "全部监控" : "全部主机"}</option>
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="持续时长（秒）">
             <input
               className="input"
               type="number"
-              value={r.threshold}
-              onChange={(e) => setR({ ...r, threshold: Number(e.target.value) })}
+              value={r.duration_s}
+              onChange={(e) => setR({ ...r, duration_s: Number(e.target.value) })}
             />
           </Field>
-        )}
-        <Field label="持续时长（秒）">
-          <input
-            className="input"
-            type="number"
-            value={r.duration_s}
-            onChange={(e) => setR({ ...r, duration_s: Number(e.target.value) })}
-          />
-        </Field>
-        <div className="field full">
-          <span className="field-label">通知渠道（不选则发送到全部启用的渠道）</span>
-          <div className="row wrap">
-            {channels.length === 0 && <span className="small muted">还没有配置通知渠道</span>}
-            {channels.map((c) => (
-              <label className="check chip" key={c.id}>
-                <input
-                  type="checkbox"
-                  checked={(r.channel_ids ?? []).includes(c.id)}
-                  onChange={() => toggleChannel(c.id)}
-                />
-                {c.name}
-              </label>
-            ))}
+          {kind.threshold && (
+            <Field
+              label={`阈值${kind.unit ? `（${kind.unit === "d" ? "天" : kind.unit}）` : ""}`}
+              hint={r.kind === "cert_expiry" ? "剩余天数低于该值时告警" : "高于该值时告警"}
+            >
+              <input
+                className="input"
+                type="number"
+                value={r.threshold}
+                onChange={(e) => setR({ ...r, threshold: Number(e.target.value) })}
+              />
+            </Field>
+          )}
+          <div className="field">
+            <span className="field-label">预览</span>
+            <div className="input row" style={{ background: "var(--surface-2)" }}>
+              {preview}
+            </div>
           </div>
         </div>
-        <label className="check">
-          <input type="checkbox" checked={!!r.enabled} onChange={(e) => setR({ ...r, enabled: e.target.checked })} />
-          启用
-        </label>
+
+        <div className="form-section">
+          <div className="form-section-title">通知</div>
+          <div className="field full">
+            <span className="field-label">通知渠道</span>
+            <div className="row wrap">
+              {channels.length === 0 && <span className="small muted">还没有配置通知渠道</span>}
+              {channels.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`chip ${(r.channel_ids ?? []).includes(c.id) ? "on" : ""}`}
+                  onClick={() => toggleChannel(c.id)}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+            <span className="field-hint">都不选时发送到全部启用的渠道</span>
+          </div>
+          <Switch checked={!!r.enabled} onChange={(v) => setR({ ...r, enabled: v })} label="启用规则" />
+        </div>
         {error && <div className="error-text full">{error}</div>}
       </div>
     </Modal>

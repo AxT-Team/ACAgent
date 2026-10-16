@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 interface FieldProps {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   full?: boolean;
   children: ReactNode;
 }
@@ -17,10 +17,18 @@ export function Field({ label, hint, full, children }: FieldProps) {
   );
 }
 
-interface SegmentedProps<T extends string> {
-  options: { value: T; label: string }[];
+export interface SegmentOption<T extends string> {
   value: T;
-  onChange: (v: T) => void;
+  label?: string;
+  icon?: ReactNode;
+  count?: number;
+  title?: string;
+}
+
+interface SegmentedProps<T extends string> {
+  options: SegmentOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
 }
 
 export function Segmented<T extends string>({ options, value, onChange }: SegmentedProps<T>) {
@@ -30,10 +38,13 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
         <button
           key={o.value}
           type="button"
+          title={o.title}
           className={o.value === value ? "active" : ""}
           onClick={() => onChange(o.value)}
         >
+          {o.icon}
           {o.label}
+          {o.count !== undefined && <span className="seg-count">{o.count}</span>}
         </button>
       ))}
     </div>

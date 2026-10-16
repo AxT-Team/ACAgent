@@ -1,20 +1,28 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
-export function CopyBox({ text }: { text: string }) {
+interface CopyBoxProps {
+  text: string;
+  prompt?: boolean;
+}
+
+export function CopyBox({ text, prompt }: CopyBoxProps) {
   const [copied, setCopied] = useState(false);
+
   const copy = async () => {
     await navigator.clipboard.writeText(text);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   };
+
   return (
-    <div className="codebox mono">
-      <button className="btn btn-sm" style={{ position: "absolute", top: 8, right: 8 }} onClick={copy}>
-        {copied ? <Check size={14} /> : <Copy size={14} />}
+    <div className="codebox">
+      <button type="button" className="btn btn-sm" onClick={copy}>
+        {copied ? <Check size={13} /> : <Copy size={13} />}
         {copied ? "已复制" : "复制"}
       </button>
-      <div style={{ paddingRight: 80 }}>{text}</div>
+      {prompt && <span className="prompt">$ </span>}
+      {text}
     </div>
   );
 }
