@@ -11,10 +11,10 @@ export function HostCard({ agent }: { agent: Agent }) {
   const online = agent.state.online;
   return (
     <Link to={`/hosts/${agent.id}`} className={`card host-card ${online ? "" : "offline"}`}>
-      <div className="row between">
+      <div className="row between" style={{ alignItems: "flex-start" }}>
         <div style={{ minWidth: 0 }}>
           <div className="row">
-            <strong className="ellipsis">{agent.name}</strong>
+            <span className="host-name ellipsis">{agent.name}</span>
             {agent.group && <span className="chip">{agent.group}</span>}
           </div>
           <div className="small muted ellipsis" style={{ marginTop: 4 }}>
@@ -26,22 +26,22 @@ export function HostCard({ agent }: { agent: Agent }) {
 
       <div className="host-meters">
         <Progress label="CPU" value={l?.cpu ?? 0} />
-        <Progress label="内存" value={pct(l?.mem_used, info.mem_total)} />
-        <Progress label="磁盘" value={pct(l?.disk_used, info.disk_total)} />
+        <Progress label="MEM" value={pct(l?.mem_used, info.mem_total)} />
+        <Progress label="DISK" value={pct(l?.disk_used, info.disk_total)} />
       </div>
 
       <div className="host-foot">
         <span>
-          <ArrowDown size={13} color="var(--green)" /> {rate(l?.net_in)}
+          <ArrowDown size={12} /> {rate(l?.net_in)}
         </span>
         <span>
-          <ArrowUp size={13} color="var(--accent)" /> {rate(l?.net_out)}
+          <ArrowUp size={12} /> {rate(l?.net_out)}
         </span>
         <span>
-          <Cpu size={13} /> {l ? l.load1.toFixed(2) : "-"}
+          <Cpu size={12} /> {l ? l.load1.toFixed(2) : "-"}
         </span>
         <span style={{ marginLeft: "auto" }}>
-          <Clock size={13} /> {duration(l?.uptime)}
+          <Clock size={12} /> {duration(l?.uptime)}
         </span>
       </div>
     </Link>

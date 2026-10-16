@@ -41,7 +41,12 @@ export function MetricChart({ times, series, height = 200, format = (v) => v.toF
       height,
       cursor: { points: { size: 6 } },
       legend: { show: true },
-      scales: { x: { time: true }, y: { range: (_u, _min, dataMax) => [0, max ?? Math.max(dataMax * 1.15, 1)] } },
+      scales: {
+        x: { time: true },
+        y: {
+          range: (_u, _min, dataMax) => [0, max ?? Math.max(dataMax * 1.15, 1)],
+        },
+      },
       axes: [axis, { ...axis, size: 64, values: (_u, vals) => vals.map((v) => format(v)) }],
       series: [
         {},

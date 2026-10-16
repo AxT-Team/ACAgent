@@ -50,12 +50,32 @@ export function AlertsPage() {
     <div className="page">
       <div className="page-head">
         <div>
+          <div className="eyebrow">(04) — Alerts</div>
           <h1 className="page-title">告警中心</h1>
           <p className="page-sub">规则持续触发达到时长后告警，恢复时自动通知</p>
         </div>
         <div className="row">
-          <Segmented options={[{ value: "events", label: "事件" }, { value: "rules", label: "规则" }]} value={tab} onChange={setTab} />
-          <button className="btn btn-primary" onClick={() => setEditing({ kind: "offline", threshold: 0, duration_s: 60, enabled: true, target: "", channel_ids: [] })}>
+          <Segmented
+            options={[
+              { value: "events", label: "事件" },
+              { value: "rules", label: "规则" },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          <button
+            className="btn btn-primary"
+            onClick={() =>
+              setEditing({
+                kind: "offline",
+                threshold: 0,
+                duration_s: 60,
+                enabled: true,
+                target: "",
+                channel_ids: [],
+              })
+            }
+          >
             <Plus size={16} /> 新建规则
           </button>
         </div>
@@ -98,7 +118,11 @@ export function AlertsPage() {
         <div className="grid grid-3">
           {(rules.data ?? []).length === 0 && (
             <div className="card" style={{ gridColumn: "1 / -1" }}>
-              <Empty icon={<BellRing size={18} />} title="还没有告警规则" hint="例如：主机离线 60 秒、CPU 持续 5 分钟高于 90%" />
+              <Empty
+                icon={<BellRing size={18} />}
+                title="还没有告警规则"
+                hint="例如：主机离线 60 秒、CPU 持续 5 分钟高于 90%"
+              />
             </div>
           )}
           {rules.data?.map((r) => (
@@ -109,7 +133,10 @@ export function AlertsPage() {
               </div>
               <div className="text-2 small" style={{ marginTop: 8 }}>
                 {kinds[r.kind].label}
-                {kinds[r.kind].unit !== undefined || r.kind === "load" ? ` ${r.kind === "cert_expiry" ? "<" : ">"} ${r.threshold}${kinds[r.kind].unit ?? ""}` : ""} · 持续 {r.duration_s}s
+                {kinds[r.kind].unit !== undefined || r.kind === "load"
+                  ? ` ${r.kind === "cert_expiry" ? "<" : ">"} ${r.threshold}${kinds[r.kind].unit ?? ""}`
+                  : ""}{" "}
+                · 持续 {r.duration_s}s
               </div>
               <div className="row between" style={{ marginTop: 14 }}>
                 <span className="chip">{targetName(r)}</span>
@@ -157,16 +184,25 @@ function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleM
   const [r, setR] = useState<Partial<AlertRule>>(rule);
   const [error, setError] = useState("");
   const kind = kinds[r.kind ?? "offline"];
-  const targets = kind.monitor ? monitors.map((m) => ({ id: String(m.id), name: m.name })) : agents.map((a) => ({ id: a.id, name: a.name }));
+  const targets = kind.monitor
+    ? monitors.map((m) => ({ id: String(m.id), name: m.name }))
+    : agents.map((a) => ({ id: a.id, name: a.name }));
 
   const toggleChannel = (id: number) => {
     const ids = r.channel_ids ?? [];
-    setR({ ...r, channel_ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] });
+    setR({
+      ...r,
+      channel_ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
+    });
   };
 
   const save = async () => {
     try {
-      const body = { ...r, threshold: Number(r.threshold), duration_s: Number(r.duration_s) };
+      const body = {
+        ...r,
+        threshold: Number(r.threshold),
+        duration_s: Number(r.duration_s),
+      };
       if (r.id) {
         await api.put(`/api/alert-rules/${r.id}`, body);
       } else {
@@ -197,10 +233,19 @@ function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleM
     >
       <div className="form">
         <Field label="名称" full>
-          <input className="input" value={r.name ?? ""} onChange={(e) => setR({ ...r, name: e.target.value })} autoFocus />
+          <input
+            className="input"
+            value={r.name ?? ""}
+            onChange={(e) => setR({ ...r, name: e.target.value })}
+            autoFocus
+          />
         </Field>
         <Field label="类型">
-          <select className="select" value={r.kind} onChange={(e) => setR({ ...r, kind: e.target.value as AlertKind, target: "" })}>
+          <select
+            className="select"
+            value={r.kind}
+            onChange={(e) => setR({ ...r, kind: e.target.value as AlertKind, target: "" })}
+          >
             {Object.entries(kinds).map(([k, v]) => (
               <option key={k} value={k}>
                 {v.label}
@@ -219,12 +264,25 @@ function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleM
           </select>
         </Field>
         {(kind.unit !== undefined || r.kind === "load") && (
-          <Field label={`阈值${kind.unit ? `（${kind.unit}）` : ""}`} hint={r.kind === "cert_expiry" ? "剩余天数低于该值时告警" : "高于该值时告警"}>
-            <input className="input" type="number" value={r.threshold} onChange={(e) => setR({ ...r, threshold: Number(e.target.value) })} />
+          <Field
+            label={`阈值${kind.unit ? `（${kind.unit}）` : ""}`}
+            hint={r.kind === "cert_expiry" ? "剩余天数低于该值时告警" : "高于该值时告警"}
+          >
+            <input
+              className="input"
+              type="number"
+              value={r.threshold}
+              onChange={(e) => setR({ ...r, threshold: Number(e.target.value) })}
+            />
           </Field>
         )}
         <Field label="持续时长（秒）">
-          <input className="input" type="number" value={r.duration_s} onChange={(e) => setR({ ...r, duration_s: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            value={r.duration_s}
+            onChange={(e) => setR({ ...r, duration_s: Number(e.target.value) })}
+          />
         </Field>
         <div className="field full">
           <span className="field-label">通知渠道（不选则发送到全部启用的渠道）</span>
@@ -232,7 +290,11 @@ function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleM
             {channels.length === 0 && <span className="small muted">还没有配置通知渠道</span>}
             {channels.map((c) => (
               <label className="check chip" key={c.id}>
-                <input type="checkbox" checked={(r.channel_ids ?? []).includes(c.id)} onChange={() => toggleChannel(c.id)} />
+                <input
+                  type="checkbox"
+                  checked={(r.channel_ids ?? []).includes(c.id)}
+                  onChange={() => toggleChannel(c.id)}
+                />
                 {c.name}
               </label>
             ))}

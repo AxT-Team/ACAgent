@@ -26,6 +26,7 @@ export function HostsPage() {
     <div className="page">
       <div className="page-head">
         <div>
+          <div className="eyebrow">(02) — Hosts</div>
           <h1 className="page-title">主机</h1>
           <p className="page-sub">
             共 {list.length} 台，{list.filter((a) => a.state.online).length} 台在线
@@ -85,7 +86,10 @@ function CreateHostModal({ open, onClose, onCreated }: { open: boolean; onClose:
 
   const submit = async () => {
     try {
-      const result = await api.post<AgentCredentials>("/api/agents", { name, group });
+      const result = await api.post<AgentCredentials>("/api/agents", {
+        name,
+        group,
+      });
       setCreds(result);
       onCreated();
     } catch (err) {
@@ -115,10 +119,18 @@ function CreateHostModal({ open, onClose, onCreated }: { open: boolean; onClose:
         )
       }
     >
-      {creds ? <Credentials creds={creds} /> : (
+      {creds ? (
+        <Credentials creds={creds} />
+      ) : (
         <div className="form">
           <Field label="名称" full>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 hk-01" autoFocus />
+            <input
+              className="input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="例如 hk-01"
+              autoFocus
+            />
           </Field>
           <Field label="分组" hint="可选，用于在列表中归类" full>
             <input className="input" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="例如 香港" />

@@ -1,4 +1,4 @@
-import { ArrowLeft, Cpu, HardDrive, KeyRound, MemoryStick, Network, Trash2 } from "lucide-react";
+import { ArrowLeft, KeyRound, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -72,6 +72,7 @@ export function HostDetailPage() {
       </Link>
       <div className="page-head">
         <div>
+          <div className="eyebrow">(02) — Host detail</div>
           <div className="row">
             <h1 className="page-title">{a.name}</h1>
             <OnlineBadge online={state.online} />
@@ -97,11 +98,28 @@ export function HostDetailPage() {
         </div>
       </div>
 
-      <div className="grid grid-4">
-        <StatCard icon={<Cpu size={18} />} label="CPU" value={`${(l?.cpu ?? 0).toFixed(1)}%`} hint={`${info.cpu_cores} 核 · load ${l ? `${l.load1.toFixed(2)} / ${l.load5.toFixed(2)} / ${l.load15.toFixed(2)}` : "-"}`} />
-        <StatCard icon={<MemoryStick size={18} />} label="内存" value={`${pct(l?.mem_used, info.mem_total).toFixed(1)}%`} hint={`${bytes(l?.mem_used)} / ${bytes(info.mem_total)}`} tone="violet" />
-        <StatCard icon={<HardDrive size={18} />} label="磁盘" value={`${pct(l?.disk_used, info.disk_total).toFixed(1)}%`} hint={`${bytes(l?.disk_used)} / ${bytes(info.disk_total)}`} tone="amber" />
-        <StatCard icon={<Network size={18} />} label="网络" value={rate((l?.net_in ?? 0) + (l?.net_out ?? 0))} hint={`累计 ↓ ${bytes(l?.net_in_total)} · ↑ ${bytes(l?.net_out_total)}`} tone="green" />
+      <div className="stat-grid">
+        <StatCard
+          inverse
+          label="CPU"
+          value={`${(l?.cpu ?? 0).toFixed(1)}%`}
+          hint={`${info.cpu_cores} 核 · load ${l ? `${l.load1.toFixed(2)} / ${l.load5.toFixed(2)} / ${l.load15.toFixed(2)}` : "-"}`}
+        />
+        <StatCard
+          label="内存"
+          value={`${pct(l?.mem_used, info.mem_total).toFixed(1)}%`}
+          hint={`${bytes(l?.mem_used)} / ${bytes(info.mem_total)}`}
+        />
+        <StatCard
+          label="磁盘"
+          value={`${pct(l?.disk_used, info.disk_total).toFixed(1)}%`}
+          hint={`${bytes(l?.disk_used)} / ${bytes(info.disk_total)}`}
+        />
+        <StatCard
+          label="网络"
+          value={rate((l?.net_in ?? 0) + (l?.net_out ?? 0))}
+          hint={`累计 ↓ ${bytes(l?.net_in_total)} · ↑ ${bytes(l?.net_out_total)}`}
+        />
       </div>
 
       <div className="row between mt" style={{ marginTop: 24, marginBottom: 12 }}>
@@ -110,19 +128,90 @@ export function HostDetailPage() {
       </div>
       <div className="grid grid-2">
         <Card title="CPU 使用率">
-          <MetricChart times={times} max={100} format={(v) => `${v.toFixed(0)}%`} series={[{ label: "CPU", color: "#4c8dff", values: points.map((p) => p.cpu) }]} />
+          <MetricChart
+            times={times}
+            max={100}
+            format={(v) => `${v.toFixed(0)}%`}
+            series={[
+              {
+                label: "CPU",
+                color: "#4c8dff",
+                values: points.map((p) => p.cpu),
+              },
+            ]}
+          />
         </Card>
         <Card title="内存">
-          <MetricChart times={times} format={(v) => bytes(v, 0)} series={[{ label: "已用", color: "#9b7bff", values: points.map((p) => p.mem_used) }, { label: "Swap", color: "#f0a33a", values: points.map((p) => p.swap_used) }]} />
+          <MetricChart
+            times={times}
+            format={(v) => bytes(v, 0)}
+            series={[
+              {
+                label: "已用",
+                color: "#9b7bff",
+                values: points.map((p) => p.mem_used),
+              },
+              {
+                label: "Swap",
+                color: "#f0a33a",
+                values: points.map((p) => p.swap_used),
+              },
+            ]}
+          />
         </Card>
         <Card title="网络">
-          <MetricChart times={times} format={(v) => rate(v)} series={[{ label: "下行", color: "#2fbf71", values: points.map((p) => p.net_in) }, { label: "上行", color: "#4c8dff", values: points.map((p) => p.net_out) }]} />
+          <MetricChart
+            times={times}
+            format={(v) => rate(v)}
+            series={[
+              {
+                label: "下行",
+                color: "#2fbf71",
+                values: points.map((p) => p.net_in),
+              },
+              {
+                label: "上行",
+                color: "#4c8dff",
+                values: points.map((p) => p.net_out),
+              },
+            ]}
+          />
         </Card>
         <Card title="磁盘 IO">
-          <MetricChart times={times} format={(v) => rate(v)} series={[{ label: "读", color: "#f0a33a", values: points.map((p) => p.disk_read) }, { label: "写", color: "#f05252", values: points.map((p) => p.disk_write) }]} />
+          <MetricChart
+            times={times}
+            format={(v) => rate(v)}
+            series={[
+              {
+                label: "读",
+                color: "#f0a33a",
+                values: points.map((p) => p.disk_read),
+              },
+              {
+                label: "写",
+                color: "#f05252",
+                values: points.map((p) => p.disk_write),
+              },
+            ]}
+          />
         </Card>
         <Card title="连接数">
-          <MetricChart times={times} format={(v) => v.toFixed(0)} series={[{ label: "TCP", color: "#4c8dff", values: points.map((p) => p.tcp) }, { label: "UDP", color: "#2fbf71", values: points.map((p) => p.udp) }]} />
+          <MetricChart
+            times={times}
+            format={(v) => v.toFixed(0)}
+            series={[
+              {
+                label: "TCP",
+                color: "#4c8dff",
+                values: points.map((p) => p.tcp),
+              },
+              {
+                label: "UDP",
+                color: "#2fbf71",
+                values: points.map((p) => p.udp),
+              },
+            ]}
+          />
         </Card>
         <Card title="系统信息">
           <dl className="kv">
@@ -154,7 +243,12 @@ export function HostDetailPage() {
         <Card title="分区" className="mt">
           <div className="grid grid-3">
             {l.disks.map((d) => (
-              <Progress key={d.mountpoint} label={d.mountpoint} value={pct(d.used, d.total)} detail={`${bytes(d.used)} / ${bytes(d.total)}`} />
+              <Progress
+                key={d.mountpoint}
+                label={d.mountpoint}
+                value={pct(d.used, d.total)}
+                detail={`${bytes(d.used)} / ${bytes(d.total)}`}
+              />
             ))}
           </div>
         </Card>
@@ -168,8 +262,23 @@ export function HostDetailPage() {
   );
 }
 
-function EditHostModal({ open, agent, onClose, onSaved }: { open: boolean; agent: Agent; onClose: () => void; onSaved: () => void }) {
-  const [form, setForm] = useState({ name: agent.name, group: agent.group, note: agent.note, public: agent.public });
+function EditHostModal({
+  open,
+  agent,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  agent: Agent;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState({
+    name: agent.name,
+    group: agent.group,
+    note: agent.note,
+    public: agent.public,
+  });
   const save = async () => {
     await api.patch(`/api/agents/${agent.id}`, form);
     onSaved();
@@ -202,7 +311,11 @@ function EditHostModal({ open, agent, onClose, onSaved }: { open: boolean; agent
           <input className="input" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>
         <label className="check full">
-          <input type="checkbox" checked={form.public} onChange={(e) => setForm({ ...form, public: e.target.checked })} />
+          <input
+            type="checkbox"
+            checked={form.public}
+            onChange={(e) => setForm({ ...form, public: e.target.checked })}
+          />
           在公开状态页展示（只展示名称和资源占用，不展示 IP）
         </label>
       </div>

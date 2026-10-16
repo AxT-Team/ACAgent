@@ -3,25 +3,30 @@ import type { ReactNode } from "react";
 export type Tone = "blue" | "green" | "red" | "amber" | "violet" | "gray";
 
 interface StatCardProps {
-  icon: ReactNode;
   label: string;
+  caption?: string;
   value: ReactNode;
   unit?: string;
   hint?: ReactNode;
-  tone?: Tone;
+  pill?: ReactNode;
+  pillTone?: Tone;
+  inverse?: boolean;
 }
 
-export function StatCard({ icon, label, value, unit, hint, tone = "blue" }: StatCardProps) {
+export function StatCard({ label, caption, value, unit, hint, pill, pillTone = "gray", inverse }: StatCardProps) {
   return (
-    <div className="card stat">
-      <div className={`icon-box tone-${tone}`}>{icon}</div>
-      <div style={{ minWidth: 0 }}>
-        <div className="stat-label">{label}</div>
-        <div className="stat-value">
-          {value}
-          {unit && <small>{unit}</small>}
-        </div>
-        {hint && <div className="stat-hint ellipsis">{hint}</div>}
+    <div className={`stat ${inverse ? "inverse" : ""}`}>
+      <div className="stat-top">
+        <span className="stat-label">{label}</span>
+        {caption && <span className="stat-caption">{caption}</span>}
+      </div>
+      <div className="stat-value">
+        {value}
+        {unit && <small>{unit}</small>}
+      </div>
+      <div className="stat-hint">
+        {pill !== undefined && <span className={`pill tone-${pillTone}`}>{pill}</span>}
+        <span className="ellipsis">{hint}</span>
       </div>
     </div>
   );

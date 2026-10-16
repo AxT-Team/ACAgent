@@ -8,12 +8,22 @@ interface LiveValue {
   alertTick: number;
 }
 
-const LiveContext = createContext<LiveValue>({ connected: false, agents: {}, monitors: {}, alertTick: 0 });
+const LiveContext = createContext<LiveValue>({
+  connected: false,
+  agents: {},
+  monitors: {},
+  alertTick: 0,
+});
 
 // LiveProvider keeps a single browser WebSocket open and exposes the most
 // recent agent and monitor states pushed by the server.
 export function LiveProvider({ children }: { children: ReactNode }) {
-  const [value, setValue] = useState<LiveValue>({ connected: false, agents: {}, monitors: {}, alertTick: 0 });
+  const [value, setValue] = useState<LiveValue>({
+    connected: false,
+    agents: {},
+    monitors: {},
+    alertTick: 0,
+  });
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -33,9 +43,18 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         setValue((v) => {
           switch (event.type) {
             case "agent":
-              return { ...v, agents: { ...v.agents, [event.data.id]: event.data } };
+              return {
+                ...v,
+                agents: { ...v.agents, [event.data.id]: event.data },
+              };
             case "monitor":
-              return { ...v, monitors: { ...v.monitors, [event.data.monitor_id]: event.data } };
+              return {
+                ...v,
+                monitors: {
+                  ...v.monitors,
+                  [event.data.monitor_id]: event.data,
+                },
+              };
             case "alert":
               return { ...v, alertTick: v.alertTick + 1 };
             default:

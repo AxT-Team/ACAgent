@@ -1,10 +1,8 @@
-import { Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Overview } from "../../api/types";
 import { useLive } from "../../hooks/useLive";
-import { Badge } from "../ui/Badge";
 import { Sidebar } from "./Sidebar";
 
 const titles: Record<string, string> = {
@@ -18,34 +16,38 @@ const titles: Record<string, string> = {
 export function Layout() {
   const live = useLive();
   const location = useLocation();
-  const [firing, setFiring] = useState(0);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const section = location.pathname.split("/")[1] ?? "";
 
   useEffect(() => {
     api
       .get<Overview>("/api/overview")
-      .then((o) => setFiring(o.alerts_firing))
+      .then(setOverview)
       .catch(() => undefined);
   }, [live.alertTick, location.pathname]);
 
   return (
     <div className="shell">
-      <Sidebar firing={firing} />
+      <Sidebar
+        firing={overview?.alerts_firing ?? 0}
+        hosts={overview?.agents_total ?? 0}
+        monitors={overview?.monitors_total ?? 0}
+      />
       <div className="main">
         <header className="topbar">
           <span>ACAgent</span>
-          <span className="muted">/</span>
+          <span>/</span>
           <span className="crumb">{titles[section] ?? ""}</span>
           <div className="spacer" />
-          {live.connected ? (
-            <Badge tone="green">
-              <Wifi size={13} /> 实时连接
-            </Badge>
-          ) : (
-            <Badge tone="amber">
-              <WifiOff size={13} /> 正在重连
-            </Badge>
-          )}
+          <span className="live">
+            <span
+              className={`dot ${live.connected ? "pulse" : ""}`}
+              style={{
+                background: live.connected ? "var(--green)" : "var(--amber)",
+              }}
+            />
+            {live.connected ? "Live" : "Reconnecting"}
+          </span>
         </header>
         <Outlet />
       </div>

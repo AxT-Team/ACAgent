@@ -44,7 +44,8 @@ export function MonitorsPage() {
   const agents = useApi<Agent[]>("/api/agents");
   const [editing, setEditing] = useState<Partial<Monitor> | null>(null);
   const list = monitors.data ?? [];
-  const agentName = (id: string) => (id === "server" ? "面板服务器" : (agents.data?.find((a) => a.id === id)?.name ?? id));
+  const agentName = (id: string) =>
+    id === "server" ? "面板服务器" : (agents.data?.find((a) => a.id === id)?.name ?? id);
 
   const remove = async (m: Monitor) => {
     if (window.confirm(`删除监控 ${m.name}？`)) {
@@ -57,17 +58,35 @@ export function MonitorsPage() {
     <div className="page">
       <div className="page-head">
         <div>
+          <div className="eyebrow">(03) — Monitors</div>
           <h1 className="page-title">可用性监控</h1>
           <p className="page-sub">由面板服务器或指定主机执行，固定类型探测，不支持脚本</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setEditing({ type: "http", interval_s: 60, timeout_s: 10, retries: 1, enabled: true, executor: "server", spec: {} })}>
+        <button
+          className="btn btn-primary"
+          onClick={() =>
+            setEditing({
+              type: "http",
+              interval_s: 60,
+              timeout_s: 10,
+              retries: 1,
+              enabled: true,
+              executor: "server",
+              spec: {},
+            })
+          }
+        >
           <Plus size={16} /> 新建监控
         </button>
       </div>
 
       <div className="card">
         {list.length === 0 ? (
-          <Empty icon={<Activity size={18} />} title="暂无监控项" hint="支持 HTTP / TCP / Ping / DNS / TLS 证书 / Push 心跳" />
+          <Empty
+            icon={<Activity size={18} />}
+            title="暂无监控项"
+            hint="支持 HTTP / TCP / Ping / DNS / TLS 证书 / Push 心跳"
+          />
         ) : (
           <div className="card-body" style={{ overflowX: "auto" }}>
             <table className="table">
@@ -96,7 +115,11 @@ export function MonitorsPage() {
                       <td>
                         <MonitorBadge state={status.state} enabled={m.enabled} />
                         {status.last?.error && (
-                          <div className="small muted ellipsis" style={{ maxWidth: 180, marginTop: 4 }} title={status.last.error}>
+                          <div
+                            className="small muted ellipsis"
+                            style={{ maxWidth: 180, marginTop: 4 }}
+                            title={status.last.error}
+                          >
                             {status.last.error}
                           </div>
                         )}
@@ -132,7 +155,12 @@ export function MonitorsPage() {
       </div>
 
       {editing && (
-        <MonitorModal monitor={editing} agents={agents.data ?? []} onClose={() => setEditing(null)} onSaved={() => void monitors.reload()} />
+        <MonitorModal
+          monitor={editing}
+          agents={agents.data ?? []}
+          onClose={() => setEditing(null)}
+          onSaved={() => void monitors.reload()}
+        />
       )}
     </div>
   );
@@ -154,7 +182,12 @@ function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) 
 
   const save = async () => {
     try {
-      const body = { ...m, interval_s: Number(m.interval_s), timeout_s: Number(m.timeout_s), retries: Number(m.retries) };
+      const body = {
+        ...m,
+        interval_s: Number(m.interval_s),
+        timeout_s: Number(m.timeout_s),
+        retries: Number(m.retries),
+      };
       if (m.id) {
         await api.put(`/api/monitors/${m.id}`, body);
       } else {
@@ -185,10 +218,20 @@ function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) 
     >
       <div className="form">
         <Field label="名称">
-          <input className="input" value={m.name ?? ""} onChange={(e) => setM({ ...m, name: e.target.value })} autoFocus />
+          <input
+            className="input"
+            value={m.name ?? ""}
+            onChange={(e) => setM({ ...m, name: e.target.value })}
+            autoFocus
+          />
         </Field>
         <Field label="类型">
-          <select className="select" value={m.type} onChange={(e) => setM({ ...m, type: e.target.value as MonitorType, spec: {} })} disabled={!!m.id}>
+          <select
+            className="select"
+            value={m.type}
+            onChange={(e) => setM({ ...m, type: e.target.value as MonitorType, spec: {} })}
+            disabled={!!m.id}
+          >
             {Object.entries(typeLabels).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -200,24 +243,45 @@ function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) 
         {m.type === "http" && (
           <>
             <Field label="URL" full>
-              <input className="input" value={spec.url ?? ""} onChange={(e) => setSpec({ url: e.target.value })} placeholder="https://example.com/health" />
+              <input
+                className="input"
+                value={spec.url ?? ""}
+                onChange={(e) => setSpec({ url: e.target.value })}
+                placeholder="https://example.com/health"
+              />
             </Field>
             <Field label="方法">
-              <select className="select" value={spec.method ?? "GET"} onChange={(e) => setSpec({ method: e.target.value })}>
+              <select
+                className="select"
+                value={spec.method ?? "GET"}
+                onChange={(e) => setSpec({ method: e.target.value })}
+              >
                 <option>GET</option>
                 <option>HEAD</option>
                 <option>POST</option>
               </select>
             </Field>
             <Field label="关键字" hint="响应中需包含的文本，可留空">
-              <input className="input" value={spec.keyword ?? ""} onChange={(e) => setSpec({ keyword: e.target.value })} />
+              <input
+                className="input"
+                value={spec.keyword ?? ""}
+                onChange={(e) => setSpec({ keyword: e.target.value })}
+              />
             </Field>
             <label className="check">
-              <input type="checkbox" checked={!!spec.follow_redirects} onChange={(e) => setSpec({ follow_redirects: e.target.checked })} />
+              <input
+                type="checkbox"
+                checked={!!spec.follow_redirects}
+                onChange={(e) => setSpec({ follow_redirects: e.target.checked })}
+              />
               跟随重定向
             </label>
             <label className="check">
-              <input type="checkbox" checked={!!spec.ignore_tls_error} onChange={(e) => setSpec({ ignore_tls_error: e.target.checked })} />
+              <input
+                type="checkbox"
+                checked={!!spec.ignore_tls_error}
+                onChange={(e) => setSpec({ ignore_tls_error: e.target.checked })}
+              />
               忽略证书错误
             </label>
           </>
@@ -225,20 +289,40 @@ function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) 
         {(m.type === "tcp" || m.type === "tls" || m.type === "icmp") && (
           <>
             <Field label="主机">
-              <input className="input" value={spec.host ?? ""} onChange={(e) => setSpec({ host: e.target.value })} placeholder="example.com" />
+              <input
+                className="input"
+                value={spec.host ?? ""}
+                onChange={(e) => setSpec({ host: e.target.value })}
+                placeholder="example.com"
+              />
             </Field>
             {m.type !== "icmp" ? (
               <Field label="端口">
-                <input className="input" type="number" value={spec.port ?? (m.type === "tls" ? 443 : "")} onChange={(e) => setSpec({ port: num(e.target.value) })} />
+                <input
+                  className="input"
+                  type="number"
+                  value={spec.port ?? (m.type === "tls" ? 443 : "")}
+                  onChange={(e) => setSpec({ port: num(e.target.value) })}
+                />
               </Field>
             ) : (
               <Field label="包数">
-                <input className="input" type="number" value={spec.count ?? 3} onChange={(e) => setSpec({ count: num(e.target.value) })} />
+                <input
+                  className="input"
+                  type="number"
+                  value={spec.count ?? 3}
+                  onChange={(e) => setSpec({ count: num(e.target.value) })}
+                />
               </Field>
             )}
             {m.type === "tls" && (
               <Field label="提前告警天数">
-                <input className="input" type="number" value={spec.warn_days ?? 14} onChange={(e) => setSpec({ warn_days: num(e.target.value) })} />
+                <input
+                  className="input"
+                  type="number"
+                  value={spec.warn_days ?? 14}
+                  onChange={(e) => setSpec({ warn_days: num(e.target.value) })}
+                />
               </Field>
             )}
           </>
@@ -249,17 +333,30 @@ function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) 
               <input className="input" value={spec.name ?? ""} onChange={(e) => setSpec({ name: e.target.value })} />
             </Field>
             <Field label="记录类型">
-              <select className="select" value={spec.record_type ?? "A"} onChange={(e) => setSpec({ record_type: e.target.value })}>
+              <select
+                className="select"
+                value={spec.record_type ?? "A"}
+                onChange={(e) => setSpec({ record_type: e.target.value })}
+              >
                 {["A", "AAAA", "CNAME", "MX", "TXT", "NS"].map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
             </Field>
             <Field label="解析服务器" hint="留空使用系统默认">
-              <input className="input" value={spec.resolver ?? ""} onChange={(e) => setSpec({ resolver: e.target.value })} placeholder="1.1.1.1" />
+              <input
+                className="input"
+                value={spec.resolver ?? ""}
+                onChange={(e) => setSpec({ resolver: e.target.value })}
+                placeholder="1.1.1.1"
+              />
             </Field>
             <Field label="期望结果" hint="可留空">
-              <input className="input" value={spec.expect ?? ""} onChange={(e) => setSpec({ expect: e.target.value })} />
+              <input
+                className="input"
+                value={spec.expect ?? ""}
+                onChange={(e) => setSpec({ expect: e.target.value })}
+              />
             </Field>
           </>
         )}
@@ -283,13 +380,28 @@ function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) 
           </Field>
         )}
         <Field label="间隔（秒）" hint="最小 20 秒">
-          <input className="input" type="number" value={m.interval_s} onChange={(e) => setM({ ...m, interval_s: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            value={m.interval_s}
+            onChange={(e) => setM({ ...m, interval_s: Number(e.target.value) })}
+          />
         </Field>
         <Field label="超时（秒）">
-          <input className="input" type="number" value={m.timeout_s} onChange={(e) => setM({ ...m, timeout_s: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            value={m.timeout_s}
+            onChange={(e) => setM({ ...m, timeout_s: Number(e.target.value) })}
+          />
         </Field>
         <Field label="重试次数" hint="连续失败超过该次数才判定故障">
-          <input className="input" type="number" value={m.retries} onChange={(e) => setM({ ...m, retries: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            value={m.retries}
+            onChange={(e) => setM({ ...m, retries: Number(e.target.value) })}
+          />
         </Field>
         <label className="check">
           <input type="checkbox" checked={!!m.enabled} onChange={(e) => setM({ ...m, enabled: e.target.checked })} />

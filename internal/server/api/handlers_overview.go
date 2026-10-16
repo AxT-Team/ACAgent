@@ -87,12 +87,15 @@ type publicAgent struct {
 }
 
 type publicMonitor struct {
-	Name      string  `json:"name"`
-	Type      string  `json:"type"`
-	State     string  `json:"state"`
-	Uptime24h float64 `json:"uptime_24h"`
-	Recent    []bool  `json:"recent"`
+	Name      string            `json:"name"`
+	Type      string            `json:"type"`
+	State     string            `json:"state"`
+	Uptime24h float64           `json:"uptime_24h"`
+	Recent    []bool            `json:"recent"`
+	Days      []store.DayUptime `json:"days"`
 }
+
+const statusDays = 90
 
 // publicStatus exposes a redacted view: no IPs, endpoints or targets.
 func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
@@ -123,14 +126,31 @@ func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	outMonitors := []publicMonitor{}
+	overall := make([]store.DayUptime, statusDays)
 	for _, v := range views {
 		p := publicMonitor{Name: v.Name, Type: v.Type, State: v.Status.State, Uptime24h: v.Uptime24h, Recent: []bool{}}
 		for _, res := range v.Recent {
 			p.Recent = append(p.Recent, res.OK)
 		}
+		days, err := s.store.DailyUptime(r.Context(), v.ID, statusDays)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		p.Days = days
+		for i, d := range days {
+			overall[i].Day = d.Day
+			overall[i].Total += d.Total
+			overall[i].OK += d.OK
+		}
 		outMonitors = append(outMonitors, p)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agents": outAgents, "monitors": outMonitors})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"agents":      outAgents,
+		"monitors":    outMonitors,
+		"days":        overall,
+		"server_time": time.Now().UnixMilli(),
+	})
 }
 
 func pct(used, total uint64) float64 {

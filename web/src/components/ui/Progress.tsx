@@ -8,10 +8,10 @@ function colorFor(value: number): string {
   if (value >= 90) {
     return "var(--red)";
   }
-  if (value >= 70) {
+  if (value >= 75) {
     return "var(--amber)";
   }
-  return "var(--accent)";
+  return "var(--text)";
 }
 
 export function Progress({ value, label, detail }: ProgressProps) {

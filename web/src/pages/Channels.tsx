@@ -12,7 +12,11 @@ const fields: Record<Channel["type"], { key: string; label: string; secret?: boo
   telegram: [
     { key: "bot_token", label: "Bot Token", secret: true },
     { key: "chat_id", label: "Chat ID" },
-    { key: "api_base", label: "API 地址", hint: "可选，默认 https://api.telegram.org" },
+    {
+      key: "api_base",
+      label: "API 地址",
+      hint: "可选，默认 https://api.telegram.org",
+    },
   ],
   email: [
     { key: "host", label: "SMTP 服务器" },
@@ -50,6 +54,7 @@ export function ChannelsPage() {
     <div className="page">
       <div className="page-head">
         <div>
+          <div className="eyebrow">(05) — Channels</div>
           <h1 className="page-title">通知渠道</h1>
           <p className="page-sub">支持 Telegram Bot 和 SMTP 邮件，失败会自动重试</p>
         </div>
@@ -67,10 +72,14 @@ export function ChannelsPage() {
         {channels.data?.map((c) => (
           <div className="card card-body" key={c.id}>
             <div className="row">
-              <div className={`icon-box ${c.type === "telegram" ? "tone-blue" : "tone-violet"}`}>{c.type === "telegram" ? <Send size={18} /> : <Mail size={18} />}</div>
+              <div className={`icon-box ${c.type === "telegram" ? "tone-blue" : "tone-violet"}`}>
+                {c.type === "telegram" ? <Send size={18} /> : <Mail size={18} />}
+              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <strong className="ellipsis">{c.name}</strong>
-                <div className="small muted">{c.type === "telegram" ? `Chat ${c.config.chat_id ?? "-"}` : c.config.to}</div>
+                <div className="small muted">
+                  {c.type === "telegram" ? `Chat ${c.config.chat_id ?? "-"}` : c.config.to}
+                </div>
               </div>
               <Badge tone={c.enabled ? "green" : "gray"}>{c.enabled ? "启用" : "停用"}</Badge>
             </div>
@@ -92,12 +101,22 @@ export function ChannelsPage() {
         ))}
       </div>
 
-      {editing && <ChannelModal channel={editing} onClose={() => setEditing(null)} onSaved={() => void channels.reload()} />}
+      {editing && (
+        <ChannelModal channel={editing} onClose={() => setEditing(null)} onSaved={() => void channels.reload()} />
+      )}
     </div>
   );
 }
 
-function ChannelModal({ channel, onClose, onSaved }: { channel: Partial<Channel>; onClose: () => void; onSaved: () => void }) {
+function ChannelModal({
+  channel,
+  onClose,
+  onSaved,
+}: {
+  channel: Partial<Channel>;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [c, setC] = useState<Partial<Channel>>(channel);
   const [error, setError] = useState("");
   const cfg = c.config ?? {};
@@ -135,10 +154,26 @@ function ChannelModal({ channel, onClose, onSaved }: { channel: Partial<Channel>
     >
       <div className="form">
         <Field label="名称">
-          <input className="input" value={c.name ?? ""} onChange={(e) => setC({ ...c, name: e.target.value })} autoFocus />
+          <input
+            className="input"
+            value={c.name ?? ""}
+            onChange={(e) => setC({ ...c, name: e.target.value })}
+            autoFocus
+          />
         </Field>
         <Field label="类型">
-          <select className="select" value={type} onChange={(e) => setC({ ...c, type: e.target.value as Channel["type"], config: {} })} disabled={!!c.id}>
+          <select
+            className="select"
+            value={type}
+            onChange={(e) =>
+              setC({
+                ...c,
+                type: e.target.value as Channel["type"],
+                config: {},
+              })
+            }
+            disabled={!!c.id}
+          >
             <option value="telegram">Telegram</option>
             <option value="email">邮件 (SMTP)</option>
           </select>
@@ -155,7 +190,11 @@ function ChannelModal({ channel, onClose, onSaved }: { channel: Partial<Channel>
         ))}
         {type === "email" && (
           <Field label="加密方式">
-            <select className="select" value={cfg.security ?? "starttls"} onChange={(e) => setC({ ...c, config: { ...cfg, security: e.target.value } })}>
+            <select
+              className="select"
+              value={cfg.security ?? "starttls"}
+              onChange={(e) => setC({ ...c, config: { ...cfg, security: e.target.value } })}
+            >
               <option value="starttls">STARTTLS (587)</option>
               <option value="tls">SSL/TLS (465)</option>
               <option value="none">不加密 (25)</option>
