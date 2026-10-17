@@ -1,28 +1,28 @@
 import type { ReactNode } from "react";
 
-export type Tone = "blue" | "green" | "red" | "amber" | "violet" | "gray";
-
 interface StatCardProps {
-  icon: ReactNode;
   label: string;
+  icon?: ReactNode;
   value: ReactNode;
   unit?: string;
-  hint?: ReactNode;
-  tone?: Tone;
+  visual?: ReactNode;
+  foot?: ReactNode;
+  valueColor?: string;
 }
 
-export function StatCard({ icon, label, value, unit, hint, tone = "blue" }: StatCardProps) {
+export function StatCard({ label, icon, value, unit, visual, foot, valueColor }: StatCardProps) {
   return (
-    <div className="card stat">
-      <div className={`icon-box tone-${tone}`}>{icon}</div>
-      <div style={{ minWidth: 0 }}>
-        <div className="stat-label">{label}</div>
-        <div className="stat-value">
-          {value}
-          {unit && <small>{unit}</small>}
-        </div>
-        {hint && <div className="stat-hint ellipsis">{hint}</div>}
+    <div className="stat">
+      <div className="stat-label">
+        {icon}
+        {label}
       </div>
+      <div className="stat-value" style={valueColor ? { color: valueColor } : undefined}>
+        {value}
+        {unit && <span className="stat-unit">{unit}</span>}
+      </div>
+      {visual && <div className="stat-visual">{visual}</div>}
+      {foot && <div className="stat-foot">{foot}</div>}
     </div>
   );
 }

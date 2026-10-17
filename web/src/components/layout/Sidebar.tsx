@@ -1,69 +1,75 @@
-import { Activity, BellRing, ExternalLink, Gauge, LogOut, Send, Server } from "lucide-react";
+import { ExternalLink, LogOut, Search } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { Kbd } from "../ui/Kbd";
+import { Logo } from "../ui/Logo";
+import { openCommandMenu } from "./CommandMenu";
+import { navGroups } from "./nav";
 
-const groups = [
-  {
-    label: "总览",
-    items: [{ to: "/", label: "概览", icon: Gauge, end: true }],
-  },
-  {
-    label: "基础设施",
-    items: [
-      { to: "/hosts", label: "主机", icon: Server },
-      { to: "/monitors", label: "可用性监控", icon: Activity },
-    ],
-  },
-  {
-    label: "告警",
-    items: [
-      { to: "/alerts", label: "告警中心", icon: BellRing },
-      { to: "/channels", label: "通知渠道", icon: Send },
-    ],
-  },
-];
+interface SidebarProps {
+  firing: number;
+  hosts: number;
+  monitors: number;
+}
 
-export function Sidebar({ firing }: { firing: number }) {
+export function Sidebar({ firing, hosts, monitors }: SidebarProps) {
   const { user, logout } = useAuth();
+  const counts: Record<string, number> = {
+    "/hosts": hosts,
+    "/monitors": monitors,
+  };
+
   return (
     <aside className="sidebar">
-      <div className="brand">
-        <div className="brand-logo">A</div>
-        <div>
-          <div className="brand-name">ACAgent</div>
-          <div className="brand-sub">探针 · 可用性监控</div>
-        </div>
+      <div className="sb-brand">
+        <Logo />
+        <span className="env">Console</span>
       </div>
 
-      {groups.map((g) => (
+      <button type="button" className="sb-search" onClick={openCommandMenu}>
+        <Search size={14} />
+        <span>搜索或跳转</span>
+        <Kbd>Ctrl</Kbd>
+        <Kbd>K</Kbd>
+      </button>
+
+      {navGroups.map((g) => (
         <nav className="nav-group" key={g.label}>
           <div className="nav-label">{g.label}</div>
           {g.items.map((item) => (
-            <NavLink key={item.to} to={item.to} end={"end" in item} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
-              <item.icon size={17} />
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+            >
+              <item.icon size={15} strokeWidth={1.75} />
               {item.label}
-              {item.to === "/alerts" && firing > 0 && <span className="count">{firing}</span>}
+              {item.to === "/alerts" && firing > 0 && <span className="nav-count hot">{firing}</span>}
+              {counts[item.to] !== undefined && <span className="nav-count">{counts[item.to]}</span>}
             </NavLink>
           ))}
         </nav>
       ))}
 
       <nav className="nav-group">
-        <div className="nav-label">其他</div>
+        <div className="nav-label">Public</div>
         <a className="nav-item" href="/status" target="_blank" rel="noreferrer">
-          <ExternalLink size={17} />
+          <ExternalLink size={15} strokeWidth={1.75} />
           公开状态页
         </a>
       </nav>
 
-      <div className="sidebar-foot">
+      <div className="sb-foot">
         <div className="avatar">{user?.username.slice(0, 1).toUpperCase()}</div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="ellipsis">{user?.username}</div>
+          <div className="ellipsis" style={{ fontWeight: 500 }}>
+            {user?.username}
+          </div>
           <div className="small muted">管理员</div>
         </div>
-        <button className="btn btn-ghost btn-icon" title="退出登录" onClick={() => void logout()}>
-          <LogOut size={16} />
+        <button type="button" className="btn btn-ghost btn-icon btn-sm" title="退出登录" onClick={() => void logout()}>
+          <LogOut size={14} />
         </button>
       </div>
     </aside>

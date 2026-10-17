@@ -186,7 +186,7 @@ retention:
   metrics_raw: 24h
   metrics_1m: 336h               # 14 天
   metrics_1h: 8760h              # 365 天
-  monitor_results: 168h          # 7 天
+  monitor_results: 2160h         # 90 天（公开状态页 90 天可用率）
 
 backup:
   enabled: true

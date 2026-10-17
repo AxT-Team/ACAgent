@@ -1,0 +1,52 @@
+@import "@fontsource/geist-sans/300.css";
+@import "@fontsource/geist-sans/400.css";
+@import "@fontsource/geist-sans/500.css";
+@import "@fontsource/geist-sans/600.css";
+@import "@fontsource/geist-mono/400.css";
+@import "@fontsource/geist-mono/500.css";
+
+/* Geist ships full-width punctuation glyphs that look half-width next to
+   CJK text, so route that range to a CJK system font first. */
+@font-face {
+  font-family: "CJK Punct";
+  src: local("PingFang SC"), local("Microsoft YaHei"), local("Noto Sans CJK SC"), local("Noto Sans SC");
+  unicode-range: U+3000-303F, U+FF00-FFEF;
+}
+
+:root {
+  color-scheme: dark;
+
+  --bg: #08090a;
+  --surface: #0e0f10;
+  --surface-2: #141516;
+  --hover: #18191b;
+  --active: #1d1e21;
+  --border: #1c1d20;
+  --border-strong: #2a2b30;
+  --text: #edeef0;
+  --text-2: #a2a5ac;
+  --muted: #6d7078;
+  --faint: #44464c;
+
+  --accent: #ff6a2b;
+  --accent-soft: rgba(255, 106, 43, 0.12);
+  --green: #4cc38a;
+  --green-soft: rgba(76, 195, 138, 0.12);
+  --red: #eb5757;
+  --red-soft: rgba(235, 87, 87, 0.12);
+  --amber: #f2b84b;
+  --amber-soft: rgba(242, 184, 75, 0.12);
+  --blue: #6e9fff;
+  --blue-soft: rgba(110, 159, 255, 0.12);
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --sidebar-w: 236px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-pop: 0 0 0 1px var(--border-strong), 0 16px 48px rgba(0, 0, 0, 0.55);
+
+  --sans:
+    "CJK Punct", "Geist Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui,
+    sans-serif;
+  --mono: "Geist Mono", "SFMono-Regular", Menlo, Consolas, "Noto Sans CJK SC", monospace;
+}

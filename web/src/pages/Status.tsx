@@ -1,76 +1,160 @@
-import { Activity, Server } from "lucide-react";
-import type { PublicStatus } from "../api/types";
-import { MonitorBadge, OnlineBadge } from "../components/ui/Badge";
-import { Beats } from "../components/ui/Beats";
-import { Card } from "../components/ui/Card";
-import { Empty } from "../components/ui/Empty";
+import { ArrowUpRight } from "lucide-react";
+import type { DayUptime, PublicStatus } from "../api/types";
+import { Logo } from "../components/ui/Logo";
 import { Progress } from "../components/ui/Progress";
+import { StatusIcon } from "../components/ui/StatusIcon";
 import { useApi } from "../hooks/useApi";
-import { rate, uptimePct } from "../lib/format";
+import { clock, rate, shortDate } from "../lib/format";
+
+function ratio(days: DayUptime[]): number {
+  const total = days.reduce((s, d) => s + d.total, 0);
+  const ok = days.reduce((s, d) => s + d.ok, 0);
+  return total === 0 ? -1 : ok / total;
+}
+
+function pctText(r: number): string {
+  return r < 0 ? "—" : `${(r * 100).toFixed(2)}%`;
+}
+
+function UptimeBars({ days, compact }: { days: DayUptime[]; compact?: boolean }) {
+  return (
+    <div className={`uptime-bars ${compact ? "compact" : ""}`}>
+      {days.map((d) => {
+        const r = d.total === 0 ? -1 : d.ok / d.total;
+        const cls = r < 0 ? "none" : r < 0.95 ? "bad" : r < 0.995 ? "warn" : "";
+        const tip = r < 0 ? `${shortDate(d.day)}\n无数据` : `${shortDate(d.day)}\n${pctText(r)} · ${d.total} 次检查`;
+        return <span key={d.day} className={cls} data-tip={tip} />;
+      })}
+    </div>
+  );
+}
 
 export function StatusPage() {
   const status = useApi<PublicStatus>("/api/public/status", 15000);
   const s = status.data;
-  const allUp = s ? s.monitors.every((m) => m.state !== "down") && s.agents.every((a) => a.online) : true;
+  const days = s?.days ?? [];
+  const downMonitors = s ? s.monitors.filter((m) => m.state === "down").length : 0;
+  const offlineAgents = s ? s.agents.filter((a) => !a.online).length : 0;
+  const problems = downMonitors + offlineAgents;
+
+  const groups = new Map<string, NonNullable<typeof s>["agents"]>();
+  for (const a of s?.agents ?? []) {
+    const key = a.group || "节点";
+    groups.set(key, [...(groups.get(key) ?? []), a]);
+  }
+
+  let headline = "加载中…";
+  if (s && problems === 0) {
+    headline = "所有系统运行正常";
+  } else if (s) {
+    const parts: string[] = [];
+    if (downMonitors > 0) {
+      parts.push(`${downMonitors} 个服务故障`);
+    }
+    if (offlineAgents > 0) {
+      parts.push(`${offlineAgents} 个节点离线`);
+    }
+    headline = parts.join("，");
+  }
 
   return (
-    <div className="status-wrap">
-      <div className="brand" style={{ padding: "0 0 28px" }}>
-        <div className="brand-logo">A</div>
-        <div>
-          <div className="brand-name">服务状态</div>
-          <div className="brand-sub">Powered by ACAgent</div>
+    <div>
+      <header className="status-top">
+        <div className="status-top-inner">
+          <Logo />
+          <a className="btn btn-ghost btn-sm" href="/">
+            控制台
+            <ArrowUpRight size={12} />
+          </a>
         </div>
-      </div>
+      </header>
 
-      <div className={`notice ${allUp ? "" : "danger"}`} style={{ fontSize: 15 }}>
-        <Activity size={18} />
-        {allUp ? "所有服务运行正常" : "部分服务出现异常"}
-      </div>
+      <div className="status-wrap">
+        <div className={`status-hero ${problems > 0 ? "bad" : ""}`}>
+          <StatusIcon state={!s ? "pending" : problems > 0 ? "down" : "up"} size={28} />
+          <div>
+            <h2>{headline}</h2>
+            <div className="meta">
+              <span>90 天可用率 {pctText(ratio(days))}</span>
+              {s && <span>更新于 {clock(s.server_time)}</span>}
+            </div>
+          </div>
+        </div>
 
-      <Card title="服务" icon={<Activity size={16} className="muted" />}>
-        {!s || s.monitors.length === 0 ? (
-          <Empty icon={<Activity size={18} />} title="暂无公开的监控项" />
-        ) : (
-          <div className="list">
-            {s.monitors.map((m) => (
-              <div className="list-item" key={m.name} style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
-                <div className="row between">
-                  <span>{m.name}</span>
-                  <div className="row">
-                    <span className="small muted">24h {uptimePct(m.uptime_24h)}</span>
-                    <MonitorBadge state={m.state} />
-                  </div>
-                </div>
-                <Beats results={m.recent} />
-              </div>
-            ))}
+        <div className="section-head" style={{ marginTop: 48 }}>
+          <div className="section-title">
+            总体可用率
+            <span className="muted">90d</span>
+          </div>
+          <span className="mono muted">{pctText(ratio(days))}</span>
+        </div>
+        <UptimeBars days={days} />
+        {days.length > 0 && (
+          <div className="uptime-axis">
+            <span>{shortDate(days[0].day)}</span>
+            <span>{shortDate(days[Math.floor(days.length / 2)].day)}</span>
+            <span>今天</span>
           </div>
         )}
-      </Card>
 
-      {s && s.agents.length > 0 && (
-        <Card title="节点" icon={<Server size={16} className="muted" />} className="mt">
-          <div className="grid grid-3">
-            {s.agents.map((a) => (
-              <div className="card card-body" key={a.name} style={{ background: "var(--inset)" }}>
-                <div className="row between">
-                  <strong>{a.name}</strong>
-                  <OnlineBadge online={a.online} />
+        {s && s.monitors.length > 0 && (
+          <>
+            <div className="section-head" style={{ marginTop: 56 }}>
+              <div className="section-title">
+                服务
+                <span className="muted">{s.monitors.length}</span>
+              </div>
+            </div>
+            {s.monitors.map((m) => (
+              <div className="svc" key={m.name}>
+                <div style={{ minWidth: 0 }}>
+                  <div className="svc-name">
+                    <StatusIcon state={m.state === "down" ? "down" : m.state === "up" ? "up" : "pending"} />
+                    <span className="ellipsis">{m.name}</span>
+                  </div>
+                  <div className="lrow-sub mono">
+                    {m.type.toUpperCase()} · {pctText(ratio(m.days))}
+                  </div>
                 </div>
-                <div className="stack" style={{ marginTop: 14, gap: 10 }}>
-                  <Progress label="CPU" value={a.cpu} />
-                  <Progress label="内存" value={a.mem_pct} />
-                  <Progress label="磁盘" value={a.disk_pct} />
-                </div>
-                <div className="small muted" style={{ marginTop: 10 }}>
-                  ↓ {rate(a.net_in)} · ↑ {rate(a.net_out)}
+                <UptimeBars days={m.days} compact />
+                <div className={`svc-state ${m.state === "down" ? "bad" : ""}`}>
+                  {m.state === "down" ? "故障" : m.state === "up" ? "正常" : "等待"}
                 </div>
               </div>
             ))}
+          </>
+        )}
+
+        {[...groups.entries()].map(([group, agents]) => (
+          <div key={group}>
+            <div className="svc-group-label">{group}</div>
+            {agents.map((a) => (
+              <div className="svc" key={a.name}>
+                <div style={{ minWidth: 0 }}>
+                  <div className="svc-name">
+                    <StatusIcon state={a.online ? "up" : "offline"} />
+                    <span className="ellipsis">{a.name}</span>
+                  </div>
+                  <div className="lrow-sub mono">
+                    ↓ {rate(a.net_in)} · ↑ {rate(a.net_out)}
+                  </div>
+                </div>
+                <div className="node-meters">
+                  <Progress label="CPU" value={a.cpu} />
+                  <Progress label="MEM" value={a.mem_pct} />
+                  <Progress label="DISK" value={a.disk_pct} />
+                </div>
+                <div className={`svc-state ${a.online ? "" : "bad"}`}>{a.online ? "在线" : "离线"}</div>
+              </div>
+            ))}
           </div>
-        </Card>
-      )}
+        ))}
+
+        <div className="status-foot">
+          <span>Powered by ACAgent</span>
+          <span>每 15 秒自动刷新</span>
+        </div>
+      </div>
     </div>
   );
 }

@@ -84,7 +84,7 @@ func (c *Config) applyDefaults() {
 		c.Retention.Minute = 14 * 24 * time.Hour
 	}
 	if c.Retention.Results <= 0 {
-		c.Retention.Results = 7 * 24 * time.Hour
+		c.Retention.Results = 90 * 24 * time.Hour
 	}
 	if c.Retention.Events <= 0 {
 		c.Retention.Events = 180 * 24 * time.Hour

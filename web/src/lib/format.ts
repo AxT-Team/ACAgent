@@ -84,3 +84,21 @@ export function greeting(): string {
   }
   return "晚上好";
 }
+
+export function clock(ms: number | undefined): string {
+  if (!ms) {
+    return "-";
+  }
+  return new Date(ms).toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+export function shortDate(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+// splitRate turns "12.3 KB/s" into ["12.3", "KB/s"] for big-number layouts.
+export function splitRate(n: number | undefined): [string, string] {
+  const [value, unit] = rate(n).split(" ");
+  return [value, unit];
+}

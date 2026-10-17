@@ -311,7 +311,7 @@ v1 使用 **SQLite（WAL 模式）**，驱动为纯 Go 的 `modernc.org/sqlite`�
 | `metrics_raw` | 上报原始精度（5s） | 24 小时 |
 | `metrics_1m` | 1 分钟聚合（avg / max） | 14 天 |
 | `metrics_1h` | 1 小时聚合（avg / max） | 365 天 |
-| `monitor_results` | 每次探测 | 7 天 |
+| `monitor_results` | 每次探测 | 90 天 |
 | `monitor_results_1h` | 1 小时聚合（成功率、平均/最大延迟） | 365 天 |
 | `alert_events` / `notifications` | — | 180 天 |
 

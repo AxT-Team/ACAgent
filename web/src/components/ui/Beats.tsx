@@ -1,15 +1,26 @@
-interface BeatsProps {
-  results: boolean[];
-  size?: number;
+export interface Beat {
+  ok: boolean;
+  tip?: string;
 }
 
-// Beats renders the last N check results as a heartbeat bar.
-export function Beats({ results, size = 40 }: BeatsProps) {
-  const padded: (boolean | null)[] = [...Array(Math.max(0, size - results.length)).fill(null), ...results.slice(-size)];
+interface BeatsProps {
+  items: Beat[];
+  size?: number;
+  fill?: boolean;
+}
+
+// Beats renders the most recent check results as a heartbeat strip, padded
+// on the left so the newest result always sits at the right edge.
+export function Beats({ items, size = 40, fill }: BeatsProps) {
+  const shown = items.slice(-size);
+  const padding = Math.max(0, size - shown.length);
   return (
-    <div className="beats">
-      {padded.map((ok, i) => (
-        <span key={i} className={ok === null ? "" : ok ? "ok" : "fail"} />
+    <div className={`beats ${fill ? "fill" : ""}`}>
+      {Array.from({ length: padding }, (_, i) => (
+        <span key={`pad-${i}`} />
+      ))}
+      {shown.map((b, i) => (
+        <span key={i} className={b.ok ? "ok" : "fail"} data-tip={b.tip} />
       ))}
     </div>
   );

@@ -215,5 +215,14 @@ export interface PublicStatus {
     state: string;
     uptime_24h: number;
     recent: boolean[];
+    days: DayUptime[];
   }[];
+  days: DayUptime[];
+  server_time: number;
+}
+
+export interface DayUptime {
+  day: number;
+  total: number;
+  ok: number;
 }

@@ -177,3 +177,43 @@ func (s *Store) Uptime(ctx context.Context, id int64, since time.Duration) (floa
 	}
 	return float64(ok.Int64) / float64(total.Int64), nil
 }
+
+// DayUptime is the number of checks and successful checks in one UTC day.
+type DayUptime struct {
+	Day   int64 `json:"day"`
+	Total int64 `json:"total"`
+	OK    int64 `json:"ok"`
+}
+
+// DailyUptime returns one bucket per UTC day for the last `days` days,
+// oldest first. Days without results have Total == 0.
+func (s *Store) DailyUptime(ctx context.Context, id int64, days int) ([]DayUptime, error) {
+	const dayMs = int64(24 * time.Hour / time.Millisecond)
+	today := time.Now().UnixMilli() / dayMs
+	first := today - int64(days) + 1
+
+	out := make([]DayUptime, days)
+	for i := range out {
+		out[i].Day = (first + int64(i)) * dayMs
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT ts / ?, COUNT(*), SUM(ok) FROM monitor_results
+		WHERE monitor_id = ? AND ts >= ? GROUP BY ts / ?`,
+		dayMs, id, first*dayMs, dayMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var day, total, ok int64
+		if err := rows.Scan(&day, &total, &ok); err != nil {
+			return nil, err
+		}
+		if i := day - first; i >= 0 && i < int64(days) {
+			out[i].Total = total
+			out[i].OK = ok
+		}
+	}
+	return out, rows.Err()
+}

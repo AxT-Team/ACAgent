@@ -1,33 +1,47 @@
-import { ArrowLeft, Cpu, HardDrive, KeyRound, MemoryStick, Network, Trash2 } from "lucide-react";
+import { ArrowLeft, Cpu, Gauge, HardDrive, KeyRound, MemoryStick, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { Agent, AgentCredentials, MetricPoint } from "../api/types";
-import { MetricChart } from "../components/charts/MetricChart";
-import { OnlineBadge } from "../components/ui/Badge";
+import { ChartLegend, MetricChart, chartColors, type Series } from "../components/charts/MetricChart";
+import { useConfirm } from "../components/feedback/Confirm";
+import { useToast } from "../components/feedback/Toast";
 import { Card } from "../components/ui/Card";
 import { Field, Segmented } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
-import { Progress } from "../components/ui/Progress";
+import { Progress, Track } from "../components/ui/Progress";
+import { Sparkline } from "../components/ui/Sparkline";
 import { StatCard } from "../components/ui/StatCard";
+import { StatusIcon } from "../components/ui/StatusIcon";
+import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
-import { ago, bytes, dateTime, duration, pct, rate } from "../lib/format";
+import { ago, bytes, dateTime, duration, pct, rate, splitRate } from "../lib/format";
 import { Credentials } from "./Hosts";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d";
 
 const ranges: { value: Range; label: string }[] = [
-  { value: "15m", label: "15 分钟" },
-  { value: "1h", label: "1 小时" },
-  { value: "6h", label: "6 小时" },
-  { value: "24h", label: "24 小时" },
-  { value: "7d", label: "7 天" },
+  { value: "15m", label: "15m" },
+  { value: "1h", label: "1h" },
+  { value: "6h", label: "6h" },
+  { value: "24h", label: "24h" },
+  { value: "7d", label: "7d" },
 ];
+
+function ChartCard({ title, series, children }: { title: string; series: Series[]; children: React.ReactNode }) {
+  return (
+    <Card title={title} className="chart-card" actions={<ChartLegend series={series} />}>
+      {children}
+    </Card>
+  );
+}
 
 export function HostDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
+  const confirm = useConfirm();
+  const toast = useToast();
   const live = useLive();
   const [range, setRange] = useState<Range>("1h");
   const agent = useApi<Agent>(`/api/agents/${id}`);
@@ -43,8 +57,31 @@ export function HostDetailPage() {
     return () => window.clearInterval(timer);
   }, [id]);
 
-  const points = metrics.data ?? [];
+  const points = useMemo(() => metrics.data ?? [], [metrics.data]);
   const times = useMemo(() => points.map((p) => p.ts), [points]);
+  const charts = useMemo(
+    () => ({
+      cpu: [{ label: "CPU", color: chartColors.accent, values: points.map((p) => p.cpu) }],
+      mem: [
+        { label: "已用", color: chartColors.primary, values: points.map((p) => p.mem_used) },
+        { label: "Swap", color: chartColors.muted, values: points.map((p) => p.swap_used) },
+      ],
+      net: [
+        { label: "下行", color: chartColors.primary, values: points.map((p) => p.net_in) },
+        { label: "上行", color: chartColors.accent, values: points.map((p) => p.net_out) },
+      ],
+      io: [
+        { label: "读", color: chartColors.primary, values: points.map((p) => p.disk_read) },
+        { label: "写", color: chartColors.accent, values: points.map((p) => p.disk_write) },
+      ],
+      conn: [
+        { label: "TCP", color: chartColors.primary, values: points.map((p) => p.tcp) },
+        { label: "UDP", color: chartColors.accent, values: points.map((p) => p.udp) },
+      ],
+    }),
+    [points],
+  );
+
   const a = agent.data;
   if (!a) {
     return <div className="page muted">{agent.error ?? "加载中…"}</div>;
@@ -52,78 +89,145 @@ export function HostDetailPage() {
   const state = live.agents[a.id] ?? a.state;
   const l = state.latest;
   const info = a.host_info;
+  const memPct = pct(l?.mem_used, info.mem_total);
+  const diskPct = pct(l?.disk_used, info.disk_total);
+  const [netValue, netUnit] = splitRate((l?.net_in ?? 0) + (l?.net_out ?? 0));
+  const netTotal = (l?.net_in ?? 0) + (l?.net_out ?? 0);
+  const inShare = netTotal > 0 ? ((l?.net_in ?? 0) / netTotal) * 100 : 50;
 
   const rotate = async () => {
-    if (window.confirm("重置 Token 后旧 Token 立即失效，需要在服务器上更新配置。继续？")) {
+    const ok = await confirm({
+      title: "重置 Token",
+      message: "旧 Token 会立即失效，该主机上的 Agent 会断开，需要用新的配置重新安装或更新。",
+      confirm: "重置",
+      danger: true,
+    });
+    if (ok) {
       setCreds(await api.post<AgentCredentials>(`/api/agents/${id}/token`));
     }
   };
+
   const remove = async () => {
-    if (window.confirm(`删除主机 ${a.name} 及其全部历史数据？`)) {
+    const ok = await confirm({
+      title: `删除 ${a.name}`,
+      message: "主机和它的全部历史数据都会被删除，此操作无法撤销。",
+      confirm: "删除",
+      danger: true,
+    });
+    if (ok) {
       await api.del(`/api/agents/${id}`);
+      toast(`已删除 ${a.name}`);
       navigate("/hosts");
     }
   };
 
   return (
     <div className="page">
-      <Link to="/hosts" className="row muted small" style={{ marginBottom: 14 }}>
-        <ArrowLeft size={14} /> 返回主机列表
+      <Link to="/hosts" className="back-link">
+        <ArrowLeft size={13} />
+        主机
       </Link>
-      <div className="page-head">
-        <div>
-          <div className="row">
-            <h1 className="page-title">{a.name}</h1>
-            <OnlineBadge online={state.online} />
+      <div className="detail-head">
+        <div style={{ minWidth: 0 }}>
+          <div className="row" style={{ gap: 12 }}>
+            <StatusIcon state={state.online ? "up" : "offline"} size={18} />
+            <h1 className="page-title ellipsis">{a.name}</h1>
           </div>
-          <div className="row wrap" style={{ marginTop: 10 }}>
+          {a.note && <p className="page-sub">{a.note}</p>}
+          <div className="detail-meta">
             {a.group && <span className="chip">{a.group}</span>}
-            <span className="chip">{info.platform || "未知系统"}</span>
-            <span className="chip">{info.arch}</span>
-            <span className="chip">Agent {a.version || "-"}</span>
-            <span className="chip">最后上报 {ago(state.last_seen || a.last_seen_at)}</span>
+            <span className="chip mono">{info.platform || "unknown"}</span>
+            <span className="chip mono">{info.arch}</span>
+            <span className="chip mono">agent {a.version || "-"}</span>
+            {state.online ? (
+              <span className="chip mono">上报 {ago(state.last_seen)}</span>
+            ) : (
+              <span className="chip mono" style={{ color: "var(--red)" }}>
+                离线 · {ago(state.last_seen || a.last_seen_at)}
+              </span>
+            )}
+            {state.rtt_ms > 0 && <span className="chip mono">rtt {state.rtt_ms} ms</span>}
+            {a.public && <span className="chip">公开</span>}
           </div>
         </div>
-        <div className="row">
-          <button className="btn" onClick={() => setEditing(true)}>
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={() => setEditing(true)}>
+            <Pencil size={13} />
             编辑
           </button>
-          <button className="btn" onClick={rotate}>
-            <KeyRound size={15} /> 重置 Token
+          <button type="button" className="btn" onClick={rotate}>
+            <KeyRound size={13} />
+            重置 Token
           </button>
-          <button className="btn btn-danger" onClick={remove}>
-            <Trash2 size={15} />
+          <button type="button" className="btn btn-danger btn-icon" onClick={remove} title="删除主机">
+            <Trash2 size={14} />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-4">
-        <StatCard icon={<Cpu size={18} />} label="CPU" value={`${(l?.cpu ?? 0).toFixed(1)}%`} hint={`${info.cpu_cores} 核 · load ${l ? `${l.load1.toFixed(2)} / ${l.load5.toFixed(2)} / ${l.load15.toFixed(2)}` : "-"}`} />
-        <StatCard icon={<MemoryStick size={18} />} label="内存" value={`${pct(l?.mem_used, info.mem_total).toFixed(1)}%`} hint={`${bytes(l?.mem_used)} / ${bytes(info.mem_total)}`} tone="violet" />
-        <StatCard icon={<HardDrive size={18} />} label="磁盘" value={`${pct(l?.disk_used, info.disk_total).toFixed(1)}%`} hint={`${bytes(l?.disk_used)} / ${bytes(info.disk_total)}`} tone="amber" />
-        <StatCard icon={<Network size={18} />} label="网络" value={rate((l?.net_in ?? 0) + (l?.net_out ?? 0))} hint={`累计 ↓ ${bytes(l?.net_in_total)} · ↑ ${bytes(l?.net_out_total)}`} tone="green" />
+      <div className="stat-strip">
+        <StatCard
+          icon={<Cpu size={14} />}
+          label="CPU"
+          value={(l?.cpu ?? 0).toFixed(1)}
+          unit="%"
+          visual={<Sparkline values={live.history[a.id] ?? []} max={100} height={22} fluid />}
+          foot={`${info.cpu_cores} 核 · load ${l ? `${l.load1.toFixed(2)} ${l.load5.toFixed(2)} ${l.load15.toFixed(2)}` : "-"}`}
+        />
+        <StatCard
+          icon={<MemoryStick size={14} />}
+          label="内存"
+          value={memPct.toFixed(1)}
+          unit="%"
+          visual={<Track value={memPct} />}
+          foot={`${bytes(l?.mem_used)} / ${bytes(info.mem_total)}`}
+        />
+        <StatCard
+          icon={<HardDrive size={14} />}
+          label="磁盘"
+          value={diskPct.toFixed(1)}
+          unit="%"
+          visual={<Track value={diskPct} />}
+          foot={`${bytes(l?.disk_used)} / ${bytes(info.disk_total)}`}
+        />
+        <StatCard
+          icon={<Gauge size={14} />}
+          label="网络"
+          value={netValue}
+          unit={netUnit}
+          visual={
+            <div className="split-bar">
+              <span style={{ width: `${inShare}%` }} />
+              <span style={{ width: `${100 - inShare}%` }} />
+            </div>
+          }
+          foot={`累计 ↓ ${bytes(l?.net_in_total)} · ↑ ${bytes(l?.net_out_total)}`}
+        />
       </div>
 
-      <div className="row between mt" style={{ marginTop: 24, marginBottom: 12 }}>
-        <h3 className="card-title">历史指标</h3>
+      <div className="section-head">
+        <div className="section-title">
+          历史指标
+          <span className="muted">{points.length} points</span>
+        </div>
         <Segmented options={ranges} value={range} onChange={setRange} />
       </div>
-      <div className="grid grid-2">
-        <Card title="CPU 使用率">
-          <MetricChart times={times} max={100} format={(v) => `${v.toFixed(0)}%`} series={[{ label: "CPU", color: "#4c8dff", values: points.map((p) => p.cpu) }]} />
-        </Card>
-        <Card title="内存">
-          <MetricChart times={times} format={(v) => bytes(v, 0)} series={[{ label: "已用", color: "#9b7bff", values: points.map((p) => p.mem_used) }, { label: "Swap", color: "#f0a33a", values: points.map((p) => p.swap_used) }]} />
-        </Card>
-        <Card title="网络">
-          <MetricChart times={times} format={(v) => rate(v)} series={[{ label: "下行", color: "#2fbf71", values: points.map((p) => p.net_in) }, { label: "上行", color: "#4c8dff", values: points.map((p) => p.net_out) }]} />
-        </Card>
-        <Card title="磁盘 IO">
-          <MetricChart times={times} format={(v) => rate(v)} series={[{ label: "读", color: "#f0a33a", values: points.map((p) => p.disk_read) }, { label: "写", color: "#f05252", values: points.map((p) => p.disk_write) }]} />
-        </Card>
-        <Card title="连接数">
-          <MetricChart times={times} format={(v) => v.toFixed(0)} series={[{ label: "TCP", color: "#4c8dff", values: points.map((p) => p.tcp) }, { label: "UDP", color: "#2fbf71", values: points.map((p) => p.udp) }]} />
-        </Card>
+      <div className="chart-grid">
+        <ChartCard title="CPU 使用率" series={charts.cpu}>
+          <MetricChart times={times} max={100} format={(v) => `${v.toFixed(0)}%`} series={charts.cpu} />
+        </ChartCard>
+        <ChartCard title="内存" series={charts.mem}>
+          <MetricChart times={times} format={(v) => bytes(v, 0)} series={charts.mem} />
+        </ChartCard>
+        <ChartCard title="网络" series={charts.net}>
+          <MetricChart times={times} format={(v) => rate(v)} series={charts.net} />
+        </ChartCard>
+        <ChartCard title="磁盘 IO" series={charts.io}>
+          <MetricChart times={times} format={(v) => rate(v)} series={charts.io} />
+        </ChartCard>
+        <ChartCard title="连接数" series={charts.conn}>
+          <MetricChart times={times} format={(v) => v.toFixed(0)} series={charts.conn} />
+        </ChartCard>
         <Card title="系统信息">
           <dl className="kv">
             <dt>主机名</dt>
@@ -131,61 +235,103 @@ export function HostDetailPage() {
             <dt>CPU</dt>
             <dd>{info.cpu_model || "-"}</dd>
             <dt>内核</dt>
-            <dd>{info.kernel || "-"}</dd>
+            <dd className="mono">{info.kernel || "-"}</dd>
             <dt>虚拟化</dt>
             <dd>{info.virtualization || "-"}</dd>
             <dt>启动时间</dt>
             <dd>{dateTime(info.boot_time * 1000)}</dd>
-            <dt>在线时长</dt>
+            <dt>运行时长</dt>
             <dd>{duration(l?.uptime)}</dd>
             <dt>进程 / 连接</dt>
             <dd>
-              {l?.procs ?? "-"} / TCP {l?.tcp ?? "-"} · UDP {l?.udp ?? "-"}
+              {l?.procs ?? "-"} · TCP {l?.tcp ?? "-"} · UDP {l?.udp ?? "-"}
             </dd>
             <dt>接入入口</dt>
-            <dd className="mono small">{state.endpoint || a.endpoint || "-"}</dd>
+            <dd className="mono">{state.endpoint || a.endpoint || "-"}</dd>
             <dt>来源 IP</dt>
-            <dd className="mono small">{a.remote_ip || "-"}</dd>
+            <dd className="mono">{a.remote_ip || "-"}</dd>
           </dl>
         </Card>
       </div>
 
       {l && l.disks.length > 0 && (
-        <Card title="分区" className="mt">
-          <div className="grid grid-3">
-            {l.disks.map((d) => (
-              <Progress key={d.mountpoint} label={d.mountpoint} value={pct(d.used, d.total)} detail={`${bytes(d.used)} / ${bytes(d.total)}`} />
-            ))}
+        <>
+          <div className="section-head">
+            <div className="section-title">
+              分区
+              <span className="muted">{l.disks.length}</span>
+            </div>
           </div>
-        </Card>
+          <div className="card card-body">
+            <div className="disk-grid">
+              {l.disks.map((d) => (
+                <Progress
+                  key={d.mountpoint}
+                  label={d.mountpoint}
+                  value={pct(d.used, d.total)}
+                  detail={`${bytes(d.used)} / ${bytes(d.total)}`}
+                />
+              ))}
+            </div>
+          </div>
+        </>
       )}
 
-      <EditHostModal open={editing} agent={a} onClose={() => setEditing(false)} onSaved={() => void agent.reload()} />
-      <Modal open={creds !== null} title="新的安装凭据" onClose={() => setCreds(null)}>
+      {editing && (
+        <EditHostModal
+          agent={a}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            void agent.reload();
+            toast("已保存");
+          }}
+        />
+      )}
+      <Modal open={creds !== null} crumb={a.name} title="新的安装凭据" onClose={() => setCreds(null)}>
         {creds && <Credentials creds={creds} />}
       </Modal>
     </div>
   );
 }
 
-function EditHostModal({ open, agent, onClose, onSaved }: { open: boolean; agent: Agent; onClose: () => void; onSaved: () => void }) {
-  const [form, setForm] = useState({ name: agent.name, group: agent.group, note: agent.note, public: agent.public });
+interface EditHostModalProps {
+  agent: Agent;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+function EditHostModal({ agent, onClose, onSaved }: EditHostModalProps) {
+  const [form, setForm] = useState({
+    name: agent.name,
+    group: agent.group,
+    note: agent.note,
+    public: agent.public,
+  });
+  const [error, setError] = useState("");
+
   const save = async () => {
-    await api.patch(`/api/agents/${agent.id}`, form);
-    onSaved();
-    onClose();
+    try {
+      await api.patch(`/api/agents/${agent.id}`, form);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError((err as Error).message);
+    }
   };
+
   return (
     <Modal
-      open={open}
+      open
+      crumb={agent.name}
       title="编辑主机"
       onClose={onClose}
+      onSubmit={save}
       footer={
         <>
-          <button className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             取消
           </button>
-          <button className="btn btn-primary" onClick={save}>
+          <button type="button" className="btn btn-primary" onClick={save}>
             保存
           </button>
         </>
@@ -193,18 +339,31 @@ function EditHostModal({ open, agent, onClose, onSaved }: { open: boolean; agent
     >
       <div className="form">
         <Field label="名称">
-          <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input
+            className="input"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            autoFocus
+          />
         </Field>
         <Field label="分组">
           <input className="input" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })} />
         </Field>
         <Field label="备注" full>
-          <input className="input" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+          <input
+            className="input"
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+            placeholder="例如：主站前端、2C4G"
+          />
         </Field>
-        <label className="check full">
-          <input type="checkbox" checked={form.public} onChange={(e) => setForm({ ...form, public: e.target.checked })} />
-          在公开状态页展示（只展示名称和资源占用，不展示 IP）
-        </label>
+        <Switch
+          checked={form.public}
+          onChange={(v) => setForm({ ...form, public: v })}
+          label="在公开状态页展示"
+          hint="只展示名称、分组和资源占用，不展示 IP 和系统信息"
+        />
+        {error && <div className="error-text full">{error}</div>}
       </div>
     </Modal>
   );
