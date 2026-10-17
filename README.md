@@ -136,14 +136,24 @@ sudo acserver passwd -config /etc/acserver/config.yaml admin
 Docker 方式：
 
 ```bash
-docker build -f deploy/Dockerfile -t acserver .
+# 推送到 main 或打 v* tag 后，GitHub Actions 会构建 linux/amd64 + linux/arm64 镜像
+docker pull ghcr.io/axt-team/acserver:latest
 docker run -d --name acserver \
   -p 8080:8080 \
-  -v /opt/acserver/config.yaml:/etc/acserver/config.yaml:ro \
-  -v /opt/acserver/data:/data \
-  acserver
-# 容器内 config.yaml 需设置 listen: ":8080"、data_dir: "/data"
+  -v acserver-data:/data \
+  ghcr.io/axt-team/acserver:latest
+# 首次启动会在日志中打印随机生成的 admin 密码：docker logs acserver
+
+# 自定义配置：挂载到 /etc/acserver/config.yaml（需保持 listen: ":8080"、data_dir: "/data"）
+#   -v /opt/acserver/config.yaml:/etc/acserver/config.yaml:ro
+# 容器以 uid 10001 运行，若数据目录用宿主机路径挂载，需先 chown -R 10001:10001 该目录
+
+# 本地构建
+docker build -f deploy/Dockerfile -t acserver .
 ```
+
+每次 CI 运行（push / PR / 手动触发）都会把 Linux 版 `acserver`（amd64、arm64）上传为工件，
+可在 Actions 运行详情页底部的 Artifacts 中下载。
 
 然后用 Caddy / Nginx 或 CDN 为其提供 HTTPS，访问管理后台。
 

@@ -4,12 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -26,3 +29,24 @@ jobs:
         run: make test
       - name: Build
         run: make build
+      - name: Build Linux acserver
+        run: |
+          VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+          for arch in amd64 arm64; do
+            dir=dist/acserver_linux_${arch}
+            mkdir -p "$dir"
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.version=${VERSION}" -o "$dir/acserver" ./cmd/acserver
+            cp deploy/server.example.yaml deploy/acserver.service "$dir/"
+            (cd "$dir" && sha256sum acserver > acserver.sha256)
+          done
+      - name: Upload acserver linux-amd64
+        uses: actions/upload-artifact@v4
+        with:
+          name: acserver_linux_amd64
+          path: dist/acserver_linux_amd64
+      - name: Upload acserver linux-arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: acserver_linux_arm64
+          path: dist/acserver_linux_arm64

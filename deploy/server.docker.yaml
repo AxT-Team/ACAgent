@@ -1,0 +1,10 @@
+# Default config baked into the Docker image.
+# Mount your own file at /etc/acserver/config.yaml to override it.
+listen: ":8080"
+data_dir: "/data"
+# Public URL used when generating agent install commands.
+# public_url: "https://probe.example.com"
+admin:
+  username: admin
+  # Leave empty to generate a random password on first start (printed in the logs).
+  # password: "change-me"

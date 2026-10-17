@@ -1,0 +1,12 @@
+.git
+.github
+bin
+data
+dev
+docs
+web/node_modules
+web/dist
+*.db
+*.db-wal
+*.db-shm
+*.tsbuildinfo
