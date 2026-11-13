@@ -10,7 +10,9 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/agent/buffer"
 	"github.com/AxT-Team/ACAgent/internal/agent/collector"
 	"github.com/AxT-Team/ACAgent/internal/agent/config"
+	"github.com/AxT-Team/ACAgent/internal/agent/filewatch"
 	"github.com/AxT-Team/ACAgent/internal/agent/prober"
+	"github.com/AxT-Team/ACAgent/internal/agent/procwatch"
 	"github.com/AxT-Team/ACAgent/internal/agent/transport"
 	pb "github.com/AxT-Team/ACAgent/proto/acagentv1"
 )
@@ -28,6 +30,8 @@ type Agent struct {
 	buf       *buffer.Buffer
 	collector *collector.Collector
 	prober    *prober.Scheduler
+	files     *filewatch.Scheduler
+	procs     *procwatch.Watcher
 
 	mu            sync.Mutex
 	interval      time.Duration
@@ -53,9 +57,14 @@ func (a *Agent) Run(ctx context.Context) error {
 		return err
 	}
 	a.prober = sched
+	a.files = filewatch.New(ctx, a.cfg.Deep.Files, a.log.With("module", "files"))
+	a.procs = procwatch.New(a.cfg.Deep.Processes, a.log.With("module", "processes"))
 
 	go a.collectLoop(ctx)
 	go a.probeLoop(ctx)
+	go a.fileLoop(ctx)
+	go a.procs.Run(ctx)
+	go a.processLoop(ctx)
 
 	client := transport.New(a.cfg.Server, a.buf, a, a.version, a.log.With("module", "transport"))
 	client.Run(ctx)
@@ -120,6 +129,63 @@ func (a *Agent) probeLoop(ctx context.Context) {
 	}
 }
 
+func (a *Agent) fileLoop(ctx context.Context) {
+	var batch []*pb.FileReport
+	flush := time.NewTicker(probeBatchWait)
+	defer flush.Stop()
+	send := func() {
+		if len(batch) == 0 {
+			return
+		}
+		seq := a.buf.NextSeq()
+		a.buf.Push(seq, &pb.Envelope{Body: &pb.Envelope_FileReports{FileReports: &pb.FileReports{
+			Seq:     seq,
+			Reports: batch,
+		}}})
+		batch = nil
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-a.files.Results():
+			batch = append(batch, r)
+			if len(batch) >= probeBatchSize {
+				send()
+			}
+		case <-flush.C:
+			send()
+		}
+	}
+}
+
+func (a *Agent) processLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case snap := <-a.procs.Snapshots():
+			snap.Seq = a.buf.NextSeq()
+			a.buf.Push(snap.Seq, &pb.Envelope{Body: &pb.Envelope_Processes{Processes: snap}})
+		}
+	}
+}
+
+// features tells the server which deep monitoring items are enabled
+// locally, so the panel can explain missing data.
+func (a *Agent) features() *pb.AgentFeatures {
+	d := a.cfg.Deep
+	f := &pb.AgentFeatures{
+		Files:          d.Files.Enabled,
+		Processes:      d.Processes.Enabled,
+		ProcessCmdline: d.Processes.Enabled && d.Processes.IncludeCmdline,
+	}
+	if d.Files.Enabled {
+		f.FileRoots = d.Files.AllowPaths
+	}
+	return f
+}
+
 func (a *Agent) currentInterval() time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -132,9 +198,11 @@ func (a *Agent) currentInterval() time.Duration {
 
 // HelloInfo implements transport.Handler.
 func (a *Agent) HelloInfo() *pb.Hello {
+	info := a.collector.HostInfo(context.Background())
+	info.Features = a.features()
 	return &pb.Hello{
 		TasksVersion: a.prober.Version(),
-		HostInfo:     a.collector.HostInfo(context.Background()),
+		HostInfo:     info,
 	}
 }
 
@@ -147,6 +215,8 @@ func (a *Agent) OnHelloAck(ack *pb.HelloAck) {
 
 func (a *Agent) OnTaskSync(sync *pb.TaskSync) {
 	a.prober.Sync(sync)
+	a.files.Sync(sync.GetFileTasks())
+	a.procs.SetWatch(sync.GetProcessWatch())
 }
 
 func (a *Agent) OnSetReportInterval(m *pb.SetReportInterval) {

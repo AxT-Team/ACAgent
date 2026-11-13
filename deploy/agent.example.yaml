@@ -10,3 +10,27 @@ probes:
   # Agent-side deny list; the server cannot override it.
   deny_cidrs:
     - 169.254.0.0/16
+# Deep monitoring. Every item is off unless enabled here; the server can
+# only ask for data an item allows and cannot turn anything on.
+deep:
+  files:
+    # Report the size and number of files under allowed directories. Only
+    # metadata is read (no file contents); symlinks are not followed.
+    enabled: false
+    # The server may only ask about these directories and what is below
+    # them. Defaults to /var/log and /var/cache when enabled. /tmp and
+    # /var/tmp are private to the agent under the shipped systemd unit.
+    allow_paths:
+      - /var/log
+      - /var/cache
+    max_tasks: 20
+    max_entries: 200000  # per scan; larger trees are reported as incomplete
+  processes:
+    # Report the process list (name, executable, user, CPU, memory). The
+    # agent cannot signal or stop processes.
+    enabled: false
+    # Also report command lines, with values that look like passwords or
+    # tokens masked. Off by default.
+    include_cmdline: false
+    # Lower bound for the reporting interval the server asks for.
+    min_interval: 30s

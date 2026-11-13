@@ -1,0 +1,1223 @@
+// In-memory mock backend for UI work. Enabled only by `VITE_MOCK=1` on the
+// dev server; it is tree-shaken out of production builds.
+import { ApiError } from "../api/client";
+import { NOT_HANDLED, deepCounts, deepRoute } from "./deep";
+import { channelKinds, getDefaultTheme, groupThemes, setDefaultTheme } from "./extras";
+import type {
+  Agent,
+  ApiKey,
+  AgentCredentials,
+  AgentState,
+  AlertEvent,
+  AlertRule,
+  Channel,
+  DayUptime,
+  HostInfo,
+  Latest,
+  MetricPoint,
+  Monitor,
+  MonitorResult,
+  MonitorStatus,
+  Overview,
+  PublicStatus,
+  StatusGroup,
+  StatusTheme,
+  User,
+} from "../api/types";
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+const DAY = 86_400_000;
+const now = () => Date.now();
+
+// Small deterministic PRNG so every reload shows the same fleet.
+let seed = 42;
+function rand() {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return seed / 4294967296;
+}
+const between = (a: number, b: number) => a + (b - a) * rand();
+const jitter = (v: number, amount: number, min = 0, max = Infinity) =>
+  Math.min(max, Math.max(min, v + (Math.random() - 0.5) * 2 * amount));
+
+interface HostSeed {
+  name: string;
+  group: string;
+  os: string;
+  platform: string;
+  kernel?: string;
+  arch: string;
+  virt: string;
+  cpuModel: string;
+  cores: number;
+  memGB: number;
+  diskGB: number;
+  cpu: number;
+  mem: number;
+  disk: number;
+  net: number;
+  online: boolean;
+  ip: string;
+}
+
+const hostSeeds: HostSeed[] = [
+  {
+    name: "hk-edge-01",
+    group: "香港",
+    os: "linux",
+    platform: "Debian 12",
+    arch: "amd64",
+    virt: "kvm",
+    cpuModel: "AMD EPYC 7B13",
+    cores: 4,
+    memGB: 8,
+    diskGB: 80,
+    cpu: 18,
+    mem: 0.46,
+    disk: 0.38,
+    net: 6 * MB,
+    online: true,
+    ip: "103.152.20.11",
+  },
+  {
+    name: "hk-edge-02",
+    group: "香港",
+    os: "linux",
+    platform: "CentOS Stream 9",
+    arch: "amd64",
+    virt: "kvm",
+    cpuModel: "AMD EPYC 7B13",
+    cores: 4,
+    memGB: 8,
+    diskGB: 80,
+    cpu: 27,
+    mem: 0.58,
+    disk: 0.41,
+    net: 9 * MB,
+    online: true,
+    ip: "103.152.20.12",
+  },
+  {
+    name: "tokyo-app-01",
+    group: "东京",
+    os: "linux",
+    platform: "Ubuntu 24.04",
+    arch: "amd64",
+    virt: "kvm",
+    cpuModel: "Intel Xeon Platinum 8375C",
+    cores: 8,
+    memGB: 16,
+    diskGB: 160,
+    cpu: 64,
+    mem: 0.72,
+    disk: 0.55,
+    net: 14 * MB,
+    online: true,
+    ip: "45.76.198.3",
+  },
+  {
+    name: "tokyo-db-01",
+    group: "东京",
+    os: "linux",
+    platform: "Ubuntu 24.04",
+    arch: "amd64",
+    virt: "kvm",
+    cpuModel: "Intel Xeon Platinum 8375C",
+    cores: 16,
+    memGB: 64,
+    diskGB: 1000,
+    cpu: 41,
+    mem: 0.81,
+    disk: 0.87,
+    net: 4 * MB,
+    online: true,
+    ip: "45.76.198.9",
+  },
+  {
+    name: "sg-proxy-01",
+    group: "新加坡",
+    os: "linux",
+    platform: "Alpine 3.21",
+    arch: "arm64",
+    virt: "kvm",
+    cpuModel: "Ampere Altra",
+    cores: 2,
+    memGB: 2,
+    diskGB: 40,
+    cpu: 9,
+    mem: 0.33,
+    disk: 0.22,
+    net: 22 * MB,
+    online: true,
+    ip: "139.180.130.40",
+  },
+  {
+    name: "fra-backup-01",
+    group: "法兰克福",
+    os: "linux",
+    platform: "Proxmox VE 8.3",
+    arch: "amd64",
+    virt: "none",
+    cpuModel: "AMD Ryzen 9 5950X",
+    cores: 16,
+    memGB: 128,
+    diskGB: 8000,
+    cpu: 6,
+    mem: 0.21,
+    disk: 0.64,
+    net: 1.5 * MB,
+    online: true,
+    ip: "88.198.51.7",
+  },
+  {
+    name: "la-media-01",
+    group: "洛杉矶",
+    os: "linux",
+    platform: "Rocky Linux 9",
+    arch: "amd64",
+    virt: "kvm",
+    cpuModel: "Intel Xeon E5-2680 v4",
+    cores: 8,
+    memGB: 32,
+    diskGB: 500,
+    cpu: 92,
+    mem: 0.9,
+    disk: 0.73,
+    net: 48 * MB,
+    online: true,
+    ip: "23.94.41.120",
+  },
+  {
+    name: "win-build-01",
+    group: "香港",
+    os: "windows",
+    platform: "Microsoft Windows Server 2022 Datacenter",
+    kernel: "10.0.20348.2849",
+    arch: "amd64",
+    virt: "hyperv",
+    cpuModel: "Intel Xeon Gold 6338",
+    cores: 8,
+    memGB: 32,
+    diskGB: 512,
+    cpu: 36,
+    mem: 0.63,
+    disk: 0.48,
+    net: 3 * MB,
+    online: true,
+    ip: "103.152.20.31",
+  },
+  {
+    name: "mac-ci-01",
+    group: "硅谷",
+    os: "darwin",
+    platform: "macOS 15.1 Sequoia",
+    kernel: "24.1.0",
+    arch: "arm64",
+    virt: "none",
+    cpuModel: "Apple M2 Pro",
+    cores: 12,
+    memGB: 32,
+    diskGB: 1000,
+    cpu: 24,
+    mem: 0.56,
+    disk: 0.31,
+    net: 2 * MB,
+    online: true,
+    ip: "66.42.70.15",
+  },
+  {
+    name: "sh-office-nas",
+    group: "上海",
+    os: "linux",
+    platform: "Arch Linux",
+    arch: "amd64",
+    virt: "none",
+    cpuModel: "Intel N100",
+    cores: 4,
+    memGB: 16,
+    diskGB: 12000,
+    cpu: 0,
+    mem: 0,
+    disk: 0.58,
+    net: 0,
+    online: false,
+    ip: "116.228.4.18",
+  },
+];
+
+interface MockAgent {
+  agent: Agent;
+  seed: HostSeed;
+}
+
+function makeLatest(s: HostSeed, prev?: Latest): Latest {
+  const memTotal = s.memGB * GB;
+  const diskTotal = s.diskGB * GB;
+  const cpu = prev ? jitter(prev.cpu, 6, 1, 100) : s.cpu;
+  const netIn = prev ? jitter(prev.net_in, s.net * 0.25, 0) : s.net;
+  const netOut = prev ? jitter(prev.net_out, s.net * 0.2, 0) : s.net * 0.6;
+  const diskUsed = Math.round(diskTotal * s.disk);
+  const root = Math.min(diskTotal, 40 * GB);
+  return {
+    ts: now(),
+    cpu,
+    load1: (cpu / 100) * s.cores * between(0.8, 1.2),
+    load5: (s.cpu / 100) * s.cores,
+    load15: (s.cpu / 100) * s.cores * 0.9,
+    mem_used: prev ? jitter(prev.mem_used, memTotal * 0.01, 0, memTotal) : memTotal * s.mem,
+    swap_used: s.mem > 0.8 ? 0.4 * GB : 0,
+    disk_used: diskUsed,
+    disks:
+      diskTotal > root
+        ? [
+            { mountpoint: s.os === "windows" ? "C:" : "/", used: Math.round(root * 0.42), total: root },
+            {
+              mountpoint: s.os === "windows" ? "D:" : "/data",
+              used: diskUsed - Math.round(root * 0.42),
+              total: diskTotal - root,
+            },
+          ]
+        : [{ mountpoint: "/", used: diskUsed, total: diskTotal }],
+    net_in: Math.round(netIn),
+    net_out: Math.round(netOut),
+    net_in_total: (prev?.net_in_total ?? s.net * 86400 * 9) + netIn,
+    net_out_total: (prev?.net_out_total ?? s.net * 86400 * 5) + netOut,
+    disk_read: Math.round(between(0, 12) * MB),
+    disk_write: Math.round(between(0, 6) * MB),
+    tcp: Math.round(between(40, 900)),
+    udp: Math.round(between(4, 60)),
+    procs: Math.round(between(90, 320)),
+    uptime: (prev?.uptime ?? Math.round(between(2, 120) * 86400)) + (prev ? 2 : 0),
+    temps: s.virt === "none" ? [{ sensor: "coretemp", celsius: jitter(48 + cpu / 4, 1.5) }] : [],
+  };
+}
+
+function makeAgent(s: HostSeed, i: number): MockAgent {
+  const id = `ag_${(i + 1).toString().padStart(2, "0")}${s.name.replace(/[^a-z]/g, "").slice(0, 6)}`;
+  const latest = s.online ? makeLatest(s) : null;
+  const info: HostInfo = {
+    hostname: s.name,
+    os: s.os,
+    platform: s.platform,
+    kernel: s.kernel ?? (s.platform.startsWith("Alpine") ? "6.6.58-0-virt" : "6.1.0-28-amd64"),
+    arch: s.arch,
+    virtualization: s.virt,
+    cpu_model: s.cpuModel,
+    cpu_cores: s.cores,
+    mem_total: s.memGB * GB,
+    swap_total: 2 * GB,
+    disk_total: s.diskGB * GB,
+    boot_time: Math.floor((now() - (latest?.uptime ?? 30 * 86400) * 1000) / 1000),
+    // deep monitoring is opt-in on each host; enable it on most Linux hosts
+    features: {
+      files: s.os === "linux" && i % 4 !== 3,
+      file_roots: s.os === "linux" && i % 4 !== 3 ? ["/var/log", "/var/cache"] : null,
+      processes: s.os === "linux" && i % 5 !== 4,
+      process_cmdline: i % 2 === 0,
+    },
+  };
+  const lastSeen = s.online ? now() : now() - 3 * 3600_000;
+  const state: AgentState = {
+    id,
+    online: s.online,
+    connected_at: now() - between(1, 48) * 3600_000,
+    last_seen: lastSeen,
+    endpoint: i % 3 === 0 ? "wss://probe-direct.example.com/agent/ws" : "wss://probe.example.com/agent/ws",
+    rtt_ms: Math.round(between(8, 180)),
+    latest,
+  };
+  return {
+    seed: s,
+    agent: {
+      id,
+      name: s.name,
+      group: s.group,
+      note: "",
+      public: i < 6,
+      sort_order: i,
+      host_info: info,
+      version: "0.1.0",
+      endpoint: state.endpoint,
+      remote_ip: s.ip,
+      last_seen_at: lastSeen,
+      created_at: now() - between(10, 200) * DAY,
+      state,
+    },
+  };
+}
+
+const agents: MockAgent[] = hostSeeds.map(makeAgent);
+
+interface MonitorSeed {
+  name: string;
+  type: Monitor["type"];
+  spec: Monitor["spec"];
+  interval: number;
+  okRate: number;
+  latency: number;
+  down?: boolean;
+  executor?: number;
+}
+
+const monitorSeeds: MonitorSeed[] = [
+  {
+    name: "官网",
+    type: "http",
+    spec: { url: "https://www.example.com", method: "GET", expect_status_min: 200, expect_status_max: 299 },
+    interval: 60,
+    okRate: 1,
+    latency: 120,
+  },
+  {
+    name: "API 网关",
+    type: "http",
+    spec: { url: "https://api.example.com/healthz", method: "GET", keyword: "ok" },
+    interval: 30,
+    okRate: 0.998,
+    latency: 85,
+  },
+  {
+    name: "控制台",
+    type: "http",
+    spec: { url: "https://console.example.com", method: "GET" },
+    interval: 60,
+    okRate: 0.995,
+    latency: 210,
+  },
+  {
+    name: "支付回调",
+    type: "http",
+    spec: { url: "https://pay.example.com/notify/ping", method: "GET" },
+    interval: 60,
+    okRate: 0.9,
+    latency: 640,
+    down: true,
+  },
+  {
+    name: "PostgreSQL 主库",
+    type: "tcp",
+    spec: { host: "10.0.1.20", port: 5432 },
+    interval: 30,
+    okRate: 1,
+    latency: 2,
+    executor: 3,
+  },
+  {
+    name: "Redis",
+    type: "tcp",
+    spec: { host: "10.0.1.21", port: 6379 },
+    interval: 30,
+    okRate: 1,
+    latency: 1,
+    executor: 3,
+  },
+  {
+    name: "香港出口",
+    type: "icmp",
+    spec: { host: "103.152.20.1", count: 3 },
+    interval: 60,
+    okRate: 0.985,
+    latency: 38,
+  },
+  {
+    name: "DNS 解析",
+    type: "dns",
+    spec: { name: "example.com", record_type: "A", resolver: "1.1.1.1:53" },
+    interval: 300,
+    okRate: 1,
+    latency: 18,
+  },
+  {
+    name: "主站证书",
+    type: "tls",
+    spec: { host: "www.example.com", port: 443, warn_days: 14 },
+    interval: 3600,
+    okRate: 1,
+    latency: 95,
+  },
+  { name: "备份任务心跳", type: "push", spec: {}, interval: 3600, okRate: 0.97, latency: 0 },
+];
+
+function monitorResult(id: number, s: MonitorSeed, ts: number, forceOk?: boolean): MonitorResult {
+  const ok = forceOk ?? rand() < s.okRate;
+  return {
+    monitor_id: id,
+    ts,
+    ok,
+    latency_ms: ok ? Math.round(s.latency * between(0.7, 1.5)) : 0,
+    status_code: s.type === "http" ? (ok ? 200 : 502) : 0,
+    cert_expire: s.type === "tls" ? Math.floor((now() + 9 * DAY) / 1000) : 0,
+    error: ok ? "" : s.type === "http" ? "HTTP 502 Bad Gateway" : "i/o timeout",
+  };
+}
+
+interface MockMonitor {
+  monitor: Monitor;
+  seed: MonitorSeed;
+  days: DayUptime[];
+}
+
+function makeMonitor(s: MonitorSeed, i: number): MockMonitor {
+  const id = i + 1;
+  const recent: MonitorResult[] = [];
+  for (let k = 39; k >= 0; k--) {
+    const forced = s.down && k < 4 ? false : undefined;
+    recent.push(monitorResult(id, s, now() - k * s.interval * 1000, forced));
+  }
+  const last = recent[recent.length - 1];
+  const status: MonitorStatus = {
+    monitor_id: id,
+    state: last.ok ? "up" : "down",
+    since: now() - (last.ok ? between(2, 20) * DAY : 4 * s.interval * 1000),
+    failures: s.down ? 4 : 0,
+    last,
+  };
+  const today = Math.floor(now() / DAY);
+  const days: DayUptime[] = Array.from({ length: 90 }, (_, d) => {
+    const total = Math.round(86400 / Math.max(s.interval, 60));
+    const bad = rand() < 0.08 ? Math.round(total * between(0.01, 0.2)) : rand() < (1 - s.okRate) * 6 ? 1 : 0;
+    return {
+      day: (today - 89 + d) * DAY,
+      total: d < 12 && i === 9 ? 0 : total,
+      ok: d < 12 && i === 9 ? 0 : total - bad,
+    };
+  });
+  const okCount = recent.filter((r) => r.ok).length;
+  return {
+    seed: s,
+    days,
+    monitor: {
+      id,
+      name: s.name,
+      type: s.type,
+      spec: s.spec,
+      executor: s.executor !== undefined ? agents[s.executor].agent.id : "server",
+      interval_s: s.interval,
+      timeout_s: 10,
+      retries: 2,
+      enabled: true,
+      public: i < 8,
+      push_token: s.type === "push" ? "psh_7d1c0f3e9b2a" : undefined,
+      status,
+      uptime_24h: okCount / recent.length,
+      uptime_7d: Math.min(1, okCount / recent.length + 0.002),
+      recent,
+    },
+  };
+}
+
+const monitors: MockMonitor[] = monitorSeeds.map(makeMonitor);
+
+const channels: Channel[] = [
+  {
+    id: 1,
+    name: "运维群",
+    type: "telegram",
+    config: { bot_token: "••••••", chat_id: "-1001234567890" },
+    enabled: true,
+  },
+  {
+    id: 2,
+    name: "值班邮箱",
+    type: "email",
+    config: {
+      host: "smtp.example.com",
+      port: "465",
+      username: "alert@example.com",
+      from: "alert@example.com",
+      to: "oncall@example.com",
+    },
+    enabled: true,
+  },
+];
+
+const rules: AlertRule[] = [
+  {
+    id: 1,
+    name: "主机离线",
+    kind: "offline",
+    target: "*",
+    threshold: 0,
+    duration_s: 60,
+    channel_ids: [1, 2],
+    enabled: true,
+  },
+  {
+    id: 2,
+    name: "CPU 持续过高",
+    kind: "cpu",
+    target: "*",
+    threshold: 90,
+    duration_s: 300,
+    channel_ids: [1],
+    enabled: true,
+  },
+  {
+    id: 3,
+    name: "内存不足",
+    kind: "mem",
+    target: "*",
+    threshold: 90,
+    duration_s: 300,
+    channel_ids: [1],
+    enabled: true,
+  },
+  {
+    id: 4,
+    name: "磁盘将满",
+    kind: "disk",
+    target: "*",
+    threshold: 85,
+    duration_s: 600,
+    channel_ids: [1, 2],
+    enabled: true,
+  },
+  {
+    id: 5,
+    name: "服务故障",
+    kind: "monitor_down",
+    target: "*",
+    threshold: 0,
+    duration_s: 0,
+    channel_ids: [1, 2],
+    enabled: true,
+  },
+  {
+    id: 6,
+    name: "证书即将过期",
+    kind: "cert_expiry",
+    target: "*",
+    threshold: 14,
+    duration_s: 0,
+    channel_ids: [2],
+    enabled: false,
+  },
+];
+
+const a = (name: string) => agents.find((x) => x.agent.name === name)!.agent;
+const events: AlertEvent[] = [
+  {
+    id: 14,
+    rule_id: 6,
+    rule_name: "证书即将过期",
+    kind: "cert_expiry",
+    target: "9",
+    target_name: "主站证书",
+    state: "firing",
+    message: "监控 主站证书 证书将在 9 天后过期",
+    value: 9,
+    started_at: now() - 50 * 60_000,
+    resolved_at: 0,
+  },
+  {
+    id: 13,
+    rule_id: 2,
+    rule_name: "CPU 持续过高",
+    kind: "cpu",
+    target: a("sg-proxy-01").id,
+    target_name: "sg-proxy-01",
+    state: "resolved",
+    message: "主机 sg-proxy-01 CPU 96.1% 超过 90%",
+    value: 96.1,
+    started_at: now() - 7 * 3600_000,
+    resolved_at: now() - 6.5 * 3600_000,
+  },
+  {
+    id: 12,
+    rule_id: 5,
+    rule_name: "服务故障",
+    kind: "monitor_down",
+    target: "1",
+    target_name: "官网",
+    state: "resolved",
+    message: "监控 官网 故障：context deadline exceeded",
+    value: 0,
+    started_at: now() - 11 * 3600_000,
+    resolved_at: now() - 11 * 3600_000 + 4 * 60_000,
+  },
+  {
+    id: 11,
+    rule_id: 1,
+    rule_name: "主机离线",
+    kind: "offline",
+    target: a("win-build-01").id,
+    target_name: "win-build-01",
+    state: "resolved",
+    message: "主机 win-build-01 已离线",
+    value: 0,
+    started_at: now() - 30 * 3600_000,
+    resolved_at: now() - 30 * 3600_000 + 9 * 60_000,
+  },
+  {
+    id: 10,
+    rule_id: 5,
+    rule_name: "服务故障",
+    kind: "monitor_down",
+    target: "8",
+    target_name: "DNS 解析",
+    state: "resolved",
+    message: "监控 DNS 解析 故障：no such host",
+    value: 0,
+    started_at: now() - 2.5 * DAY,
+    resolved_at: now() - 2.5 * DAY + 60_000,
+  },
+  {
+    id: 9,
+    rule_id: 1,
+    rule_name: "主机离线",
+    kind: "offline",
+    target: a("sh-office-nas").id,
+    target_name: "sh-office-nas",
+    state: "firing",
+    message: "主机 sh-office-nas 已离线",
+    value: 0,
+    started_at: now() - 3 * 3600_000,
+    resolved_at: 0,
+  },
+  {
+    id: 8,
+    rule_id: 5,
+    rule_name: "服务故障",
+    kind: "monitor_down",
+    target: "4",
+    target_name: "支付回调",
+    state: "firing",
+    message: "监控 支付回调 故障：HTTP 502 Bad Gateway",
+    value: 0,
+    started_at: now() - 4 * 60_000,
+    resolved_at: 0,
+  },
+  {
+    id: 7,
+    rule_id: 2,
+    rule_name: "CPU 持续过高",
+    kind: "cpu",
+    target: a("la-media-01").id,
+    target_name: "la-media-01",
+    state: "firing",
+    message: "主机 la-media-01 CPU 92.4% 超过 90%",
+    value: 92.4,
+    started_at: now() - 18 * 60_000,
+    resolved_at: 0,
+  },
+  {
+    id: 6,
+    rule_id: 4,
+    rule_name: "磁盘将满",
+    kind: "disk",
+    target: a("tokyo-db-01").id,
+    target_name: "tokyo-db-01",
+    state: "resolved",
+    message: "主机 tokyo-db-01 磁盘 87.0% 超过 85%",
+    value: 87,
+    started_at: now() - 26 * 3600_000,
+    resolved_at: now() - 20 * 3600_000,
+  },
+  {
+    id: 5,
+    rule_id: 5,
+    rule_name: "服务故障",
+    kind: "monitor_down",
+    target: "2",
+    target_name: "API 网关",
+    state: "resolved",
+    message: "监控 API 网关 故障：i/o timeout",
+    value: 0,
+    started_at: now() - 2 * DAY,
+    resolved_at: now() - 2 * DAY + 7 * 60_000,
+  },
+  {
+    id: 4,
+    rule_id: 1,
+    rule_name: "主机离线",
+    kind: "offline",
+    target: a("sg-proxy-01").id,
+    target_name: "sg-proxy-01",
+    state: "resolved",
+    message: "主机 sg-proxy-01 已离线",
+    value: 0,
+    started_at: now() - 3 * DAY,
+    resolved_at: now() - 3 * DAY + 3 * 60_000,
+  },
+  {
+    id: 3,
+    rule_id: 3,
+    rule_name: "内存不足",
+    kind: "mem",
+    target: a("la-media-01").id,
+    target_name: "la-media-01",
+    state: "resolved",
+    message: "主机 la-media-01 内存 93.1% 超过 90%",
+    value: 93.1,
+    started_at: now() - 5 * DAY,
+    resolved_at: now() - 5 * DAY + 42 * 60_000,
+  },
+  {
+    id: 2,
+    rule_id: 5,
+    rule_name: "服务故障",
+    kind: "monitor_down",
+    target: "7",
+    target_name: "香港出口",
+    state: "resolved",
+    message: "监控 香港出口 故障：100% packet loss",
+    value: 0,
+    started_at: now() - 8 * DAY,
+    resolved_at: now() - 8 * DAY + 2 * 60_000,
+  },
+];
+
+const rangeMs: Record<string, number> = {
+  "15m": 15 * 60_000,
+  "1h": 3600_000,
+  "6h": 6 * 3600_000,
+  "24h": DAY,
+  "7d": 7 * DAY,
+};
+
+function metrics(m: MockAgent, range: string): MetricPoint[] {
+  const span = rangeMs[range] ?? 3600_000;
+  const points = 120;
+  const step = span / points;
+  const s = m.seed;
+  const memTotal = s.memGB * GB;
+  if (!s.online) {
+    return [];
+  }
+  return Array.from({ length: points }, (_, i) => {
+    const t = now() - span + i * step;
+    const wave = Math.sin((t / DAY) * Math.PI * 2) * 0.35 + Math.sin(i / 7) * 0.12;
+    const cpu = Math.min(100, Math.max(1, s.cpu * (1 + wave) + (Math.random() - 0.5) * 8));
+    const net = Math.max(0, s.net * (1 + wave) * between(0.75, 1.25));
+    return {
+      ts: Math.round(t),
+      cpu,
+      load1: (cpu / 100) * s.cores,
+      mem_used: memTotal * Math.min(0.98, s.mem * (1 + wave * 0.1)),
+      swap_used: 0,
+      disk_used: s.diskGB * GB * s.disk,
+      net_in: net,
+      net_out: net * 0.6,
+      disk_read: between(0, 10) * MB,
+      disk_write: between(0, 5) * MB,
+      tcp: Math.round(between(80, 700)),
+      udp: Math.round(between(5, 50)),
+      procs: Math.round(between(120, 260)),
+    };
+  });
+}
+
+function overview(): Overview {
+  const online = agents.filter((x) => x.agent.state.online);
+  return {
+    agents_total: agents.length,
+    agents_online: online.length,
+    monitors_total: monitors.length,
+    monitors_up: monitors.filter((x) => x.monitor.status.state === "up").length,
+    monitors_down: monitors.filter((x) => x.monitor.status.state === "down").length,
+    alerts_firing: events.filter((e) => e.state === "firing").length,
+    ...deepCounts(agents.map((x) => x.agent)),
+    net_in: online.reduce((n, x) => n + (x.agent.state.latest?.net_in ?? 0), 0),
+    net_out: online.reduce((n, x) => n + (x.agent.state.latest?.net_out ?? 0), 0),
+    server_time: now(),
+    recent_events: [...events].sort((x, y) => y.started_at - x.started_at).slice(0, 40),
+  };
+}
+
+function publicStatus(group?: StatusGroup): PublicStatus {
+  const pub = group
+    ? group.monitors.flatMap((id) => monitors.filter((x) => x.monitor.id === id))
+    : monitors.filter((x) => x.monitor.public);
+  const shown = group
+    ? group.agents.flatMap((id) => agents.filter((x) => x.agent.id === id))
+    : agents.filter((x) => x.agent.public);
+  return {
+    group: group && { name: group.name, slug: group.slug, description: group.description },
+    theme: group ? group.theme : getDefaultTheme(),
+    agents: shown.map(({ agent: ag }) => {
+      const l = ag.state.latest;
+      return {
+        name: ag.name,
+        group: ag.group,
+        online: ag.state.online,
+        cpu: l?.cpu ?? 0,
+        mem_pct: l ? (l.mem_used / ag.host_info.mem_total) * 100 : 0,
+        disk_pct: l ? (l.disk_used / ag.host_info.disk_total) * 100 : 0,
+        net_in: l?.net_in ?? 0,
+        net_out: l?.net_out ?? 0,
+        uptime: l?.uptime ?? 0,
+        platform: ag.host_info.platform,
+      };
+    }),
+    monitors: pub.map(({ monitor: m, days }) => ({
+      name: m.name,
+      type: m.type,
+      state: m.status.state,
+      uptime_24h: m.uptime_24h,
+      recent: m.recent.map((r) => r.ok),
+      days,
+    })),
+    days: (pub[0]?.days ?? []).map((d, i) => ({
+      day: d.day,
+      total: pub.reduce((n, x) => n + x.days[i].total, 0),
+      ok: pub.reduce((n, x) => n + x.days[i].ok, 0),
+    })),
+    server_time: now(),
+  };
+}
+
+function credentials(ag: Agent): AgentCredentials {
+  const token = "aca_mock" + Math.random().toString(36).slice(2, 18);
+  const ws = "wss://probe.example.com/agent/ws";
+  return {
+    agent: ag,
+    token,
+    config: `server:\n  endpoints:\n    - ${ws}\n  selection: auto\n  token: ${token}\n`,
+    install: `curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --endpoint ${ws} --token ${token}`,
+  };
+}
+
+const clone = <T>(v: T): T => structuredClone(v);
+
+const groups: StatusGroup[] = [
+  {
+    id: 1,
+    name: "亚太节点",
+    slug: "apac",
+    description: "香港、东京与新加坡的边缘节点和对外入口。",
+    domain: "status.example.com",
+    public: true,
+    sort_order: 0,
+    agents: ["hk-edge-01", "hk-edge-02", "tokyo-app-01", "sg-proxy-01"].map((n) => a(n).id),
+    monitors: [1, 2, 7],
+    theme: groupThemes.apac,
+    created_at: now() - 40 * DAY,
+    updated_at: now() - 2 * DAY,
+  },
+  {
+    id: 2,
+    name: "支付业务",
+    slug: "payments",
+    description: "支付回调、数据库与缓存。",
+    domain: "",
+    public: true,
+    sort_order: 1,
+    agents: ["tokyo-db-01", "la-media-01"].map((n) => a(n).id),
+    monitors: [4, 5, 6, 9],
+    theme: groupThemes.payments,
+    created_at: now() - 30 * DAY,
+    updated_at: now() - 5 * DAY,
+  },
+  {
+    id: 3,
+    name: "内部工具",
+    slug: "internal",
+    description: "",
+    domain: "",
+    public: false,
+    sort_order: 2,
+    agents: ["win-build-01", "mac-ci-01", "sh-office-nas", "fra-backup-01"].map((n) => a(n).id),
+    monitors: [3, 8],
+    theme: groupThemes.internal,
+    created_at: now() - 12 * DAY,
+    updated_at: now() - 12 * DAY,
+  },
+];
+
+const users: User[] = [
+  {
+    id: 1,
+    username: "admin",
+    role: "admin",
+    created_at: now() - 60 * DAY,
+    last_login_at: now() - 3600_000,
+    sessions: 2,
+  },
+  { id: 2, username: "ops", role: "admin", created_at: now() - 21 * DAY, last_login_at: now() - 2 * DAY, sessions: 1 },
+  { id: 3, username: "dev-viewer", role: "viewer", created_at: now() - 9 * DAY, last_login_at: now() - 5 * DAY },
+  { id: 4, username: "intern", role: "viewer", created_at: now() - 2 * DAY },
+];
+
+const apiKeys: ApiKey[] = [
+  {
+    id: 2,
+    user_id: 1,
+    username: "admin",
+    name: "Grafana 数据源",
+    prefix: "acs_Zk3q9P",
+    expires_at: 0,
+    last_used_at: now() - 4 * 60_000,
+    created_at: now() - 20 * DAY,
+  },
+  {
+    id: 1,
+    user_id: 2,
+    username: "ops",
+    name: "CI 部署脚本",
+    prefix: "acs_7hWm2x",
+    expires_at: now() + 45 * DAY,
+    last_used_at: now() - 3 * DAY,
+    created_at: now() - 45 * DAY,
+  },
+];
+let nextId = 100;
+
+// preferences survive reloads, like the real per-user server storage
+const PREFS_KEY = "acagent.mock.prefs";
+const prefs: Record<string, unknown> = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
+
+function route(method: string, path: string, body: unknown): unknown {
+  const url = new URL(path, window.location.origin);
+  const p = url.pathname;
+  const m = (re: RegExp) => p.match(re);
+  let r: RegExpMatchArray | null;
+
+  if (p === "/api/auth/me" || p === "/api/auth/login") return { id: 1, username: "admin", role: mockRole };
+  if (p === "/api/channel-types") return channelKinds;
+  if (p === "/api/status-theme") return method === "PUT" ? setDefaultTheme(body as StatusTheme) : getDefaultTheme();
+  if ((r = m(/^\/api\/groups\/(\d+)\/status$/))) {
+    const g = groups.find((x) => x.id === Number(r![1]));
+    if (!g) throw new ApiError(404, "not found");
+    return publicStatus(g);
+  }
+  if (p === "/api/auth/logout") return undefined;
+  if (p === "/api/overview") return overview();
+  if (p === "/api/public/status") return publicStatus();
+  if ((r = m(/^\/api\/public\/status\/([^/]+)$/))) {
+    const g = groups.find((x) => x.slug === r![1] && x.public);
+    if (!g) throw new ApiError(404, "status page not found");
+    return publicStatus(g);
+  }
+  if (p === "/api/auth/password") {
+    const b = body as { current: string; password: string };
+    if (b.current !== "admin12345") throw new ApiError(400, "当前密码不正确（mock 中为 admin12345）");
+    return undefined;
+  }
+
+  if (p === "/api/groups") {
+    if (method === "POST") {
+      const g = { ...(body as StatusGroup), id: nextId++, created_at: now(), updated_at: now() };
+      groups.push(g);
+      return g;
+    }
+    return groups;
+  }
+  if ((r = m(/^\/api\/groups\/(\d+)$/))) {
+    const i = groups.findIndex((x) => x.id === Number(r![1]));
+    if (method === "DELETE") return void groups.splice(i, 1);
+    groups[i] = { ...groups[i], ...(body as StatusGroup), id: groups[i].id, updated_at: now() };
+    return groups[i];
+  }
+
+  if (p === "/api/users") {
+    if (method === "POST") {
+      const b = body as { username: string; role?: User["role"] };
+      if (users.some((u) => u.username === b.username)) throw new ApiError(409, "用户名已存在");
+      const u: User = { id: nextId++, username: b.username, role: b.role ?? "viewer", created_at: now() };
+      users.push(u);
+      return u;
+    }
+    return users;
+  }
+  if ((r = m(/^\/api\/users\/(\d+)\/password$/))) return undefined;
+  if ((r = m(/^\/api\/users\/(\d+)\/role$/))) {
+    if (Number(r[1]) === 1) throw new ApiError(400, "不能修改自己的权限组");
+    const u = users.find((x) => x.id === Number(r![1]));
+    if (u) u.role = (body as { role: User["role"] }).role;
+    return undefined;
+  }
+  if ((r = m(/^\/api\/users\/(\d+)\/sessions$/))) {
+    const u = users.find((x) => x.id === Number(r![1]));
+    if (u) u.sessions = 0;
+    return undefined;
+  }
+  if ((r = m(/^\/api\/users\/(\d+)$/))) {
+    if (Number(r[1]) === 1) throw new ApiError(400, "不能删除当前登录的账户");
+    users.splice(
+      users.findIndex((u) => u.id === Number(r![1])),
+      1,
+    );
+    return undefined;
+  }
+
+  if (p === "/api/keys") {
+    if (method === "POST") {
+      const b = body as { name: string; expires_days: number };
+      const key = "acs_" + Array.from({ length: 32 }, () => Math.random().toString(36)[2]).join("");
+      const k: ApiKey = {
+        id: nextId++,
+        user_id: 1,
+        username: "admin",
+        name: b.name,
+        prefix: key.slice(0, 10),
+        expires_at: b.expires_days ? now() + b.expires_days * DAY : 0,
+        last_used_at: 0,
+        created_at: now(),
+      };
+      apiKeys.unshift(k);
+      return { key, api_key: k };
+    }
+    return apiKeys;
+  }
+  if ((r = m(/^\/api\/keys\/(\d+)$/))) {
+    apiKeys.splice(
+      apiKeys.findIndex((k) => k.id === Number(r![1])),
+      1,
+    );
+    return undefined;
+  }
+
+  if ((r = m(/^\/api\/prefs\/([a-z][a-z0-9_.-]*)$/))) {
+    if (method === "PUT") {
+      prefs[r[1]] = body;
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      return body;
+    }
+    return prefs[r[1]] ?? null;
+  }
+
+  if (p === "/api/agents") {
+    if (method === "POST") {
+      const b = body as { name: string; group: string };
+      const s: HostSeed = { ...hostSeeds[0], name: b.name || "new-host", group: b.group ?? "", online: false };
+      const created = makeAgent(s, agents.length);
+      created.agent.state.last_seen = 0;
+      created.agent.last_seen_at = 0;
+      agents.push(created);
+      return credentials(created.agent);
+    }
+    return agents.map((x) => x.agent);
+  }
+  if ((r = m(/^\/api\/agents\/([^/]+)\/metrics$/))) {
+    const found = agents.find((x) => x.agent.id === r![1]);
+    return found ? metrics(found, url.searchParams.get("range") ?? "1h") : [];
+  }
+  if ((r = m(/^\/api\/agents\/([^/]+)\/(boost|token)$/))) {
+    const found = agents.find((x) => x.agent.id === r![1]);
+    return r[2] === "token" && found ? credentials(found.agent) : undefined;
+  }
+  if ((r = m(/^\/api\/agents\/([^/]+)$/))) {
+    const i = agents.findIndex((x) => x.agent.id === r![1]);
+    if (i < 0) throw new ApiError(404, "not found");
+    if (method === "DELETE") return void agents.splice(i, 1);
+    if (method === "PATCH") Object.assign(agents[i].agent, body);
+    return agents[i].agent;
+  }
+
+  if (p === "/api/monitors") {
+    if (method === "POST") {
+      const b = body as Monitor;
+      const mon = makeMonitor(
+        { name: b.name, type: b.type, spec: b.spec, interval: b.interval_s || 60, okRate: 1, latency: 60 },
+        nextId++,
+      );
+      Object.assign(mon.monitor, b, { id: mon.monitor.id, status: mon.monitor.status, recent: mon.monitor.recent });
+      monitors.push(mon);
+      return mon.monitor;
+    }
+    return monitors.map((x) => x.monitor);
+  }
+  if ((r = m(/^\/api\/monitors\/(\d+)\/results$/))) {
+    return monitors.find((x) => x.monitor.id === Number(r![1]))?.monitor.recent ?? [];
+  }
+  if ((r = m(/^\/api\/monitors\/(\d+)$/))) {
+    const i = monitors.findIndex((x) => x.monitor.id === Number(r![1]));
+    if (method === "DELETE") return void monitors.splice(i, 1);
+    Object.assign(monitors[i].monitor, body);
+    return monitors[i].monitor;
+  }
+
+  if (p === "/api/alerts") return events;
+  if (p === "/api/alert-rules") {
+    if (method === "POST") {
+      const rule = { ...(body as AlertRule), id: nextId++ };
+      rules.push(rule);
+      return rule;
+    }
+    return rules;
+  }
+  if ((r = m(/^\/api\/alert-rules\/(\d+)$/))) {
+    const i = rules.findIndex((x) => x.id === Number(r![1]));
+    if (method === "DELETE") return void rules.splice(i, 1);
+    rules[i] = { ...rules[i], ...(body as AlertRule) };
+    return rules[i];
+  }
+
+  if (p === "/api/channels") {
+    if (method === "POST") {
+      const ch = { ...(body as Channel), id: nextId++ };
+      channels.push(ch);
+      return ch;
+    }
+    return channels;
+  }
+  if ((r = m(/^\/api\/channels\/(\d+)\/test$/))) return { ok: true };
+  if ((r = m(/^\/api\/channels\/(\d+)$/))) {
+    const i = channels.findIndex((x) => x.id === Number(r![1]));
+    if (method === "DELETE") return void channels.splice(i, 1);
+    channels[i] = { ...channels[i], ...(body as Channel) };
+    return channels[i];
+  }
+
+  const deep = deepRoute(
+    method,
+    url,
+    body,
+    agents.map((x) => x.agent),
+  );
+  if (deep !== NOT_HANDLED) return deep;
+
+  throw new ApiError(404, `mock: no handler for ${method} ${p}`);
+}
+
+// VITE_MOCK_ROLE=viewer signs the mock session in as a read-only member.
+const mockRole: User["role"] = import.meta.env.VITE_MOCK_ROLE === "viewer" ? "viewer" : "admin";
+const viewerWrites = [
+  /^POST \/api\/auth\/(password|logout|login)$/,
+  /^PUT \/api\/prefs\//,
+  /^(POST|DELETE) \/api\/keys/,
+  /\/boost$/,
+];
+
+export async function mockRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  await new Promise((r) => setTimeout(r, 120 + Math.random() * 180));
+  const p = new URL(path, window.location.origin).pathname;
+  if (mockRole === "viewer" && method !== "GET" && !viewerWrites.some((re) => re.test(`${method} ${p}`))) {
+    throw new ApiError(403, "只读账户不能执行此操作，需要管理员权限");
+  }
+  return clone(route(method, path, body)) as T;
+}
+
+export interface LiveEvent {
+  type: "agent" | "monitor" | "alert";
+  data: unknown;
+}
+
+// startMockLive emulates the browser WebSocket: agent metrics every 2s and
+// a monitor check result every few seconds.
+export function startMockLive(emit: (e: LiveEvent) => void): () => void {
+  const push = () => {
+    for (const x of agents) {
+      if (!x.agent.state.online) continue;
+      const st = x.agent.state;
+      st.latest = makeLatest(x.seed, st.latest ?? undefined);
+      st.last_seen = now();
+      x.agent.last_seen_at = st.last_seen;
+      emit({ type: "agent", data: clone(st) });
+    }
+  };
+  const check = () => {
+    const x = monitors[Math.floor(Math.random() * monitors.length)];
+    const res = monitorResult(x.monitor.id, x.seed, now(), x.seed.down ? false : undefined);
+    x.monitor.recent = [...x.monitor.recent.slice(1), res];
+    x.monitor.status = { ...x.monitor.status, last: res, state: res.ok ? "up" : "down" };
+    emit({ type: "monitor", data: clone(x.monitor.status) });
+  };
+  push();
+  const t1 = window.setInterval(push, 2000);
+  const t2 = window.setInterval(check, 3500);
+  return () => {
+    window.clearInterval(t1);
+    window.clearInterval(t2);
+  };
+}

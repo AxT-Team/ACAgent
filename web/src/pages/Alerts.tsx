@@ -2,19 +2,22 @@ import {
   Activity,
   BellRing,
   Cpu,
+  FolderSearch,
   Gauge,
   HardDrive,
   MemoryStick,
   Pencil,
   Plus,
+  ScanEye,
   ShieldAlert,
   Trash2,
+  TrendingUp,
   WifiOff,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
-import type { Agent, AlertEvent, AlertKind, AlertRule, Channel, Monitor } from "../api/types";
+import type { Agent, AlertEvent, AlertKind, AlertRule, Channel, FileWatch, Monitor } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { Empty } from "../components/ui/Empty";
@@ -27,24 +30,57 @@ import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
 import { dateTime, duration } from "../lib/format";
 
+type TargetType = "agent" | "monitor" | "file";
+
 interface KindMeta {
   label: string;
   key: string;
   icon: typeof Cpu;
   unit?: string;
-  monitor?: boolean;
+  target: TargetType;
   threshold?: boolean;
+  hint?: string;
 }
 
 const kinds: Record<AlertKind, KindMeta> = {
-  offline: { label: "主机离线", key: "offline", icon: WifiOff },
-  cpu: { label: "CPU", key: "cpu", icon: Cpu, unit: "%", threshold: true },
-  mem: { label: "内存", key: "mem", icon: MemoryStick, unit: "%", threshold: true },
-  disk: { label: "磁盘", key: "disk", icon: HardDrive, unit: "%", threshold: true },
-  load: { label: "Load1", key: "load1", icon: Gauge, threshold: true },
-  monitor_down: { label: "监控故障", key: "down", icon: Activity, monitor: true },
-  cert_expiry: { label: "证书到期", key: "cert_days", icon: ShieldAlert, unit: "d", monitor: true, threshold: true },
+  offline: { label: "主机离线", key: "offline", icon: WifiOff, target: "agent" },
+  cpu: { label: "CPU", key: "cpu", icon: Cpu, unit: "%", target: "agent", threshold: true },
+  mem: { label: "内存", key: "mem", icon: MemoryStick, unit: "%", target: "agent", threshold: true },
+  disk: { label: "磁盘", key: "disk", icon: HardDrive, unit: "%", target: "agent", threshold: true },
+  load: { label: "Load1", key: "load1", icon: Gauge, target: "agent", threshold: true },
+  monitor_down: { label: "监控故障", key: "down", icon: Activity, target: "monitor" },
+  cert_expiry: {
+    label: "证书到期",
+    key: "cert_days",
+    icon: ShieldAlert,
+    unit: "d",
+    target: "monitor",
+    threshold: true,
+  },
+  file_breach: {
+    label: "文件超限",
+    key: "file_breach",
+    icon: FolderSearch,
+    target: "file",
+    hint: "文件监控规则超过它设置的条件时告警，条件在文件监控中编辑。",
+  },
+  process_suspicious: {
+    label: "可疑进程",
+    key: "suspicious",
+    icon: ScanEye,
+    target: "agent",
+    hint: "发现新程序、从临时目录运行或可执行文件已删除的进程时告警，每个进程单独通知，标记已处理或加入白名单后恢复。",
+  },
+  process_usage: {
+    label: "进程高占用",
+    key: "proc_usage",
+    icon: TrendingUp,
+    target: "agent",
+    hint: "进程 CPU 或内存持续超过进程监控设置的阈值时告警，占用回落后恢复。",
+  },
 };
+
+const allTargets: Record<TargetType, string> = { agent: "全部主机", monitor: "全部监控", file: "全部文件监控" };
 
 function seconds(s: number): string {
   return s % 60 === 0 ? `${s / 60}m` : `${s}s`;
@@ -89,6 +125,7 @@ export function AlertsPage() {
   const rules = useApi<AlertRule[]>("/api/alert-rules");
   const agents = useApi<Agent[]>("/api/agents");
   const monitors = useApi<Monitor[]>("/api/monitors");
+  const watches = useApi<FileWatch[]>("/api/files");
   const channels = useApi<Channel[]>("/api/channels");
   const [editing, setEditing] = useState<Partial<AlertRule> | null>(null);
   const eventList = events.data ?? [];
@@ -103,14 +140,18 @@ export function AlertsPage() {
     }
   }, [params, setParams]);
 
+  const targetLists: Record<TargetType, { id: string; name: string }[]> = {
+    agent: (agents.data ?? []).map((a) => ({ id: a.id, name: a.name })),
+    monitor: (monitors.data ?? []).map((m) => ({ id: String(m.id), name: m.name })),
+    file: (watches.data ?? []).map((w) => ({ id: String(w.id), name: w.name })),
+  };
+
   const targetName = (r: AlertRule) => {
+    const type = kinds[r.kind].target;
     if (!r.target) {
-      return kinds[r.kind].monitor ? "全部监控" : "全部主机";
+      return allTargets[type];
     }
-    const list = kinds[r.kind].monitor
-      ? monitors.data?.map((m) => ({ id: String(m.id), name: m.name }))
-      : agents.data?.map((a) => ({ id: a.id, name: a.name }));
-    return list?.find((x) => x.id === r.target)?.name ?? r.target;
+    return targetLists[type].find((x) => x.id === r.target)?.name ?? r.target;
   };
 
   const toggle = async (r: AlertRule) => {
@@ -239,8 +280,7 @@ export function AlertsPage() {
       {editing && (
         <RuleModal
           rule={editing}
-          agents={agents.data ?? []}
-          monitors={monitors.data ?? []}
+          targets={targetLists}
           channels={channels.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
@@ -281,20 +321,17 @@ function EventRow({ event }: { event: AlertEvent }) {
 
 interface RuleModalProps {
   rule: Partial<AlertRule>;
-  agents: Agent[];
-  monitors: Monitor[];
+  targets: Record<TargetType, { id: string; name: string }[]>;
   channels: Channel[];
   onClose: () => void;
   onSaved: (name: string) => void;
 }
 
-function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleModalProps) {
+function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: RuleModalProps) {
   const [r, setR] = useState<Partial<AlertRule>>(rule);
   const [error, setError] = useState("");
   const kind = kinds[r.kind ?? "offline"];
-  const targets = kind.monitor
-    ? monitors.map((m) => ({ id: String(m.id), name: m.name }))
-    : agents.map((a) => ({ id: a.id, name: a.name }));
+  const targets = targetLists[kind.target];
 
   const toggleChannel = (id: number) => {
     const ids = r.channel_ids ?? [];
@@ -367,9 +404,15 @@ function RuleModal({ rule, agents, monitors, channels, onClose, onSaved }: RuleM
               autoFocus
             />
           </Field>
+          {kind.hint && (
+            <div className="notice full">
+              <kind.icon size={14} />
+              <span>{kind.hint}</span>
+            </div>
+          )}
           <Field label="对象">
             <select className="select" value={r.target} onChange={(e) => setR({ ...r, target: e.target.value })}>
-              <option value="">{kind.monitor ? "全部监控" : "全部主机"}</option>
+              <option value="">{allTargets[kind.target]}</option>
               {targets.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}

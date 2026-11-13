@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/AxT-Team/ACAgent/internal/server/files"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 )
@@ -15,6 +16,9 @@ type overview struct {
 	MonitorsUp    int                 `json:"monitors_up"`
 	MonitorsDown  int                 `json:"monitors_down"`
 	AlertsFiring  int                 `json:"alerts_firing"`
+	FilesTotal    int                 `json:"files_total"`
+	FilesBreach   int                 `json:"files_breach"`
+	ProcessAlerts int                 `json:"process_alerts"`
 	NetIn         uint64              `json:"net_in"`
 	NetOut        uint64              `json:"net_out"`
 	ServerTime    int64               `json:"server_time"`
@@ -38,7 +42,8 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	recent, err := s.store.RecentEvents(ctx, 8)
+	// enough history for the separate host and service timelines
+	recent, err := s.store.RecentEvents(ctx, 40)
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -70,6 +75,16 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 			o.MonitorsDown++
 		}
 	}
+	watches := s.files.Watches()
+	o.FilesTotal = len(watches)
+	for _, a := range agents {
+		for _, fw := range watches {
+			if fw.Enabled && files.Covers(fw, a.ID) && s.files.Status(fw.ID, a.ID).State == files.StateBreach {
+				o.FilesBreach++
+			}
+		}
+		o.ProcessAlerts += s.procs.Summary(a.ID).Suspicious
+	}
 	writeJSON(w, http.StatusOK, o)
 }
 
@@ -97,18 +112,39 @@ type publicMonitor struct {
 
 const statusDays = 90
 
-// publicStatus exposes a redacted view: no IPs, endpoints or targets.
+// publicStatus exposes a redacted view of hosts and monitors flagged public:
+// no IPs, endpoints or targets.
 func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
-	agents, err := s.store.ListAgents(r.Context())
+	all, err := s.store.ListAgents(r.Context())
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
+	agents := []*store.Agent{}
+	for _, a := range all {
+		if a.Public {
+			agents = append(agents, a)
+		}
+	}
+	views, err := s.monitorViews(r, func(m *store.Monitor) bool { return m.Public })
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	payload, err := s.statusPayload(r, agents, views)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	payload["theme"] = s.defaultTheme(r)
+	writeJSON(w, http.StatusOK, payload)
+}
+
+// statusPayload renders the redacted status document for the given hosts
+// and monitors, in the order given.
+func (s *Server) statusPayload(r *http.Request, agents []*store.Agent, views []monitorView) (map[string]any, error) {
 	outAgents := []publicAgent{}
 	for _, a := range agents {
-		if !a.Public {
-			continue
-		}
 		st, _ := s.hub.State(a.ID)
 		p := publicAgent{Name: a.Name, Group: a.Group, Online: st.Online, Platform: a.HostInfo.Platform}
 		if st.Latest != nil {
@@ -120,11 +156,6 @@ func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
 		outAgents = append(outAgents, p)
 	}
 
-	views, err := s.monitorViews(r, true)
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
 	outMonitors := []publicMonitor{}
 	overall := make([]store.DayUptime, statusDays)
 	for _, v := range views {
@@ -134,8 +165,7 @@ func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		days, err := s.store.DailyUptime(r.Context(), v.ID, statusDays)
 		if err != nil {
-			s.internalError(w, err)
-			return
+			return nil, err
 		}
 		p.Days = days
 		for i, d := range days {
@@ -145,14 +175,13 @@ func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		outMonitors = append(outMonitors, p)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"agents":      outAgents,
 		"monitors":    outMonitors,
 		"days":        overall,
 		"server_time": time.Now().UnixMilli(),
-	})
+	}, nil
 }
-
 func pct(used, total uint64) float64 {
 	if total == 0 {
 		return 0

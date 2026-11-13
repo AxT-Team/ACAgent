@@ -1,5 +1,5 @@
-// Package notify delivers alert messages through Telegram and SMTP using a
-// persistent outbox with retries.
+// Package notify delivers alert messages through the registered channel
+// types using a persistent outbox with retries.
 package notify
 
 import (
@@ -18,19 +18,10 @@ const (
 	sendTimeout  = 20 * time.Second
 )
 
-type Sender interface {
-	Send(ctx context.Context, cfg map[string]string, title, body string) error
-}
-
-var senders = map[string]Sender{
-	"telegram": telegram{},
-	"email":    email{},
-}
-
-func Supported(channelType string) bool {
-	_, ok := senders[channelType]
-	return ok
-}
+// kinds lists every channel type, in the order the web UI shows them. To
+// add a channel type, define its Kind in a new file and append it here; the
+// web UI builds the settings form from the Kind's fields.
+var kinds = []*Kind{&telegramKind, &emailKind, &webhookKind}
 
 type Worker struct {
 	store *store.Store
@@ -84,11 +75,11 @@ func (w *Worker) flush(ctx context.Context) {
 
 // Send delivers one message immediately; used by the worker and the test button.
 func (w *Worker) Send(ctx context.Context, ch *store.Channel, title, body string) error {
-	sender, ok := senders[ch.Type]
+	k, ok := lookup(ch.Type)
 	if !ok {
 		return fmt.Errorf("unsupported channel type %q", ch.Type)
 	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	return sender.Send(ctx, ch.Config, title, body)
+	return k.send(ctx, ch.Config, title, body)
 }

@@ -1,0 +1,246 @@
+import type { StatusSection, StatusTheme } from "../api/types";
+
+type Vars = Record<string, string>;
+type Mode = "light" | "dark";
+
+export interface Preset {
+  label: string;
+  // swatches shown on the preset card: background, surface, accent
+  swatch: [string, string, string];
+  mode?: Mode;
+  accent: { light: string; dark: string };
+  font?: StatusTheme["font"];
+  radius?: StatusTheme["radius"];
+  background?: StatusTheme["background"];
+  vars?: { light?: Vars; dark?: Vars };
+}
+
+const surfaces = (
+  bg: string,
+  panel: string,
+  surface: string,
+  surface2: string,
+  border: string,
+  strong: string,
+): Vars => ({
+  "--bg": bg,
+  "--panel": panel,
+  "--surface": surface,
+  "--surface-2": surface2,
+  "--hover": surface2,
+  "--border": border,
+  "--border-strong": strong,
+});
+
+export const presets: Record<string, Preset> = {
+  default: {
+    label: "默认",
+    swatch: ["#08090a", "#16171a", "#3b82f6"],
+    accent: { light: "#2563eb", dark: "#3b82f6" },
+  },
+  ocean: {
+    label: "海洋",
+    swatch: ["#07111c", "#10213a", "#0ea5e9"],
+    accent: { light: "#0284c7", dark: "#38bdf8" },
+    background: "gradient",
+    vars: {
+      dark: surfaces("#07111c", "#0a1624", "#0c1a2b", "#10213a", "#15283f", "#1f3a5a"),
+      light: surfaces("#eef6fc", "#ffffff", "#f7fbfe", "#e6f1fa", "#d5e6f3", "#bfd6ea"),
+    },
+  },
+  forest: {
+    label: "森林",
+    swatch: ["#07110b", "#10211a", "#22c55e"],
+    accent: { light: "#15803d", dark: "#4ade80" },
+    vars: {
+      dark: surfaces("#07110b", "#0a170f", "#0c1a12", "#10211a", "#163024", "#1f4231"),
+      light: surfaces("#f1f7f2", "#ffffff", "#f8fcf9", "#e7f1ea", "#d4e6d9", "#bcd7c3"),
+    },
+  },
+  sunset: {
+    label: "日落",
+    swatch: ["#140b07", "#26150d", "#f97316"],
+    accent: { light: "#ea580c", dark: "#fb923c" },
+    background: "gradient",
+    vars: {
+      dark: surfaces("#140b07", "#1a0f0a", "#1e120c", "#26170f", "#332015", "#4a2e1d"),
+      light: surfaces("#fff6ef", "#ffffff", "#fffaf6", "#fdeee2", "#f6dcc8", "#ecc6a8"),
+    },
+  },
+  grape: {
+    label: "葡萄",
+    swatch: ["#0e0a16", "#1c1430", "#a855f7"],
+    accent: { light: "#9333ea", dark: "#c084fc" },
+    vars: {
+      dark: surfaces("#0e0a16", "#130e1f", "#161124", "#1c1430", "#271c42", "#36285c"),
+      light: surfaces("#f7f4fd", "#ffffff", "#fbf9fe", "#efe9fb", "#e0d6f5", "#cdbdee"),
+    },
+  },
+  rose: {
+    label: "玫瑰",
+    swatch: ["#14090c", "#26111a", "#f43f5e"],
+    accent: { light: "#e11d48", dark: "#fb7185" },
+    vars: {
+      dark: surfaces("#14090c", "#1a0c11", "#1e0e14", "#26111a", "#341824", "#4c2234"),
+      light: surfaces("#fff4f6", "#ffffff", "#fffafb", "#fde9ed", "#f7d3db", "#efb8c5"),
+    },
+  },
+  paper: {
+    label: "纸张",
+    swatch: ["#f7f3ea", "#fffdf8", "#b45309"],
+    mode: "light",
+    font: "serif",
+    radius: "sharp",
+    accent: { light: "#b45309", dark: "#f59e0b" },
+    vars: {
+      light: {
+        ...surfaces("#f7f3ea", "#fffdf8", "#fffdf8", "#f1ebde", "#e5dccb", "#d6c9b1"),
+        "--text": "#2b2620",
+        "--text-2": "#5b5246",
+        "--muted": "#8a7f70",
+        "--faint": "#c2b7a5",
+      },
+    },
+  },
+  terminal: {
+    label: "终端",
+    swatch: ["#000000", "#0a140a", "#22c55e"],
+    mode: "dark",
+    font: "mono",
+    radius: "sharp",
+    background: "grid",
+    accent: { light: "#15803d", dark: "#22c55e" },
+    vars: {
+      dark: {
+        ...surfaces("#000000", "#030703", "#050a05", "#0a140a", "#0f2a12", "#1a4020"),
+        "--text": "#b7f7c3",
+        "--text-2": "#7fd48f",
+        "--muted": "#4d8a58",
+        "--faint": "#2d5234",
+      },
+    },
+  },
+  midnight: {
+    label: "午夜",
+    swatch: ["#05060f", "#11142a", "#818cf8"],
+    mode: "dark",
+    background: "dots",
+    accent: { light: "#4f46e5", dark: "#818cf8" },
+    vars: {
+      dark: surfaces("#05060f", "#090b18", "#0b0d1c", "#11142a", "#1a1e3a", "#262b52"),
+    },
+  },
+};
+
+export const sectionMeta: Record<StatusSection, string> = {
+  summary: "状态概览",
+  uptime: "总体可用率",
+  services: "服务",
+  nodes: "节点",
+};
+
+export const defaultSections: StatusSection[] = ["summary", "uptime", "services", "nodes"];
+
+const fonts: Record<string, string> = {
+  system: 'system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+  serif: '"Source Han Serif SC", "Noto Serif SC", "Songti SC", SimSun, Georgia, "Times New Roman", serif',
+  mono: '"Geist Mono", "SFMono-Regular", Menlo, Consolas, "Noto Sans CJK SC", monospace',
+};
+
+const radii: Record<string, [string, string, string]> = {
+  sharp: ["2px", "2px", "4px"],
+  normal: ["8px", "6px", "12px"],
+  round: ["14px", "10px", "22px"],
+};
+
+const widths: Record<string, string> = { narrow: "720px", normal: "920px", wide: "1180px" };
+
+export interface ResolvedTheme {
+  preset: Preset;
+  presetKey: string;
+  mode: "auto" | Mode;
+  background: string;
+  sections: StatusSection[];
+  uptimeDays: number;
+}
+
+export function resolveTheme(t: StatusTheme | undefined): ResolvedTheme {
+  const key = t?.preset && presets[t.preset] ? t.preset : "default";
+  const preset = presets[key];
+  return {
+    preset,
+    presetKey: key,
+    mode: t?.mode || preset.mode || "auto",
+    background: t?.background || preset.background || "plain",
+    sections: t?.sections?.length ? t.sections : defaultSections,
+    uptimeDays: t?.uptime_days || 90,
+  };
+}
+
+function hexToRgb(hex: string): string | null {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  return m ? `${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}` : null;
+}
+
+// themeVars returns the CSS custom properties for a theme in one color mode.
+export function themeVars(t: StatusTheme | undefined, mode: Mode): Vars {
+  const r = resolveTheme(t);
+  const vars: Vars = { ...(r.preset.vars?.[mode] ?? {}) };
+  const accent = t?.accent || r.preset.accent[mode];
+  const rgb = hexToRgb(accent);
+  vars["--accent"] = accent;
+  if (rgb) {
+    vars["--accent-soft"] = `rgba(${rgb}, ${mode === "dark" ? 0.16 : 0.12})`;
+    vars["--sp-accent-rgb"] = rgb;
+  }
+  const font = t?.font || r.preset.font;
+  if (font && fonts[font]) {
+    vars["--sans"] = fonts[font];
+  }
+  const radius = radii[t?.radius || r.preset.radius || "normal"];
+  vars["--radius"] = radius[0];
+  vars["--radius-sm"] = radius[1];
+  vars["--sp-radius"] = radius[2];
+  vars["--sp-width"] = widths[t?.width || "normal"];
+  return vars;
+}
+
+// isSandboxed reports whether this document has an opaque origin, which
+// acserver gives every status page through a CSP sandbox. Custom HTML and
+// JavaScript only run when it does, so they can never reach the console.
+export function isSandboxed(): boolean {
+  return window.origin === "null";
+}
+
+export function safeHref(url: string): string | undefined {
+  return /^(https?:\/\/|mailto:|\/(?!\/))/i.test(url) ? url : undefined;
+}
+
+export const themeExamples = {
+  css: `/* 卡片毛玻璃效果 */
+.sp-hero,
+.sp-service,
+.sp-node {
+  backdrop-filter: blur(8px);
+}
+
+/* 标题使用强调色渐变 */
+.sp-title {
+  background: linear-gradient(90deg, var(--accent), var(--text));
+  -webkit-background-clip: text;
+  color: transparent;
+}`,
+  js: `// 在页头显示访客本地时间，并在每次刷新后更新故障数量
+const clock = document.createElement("span");
+clock.className = "sp-clock";
+document.querySelector(".sp-links")?.prepend(clock);
+setInterval(() => (clock.textContent = new Date().toLocaleTimeString()), 1000);
+
+window.addEventListener("acstatus:update", (e) => {
+  const down = e.detail.monitors.filter((m) => m.state === "down").length;
+  document.title = (down ? "(" + down + ") " : "") + document.title.replace(/^\\(\\d+\\) /, "");
+});`,
+  header: `<div style="text-align:center;padding:10px;font-size:13px">
+  订阅故障通知：<a href="mailto:ops@example.com">ops@example.com</a>
+</div>`,
+};

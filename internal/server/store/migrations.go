@@ -128,4 +128,133 @@ CREATE TABLE notifications (
 );
 CREATE INDEX idx_notifications_pending ON notifications (status, next_at);
 `,
+	`
+CREATE TABLE user_prefs (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	key TEXT NOT NULL,
+	value TEXT NOT NULL,
+	updated_at INTEGER NOT NULL,
+	PRIMARY KEY (user_id, key)
+);
+`,
+	`
+CREATE TABLE api_keys (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	prefix TEXT NOT NULL,
+	key_hash TEXT NOT NULL UNIQUE,
+	expires_at INTEGER NOT NULL DEFAULT 0,
+	last_used_at INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE status_groups (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	slug TEXT NOT NULL UNIQUE,
+	description TEXT NOT NULL DEFAULT '',
+	domain TEXT NOT NULL DEFAULT '',
+	public INTEGER NOT NULL DEFAULT 1,
+	sort_order INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX idx_status_groups_domain ON status_groups (domain) WHERE domain != '';
+
+CREATE TABLE status_group_agents (
+	group_id INTEGER NOT NULL REFERENCES status_groups(id) ON DELETE CASCADE,
+	agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+	sort_order INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (group_id, agent_id)
+);
+
+CREATE TABLE status_group_monitors (
+	group_id INTEGER NOT NULL REFERENCES status_groups(id) ON DELETE CASCADE,
+	monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+	sort_order INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (group_id, monitor_id)
+);
+`,
+	`
+CREATE TABLE settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE file_watches (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	agents TEXT NOT NULL DEFAULT '[]',
+	path TEXT NOT NULL,
+	patterns TEXT NOT NULL DEFAULT '[]',
+	max_depth INTEGER NOT NULL DEFAULT 0,
+	min_age_s INTEGER NOT NULL DEFAULT 0,
+	interval_s INTEGER NOT NULL DEFAULT 300,
+	timeout_s INTEGER NOT NULL DEFAULT 30,
+	limits TEXT NOT NULL DEFAULT '{}',
+	enabled INTEGER NOT NULL DEFAULT 1,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE file_results (
+	watch_id INTEGER NOT NULL REFERENCES file_watches(id) ON DELETE CASCADE,
+	agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+	ts INTEGER NOT NULL,
+	ok INTEGER NOT NULL,
+	total_bytes INTEGER NOT NULL DEFAULT 0,
+	file_count INTEGER NOT NULL DEFAULT 0,
+	dir_count INTEGER NOT NULL DEFAULT 0,
+	largest_bytes INTEGER NOT NULL DEFAULT 0,
+	truncated INTEGER NOT NULL DEFAULT 0,
+	error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX idx_file_results ON file_results (watch_id, agent_id, ts);
+CREATE INDEX idx_file_results_ts ON file_results (ts);
+
+CREATE TABLE process_whitelist (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	agent_id TEXT NOT NULL DEFAULT '',
+	pattern TEXT NOT NULL,
+	user TEXT NOT NULL DEFAULT '',
+	note TEXT NOT NULL DEFAULT '',
+	source TEXT NOT NULL DEFAULT 'manual',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_process_whitelist ON process_whitelist (agent_id);
+
+CREATE TABLE process_baselines (
+	agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE process_events (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	key TEXT NOT NULL,
+	name TEXT NOT NULL DEFAULT '',
+	exe TEXT NOT NULL DEFAULT '',
+	user TEXT NOT NULL DEFAULT '',
+	pid INTEGER NOT NULL DEFAULT 0,
+	parent TEXT NOT NULL DEFAULT '',
+	cmdline TEXT NOT NULL DEFAULT '',
+	value REAL NOT NULL DEFAULT 0,
+	first_seen INTEGER NOT NULL,
+	last_seen INTEGER NOT NULL,
+	active INTEGER NOT NULL DEFAULT 1,
+	handled_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_process_events_open ON process_events (agent_id, active, handled_at);
+CREATE INDEX idx_process_events_seen ON process_events (last_seen);
+`,
+	`
+-- accounts created before roles existed all had full access
+ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'viewer';
+UPDATE users SET role = 'admin';
+
+ALTER TABLE status_groups ADD COLUMN theme TEXT NOT NULL DEFAULT '{}';
+`,
 }

@@ -3,6 +3,8 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -11,12 +13,15 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
 	"github.com/AxT-Team/ACAgent/internal/server/config"
+	"github.com/AxT-Team/ACAgent/internal/server/files"
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
 	"github.com/AxT-Team/ACAgent/internal/server/notify"
+	"github.com/AxT-Team/ACAgent/internal/server/procmon"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 )
 
@@ -27,64 +32,158 @@ type Server struct {
 	store    *store.Store
 	hub      *hub.Hub
 	monitors *monitor.Service
+	files    *files.Service
+	procs    *procmon.Service
 	auth     *auth.Manager
 	notifier *notify.Worker
 	static   fs.FS
 	log      *slog.Logger
+	domains  atomic.Pointer[map[string]string] // status domain -> group slug
 }
 
-func New(cfg *config.Config, st *store.Store, h *hub.Hub, m *monitor.Service, a *auth.Manager, n *notify.Worker, static fs.FS, log *slog.Logger) *Server {
-	return &Server{cfg: cfg, store: st, hub: h, monitors: m, auth: a, notifier: n, static: static, log: log}
+func New(cfg *config.Config, st *store.Store, h *hub.Hub, m *monitor.Service, f *files.Service, p *procmon.Service, a *auth.Manager, n *notify.Worker, static fs.FS, log *slog.Logger) *Server {
+	return &Server{cfg: cfg, store: st, hub: h, monitors: m, files: f, procs: p, auth: a, notifier: n, static: static, log: log}
 }
 
 func (s *Server) Handler() http.Handler {
+	s.reloadDomains(context.Background())
+
 	public := http.NewServeMux()
 	public.HandleFunc("POST /api/auth/login", s.login)
 	public.HandleFunc("POST /api/auth/logout", s.logout)
 	public.HandleFunc("GET /api/public/status", s.publicStatus)
+	public.HandleFunc("GET /api/public/status/{slug}", s.groupStatus)
 	public.HandleFunc("GET /api/push/{token}", s.push)
 	public.HandleFunc("POST /api/push/{token}", s.push)
 
 	private := http.NewServeMux()
-	private.HandleFunc("GET /api/auth/me", s.me)
-	private.HandleFunc("GET /api/overview", s.overview)
-	private.HandleFunc("GET /api/ws", s.browserWS)
+	route := func(pattern string, h http.HandlerFunc) { private.HandleFunc(pattern, guard(pattern, h)) }
+	route("GET /api/auth/me", s.me)
+	route("POST /api/auth/password", s.changePassword)
+	route("GET /api/overview", s.overview)
+	route("GET /api/ws", s.browserWS)
+	route("GET /api/prefs/{key}", s.getPref)
+	route("PUT /api/prefs/{key}", s.putPref)
 
-	private.HandleFunc("GET /api/agents", s.listAgents)
-	private.HandleFunc("POST /api/agents", s.createAgent)
-	private.HandleFunc("GET /api/agents/{id}", s.getAgent)
-	private.HandleFunc("PATCH /api/agents/{id}", s.patchAgent)
-	private.HandleFunc("DELETE /api/agents/{id}", s.deleteAgent)
-	private.HandleFunc("POST /api/agents/{id}/token", s.rotateAgentToken)
-	private.HandleFunc("GET /api/agents/{id}/metrics", s.agentMetrics)
-	private.HandleFunc("POST /api/agents/{id}/boost", s.boostAgent)
+	route("GET /api/agents", s.listAgents)
+	route("POST /api/agents", s.createAgent)
+	route("GET /api/agents/{id}", s.getAgent)
+	route("PATCH /api/agents/{id}", s.patchAgent)
+	route("DELETE /api/agents/{id}", s.deleteAgent)
+	route("POST /api/agents/{id}/token", s.rotateAgentToken)
+	route("GET /api/agents/{id}/metrics", s.agentMetrics)
+	route("POST /api/agents/{id}/boost", s.boostAgent)
 
-	private.HandleFunc("GET /api/monitors", s.listMonitors)
-	private.HandleFunc("POST /api/monitors", s.saveMonitor)
-	private.HandleFunc("PUT /api/monitors/{id}", s.saveMonitor)
-	private.HandleFunc("DELETE /api/monitors/{id}", s.deleteMonitor)
-	private.HandleFunc("GET /api/monitors/{id}/results", s.monitorResults)
+	route("GET /api/monitors", s.listMonitors)
+	route("POST /api/monitors", s.saveMonitor)
+	route("PUT /api/monitors/{id}", s.saveMonitor)
+	route("DELETE /api/monitors/{id}", s.deleteMonitor)
+	route("GET /api/monitors/{id}/results", s.monitorResults)
 
-	private.HandleFunc("GET /api/alert-rules", s.listRules)
-	private.HandleFunc("POST /api/alert-rules", s.saveRule)
-	private.HandleFunc("PUT /api/alert-rules/{id}", s.saveRule)
-	private.HandleFunc("DELETE /api/alert-rules/{id}", s.deleteRule)
-	private.HandleFunc("GET /api/alerts", s.listEvents)
+	route("GET /api/files", s.listFileWatches)
+	route("POST /api/files", s.saveFileWatch)
+	route("PUT /api/files/{id}", s.saveFileWatch)
+	route("DELETE /api/files/{id}", s.deleteFileWatch)
+	route("GET /api/files/{id}/results", s.fileResults)
 
-	private.HandleFunc("GET /api/channels", s.listChannels)
-	private.HandleFunc("POST /api/channels", s.saveChannel)
-	private.HandleFunc("PUT /api/channels/{id}", s.saveChannel)
-	private.HandleFunc("DELETE /api/channels/{id}", s.deleteChannel)
-	private.HandleFunc("POST /api/channels/{id}/test", s.testChannel)
+	route("GET /api/processes/config", s.processConfig)
+	route("PUT /api/processes/config", s.saveProcessConfig)
+	route("GET /api/processes/hosts", s.processHosts)
+	route("GET /api/processes/hosts/{id}", s.processSnapshot)
+	route("POST /api/processes/hosts/{id}/baseline", s.processBaseline)
+	route("GET /api/processes/whitelist", s.listProcessRules)
+	route("POST /api/processes/whitelist", s.addProcessRule)
+	route("DELETE /api/processes/whitelist/{id}", s.deleteProcessRule)
+	route("GET /api/processes/events", s.listProcessEvents)
+	route("POST /api/processes/events/handle", s.handleProcessEvents)
+	route("POST /api/processes/events/{id}/allow", s.allowProcessEvent)
+
+	route("GET /api/alert-rules", s.listRules)
+	route("POST /api/alert-rules", s.saveRule)
+	route("PUT /api/alert-rules/{id}", s.saveRule)
+	route("DELETE /api/alert-rules/{id}", s.deleteRule)
+	route("GET /api/alerts", s.listEvents)
+
+	route("GET /api/channel-types", s.channelTypes)
+	route("GET /api/channels", s.listChannels)
+	route("POST /api/channels", s.saveChannel)
+	route("PUT /api/channels/{id}", s.saveChannel)
+	route("DELETE /api/channels/{id}", s.deleteChannel)
+	route("POST /api/channels/{id}/test", s.testChannel)
+
+	route("GET /api/groups", s.listGroups)
+	route("POST /api/groups", s.saveGroup)
+	route("PUT /api/groups/{id}", s.saveGroup)
+	route("DELETE /api/groups/{id}", s.deleteGroup)
+	route("GET /api/groups/{id}/status", s.groupPreview)
+	route("GET /api/status-theme", s.getStatusTheme)
+	route("PUT /api/status-theme", s.putStatusTheme)
+
+	route("GET /api/users", s.listUsers)
+	route("POST /api/users", s.createUser)
+	route("PUT /api/users/{id}/password", s.resetUserPassword)
+	route("PUT /api/users/{id}/role", s.setUserRole)
+	route("DELETE /api/users/{id}/sessions", s.revokeUserSessions)
+	route("DELETE /api/users/{id}", s.deleteUser)
+
+	route("GET /api/keys", s.listKeys)
+	route("POST /api/keys", s.createKey)
+	route("DELETE /api/keys/{id}", s.deleteKey)
 
 	root := http.NewServeMux()
 	root.Handle("/api/auth/login", public)
 	root.Handle("/api/auth/logout", public)
-	root.Handle("/api/public/", public)
+	root.Handle("/api/public/", publicCORS(public))
 	root.Handle("/api/push/", public)
 	root.Handle("/api/", s.auth.Require(private))
 	root.Handle("/", s.spa())
-	return securityHeaders(root)
+	return securityHeaders(s.statusDomains(root))
+}
+
+// Access control. GET routes are open to every signed-in account; any
+// other method needs an administrator unless it is listed in viewerWrites.
+// adminReads lists GET routes that are administrator-only as well. A new
+// route that changes something is therefore administrator-only unless it
+// is deliberately added here.
+var (
+	viewerWrites = map[string]bool{
+		"POST /api/auth/password":     true,
+		"PUT /api/prefs/{key}":        true,
+		"POST /api/keys":              true, // a key inherits its owner's role
+		"DELETE /api/keys/{id}":       true, // own keys only, checked in the handler
+		"POST /api/agents/{id}/boost": true, // faster reporting while a host page is open
+	}
+	adminReads = map[string]bool{
+		"GET /api/users": true,
+	}
+)
+
+func guard(pattern string, h http.HandlerFunc) http.HandlerFunc {
+	method, _, _ := strings.Cut(pattern, " ")
+	if (method == http.MethodGet && !adminReads[pattern]) || viewerWrites[pattern] {
+		return h
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !auth.UserFrom(r.Context()).IsAdmin() {
+			writeError(w, http.StatusForbidden, "只读账户不能执行此操作，需要管理员权限")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func isAdmin(r *http.Request) bool {
+	return auth.UserFrom(r.Context()).IsAdmin()
+}
+
+// publicCORS lets status pages read the public API. They are served in a
+// sandbox with an opaque origin (see statusDocument), so their requests are
+// cross-origin; the data is public and no credentials are involved.
+func publicCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // ClientIP returns the caller address, honoring proxy headers when the
@@ -112,6 +211,8 @@ func (s *Server) spa() http.Handler {
 			if _, err := fs.Stat(s.static, path); err == nil {
 				if strings.HasPrefix(path, "assets/") {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					// sandboxed status pages load the bundle from an opaque origin
+					w.Header().Set("Access-Control-Allow-Origin", "*")
 				}
 				files.ServeHTTP(w, r)
 				return
@@ -121,6 +222,15 @@ func (s *Server) spa() http.Handler {
 		if err != nil {
 			http.Error(w, "frontend not built, run `make web`", http.StatusNotFound)
 			return
+		}
+		// on a status-page domain every route renders that group's page;
+		// slugs are validated on save, so it is safe to embed
+		slug := s.domainSlug(r)
+		if slug != "" {
+			data = bytes.Replace(data, []byte("<head>"), []byte(`<head><meta name="acagent-status" content="`+slug+`">`), 1)
+		}
+		if slug != "" || isStatusPath(r.URL.Path) {
+			s.statusDocument(w, r)
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")

@@ -17,6 +17,7 @@ import (
 	"github.com/coder/websocket"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/AxT-Team/ACAgent/internal/filescan"
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 	pb "github.com/AxT-Team/ACAgent/proto/acagentv1"
@@ -35,17 +36,29 @@ type Tasks interface {
 	RecordAgentResults(ctx context.Context, agentID string, results []*pb.ProbeResult)
 }
 
+// FileReports consumes file size reports.
+type FileReports interface {
+	Record(ctx context.Context, agentID string, reports []*pb.FileReport)
+}
+
+// ProcessReports consumes process snapshots.
+type ProcessReports interface {
+	Record(ctx context.Context, agentID string, memTotal uint64, snap *pb.ProcessSnapshot)
+}
+
 type Gateway struct {
 	store          *store.Store
 	hub            *hub.Hub
 	tasks          Tasks
+	files          FileReports
+	procs          ProcessReports
 	reportInterval uint32
 	clientIP       func(*http.Request) string
 	log            *slog.Logger
 }
 
-func New(st *store.Store, h *hub.Hub, tasks Tasks, reportInterval uint32, clientIP func(*http.Request) string, log *slog.Logger) *Gateway {
-	return &Gateway{store: st, hub: h, tasks: tasks, reportInterval: reportInterval, clientIP: clientIP, log: log}
+func New(st *store.Store, h *hub.Hub, tasks Tasks, files FileReports, procs ProcessReports, reportInterval uint32, clientIP func(*http.Request) string, log *slog.Logger) *Gateway {
+	return &Gateway{store: st, hub: h, tasks: tasks, files: files, procs: procs, reportInterval: reportInterval, clientIP: clientIP, log: log}
 }
 
 func HashToken(token string) string {
@@ -124,18 +137,23 @@ func (g *Gateway) serve(ctx context.Context, c *conn, agent *store.Agent, remote
 		case *pb.Envelope_Metrics:
 			lastSeq = g.handleMetrics(ctx, agent.ID, lastSeq, body.Metrics, c, log)
 		case *pb.Envelope_ProbeResults:
-			seq := body.ProbeResults.GetSeq()
-			if seq > lastSeq {
+			lastSeq = g.sequenced(ctx, agent.ID, lastSeq, body.ProbeResults.GetSeq(), c, func() {
 				g.tasks.RecordAgentResults(ctx, agent.ID, body.ProbeResults.GetResults())
-				lastSeq = seq
-				_ = g.store.UpdateAgentSeq(ctx, agent.ID, lastSeq)
-			}
-			c.Send(ackEnvelope(lastSeq))
+			})
+		case *pb.Envelope_FileReports:
+			lastSeq = g.sequenced(ctx, agent.ID, lastSeq, body.FileReports.GetSeq(), c, func() {
+				g.files.Record(ctx, agent.ID, body.FileReports.GetReports())
+			})
+		case *pb.Envelope_Processes:
+			lastSeq = g.sequenced(ctx, agent.ID, lastSeq, body.Processes.GetSeq(), c, func() {
+				g.procs.Record(ctx, agent.ID, info.MemTotal, body.Processes)
+			})
 		case *pb.Envelope_Ping:
 			g.hub.Touch(agent.ID)
 			c.Send(&pb.Envelope{Body: &pb.Envelope_Pong{Pong: &pb.Pong{ServerTimeUnixMs: time.Now().UnixMilli()}}})
 		case *pb.Envelope_HostInfo:
-			_ = g.store.UpdateAgentConnection(ctx, agent.ID, hostInfoFromProto(body.HostInfo), hello.GetAgentVersion(), hello.GetEndpoint(), remoteIP)
+			info = hostInfoFromProto(body.HostInfo)
+			_ = g.store.UpdateAgentConnection(ctx, agent.ID, info, hello.GetAgentVersion(), hello.GetEndpoint(), remoteIP)
 		default:
 			log.Warn("ignoring unexpected message from agent")
 		}
@@ -165,6 +183,18 @@ func (g *Gateway) handleMetrics(ctx context.Context, agentID string, lastSeq uin
 	_ = g.store.UpdateAgentSeq(ctx, agentID, m.GetSeq())
 	c.Send(ackEnvelope(m.GetSeq()))
 	return m.GetSeq()
+}
+
+// sequenced runs record once per sequence number, so replayed reports are
+// acknowledged without being stored twice.
+func (g *Gateway) sequenced(ctx context.Context, agentID string, lastSeq, seq uint64, c *conn, record func()) uint64 {
+	if seq > lastSeq {
+		record()
+		lastSeq = seq
+		_ = g.store.UpdateAgentSeq(ctx, agentID, lastSeq)
+	}
+	c.Send(ackEnvelope(lastSeq))
+	return lastSeq
 }
 
 func ackEnvelope(seq uint64) *pb.Envelope {
@@ -238,11 +268,22 @@ func (c *conn) read(ctx context.Context) (*pb.Envelope, error) {
 }
 
 func hostInfoFromProto(h *pb.HostInfo) store.HostInfo {
+	f := h.GetFeatures()
+	roots := []string{}
+	for _, r := range f.GetFileRoots() {
+		if len(roots) == 32 {
+			break
+		}
+		roots = append(roots, filescan.CleanName(r))
+	}
 	return store.HostInfo{
 		Hostname: h.GetHostname(), OS: h.GetOs(), Platform: h.GetPlatform(), Kernel: h.GetKernel(),
 		Arch: h.GetArch(), Virtualization: h.GetVirtualization(), CPUModel: h.GetCpuModel(),
 		CPUCores: h.GetCpuCores(), MemTotal: h.GetMemTotal(), SwapTotal: h.GetSwapTotal(),
 		DiskTotal: h.GetDiskTotal(), BootTime: h.GetBootTimeUnix(),
+		Features: store.AgentFeatures{
+			Files: f.GetFiles(), FileRoots: roots, Processes: f.GetProcesses(), ProcessCmdline: f.GetProcessCmdline(),
+		},
 	}
 }
 

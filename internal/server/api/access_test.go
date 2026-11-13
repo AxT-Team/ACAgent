@@ -1,0 +1,278 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/AxT-Team/ACAgent/internal/server/auth"
+	"github.com/AxT-Team/ACAgent/internal/server/config"
+	"github.com/AxT-Team/ACAgent/internal/server/files"
+	"github.com/AxT-Team/ACAgent/internal/server/hub"
+	"github.com/AxT-Team/ACAgent/internal/server/monitor"
+	"github.com/AxT-Team/ACAgent/internal/server/notify"
+	"github.com/AxT-Team/ACAgent/internal/server/procmon"
+	"github.com/AxT-Team/ACAgent/internal/server/store"
+)
+
+type testEnv struct {
+	t       *testing.T
+	handler http.Handler
+	store   *store.Store
+}
+
+func newEnv(t *testing.T) *testEnv {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := hub.New()
+	static := fstest.MapFS{
+		"index.html":    {Data: []byte("<!doctype html><html><head></head><body></body></html>")},
+		"assets/app.js": {Data: []byte("console.log(1)")},
+	}
+	srv := New(&config.Config{}, st, h, monitor.New(st, h, log), files.New(st, log), procmon.New(st, log),
+		auth.NewManager(st, false, nil), notify.NewWorker(st, log), static, log)
+	ctx := context.Background()
+	for _, u := range []struct{ name, role string }{{"boss", store.RoleAdmin}, {"guest", store.RoleViewer}} {
+		if _, err := st.CreateUser(ctx, u.name, auth.HashPassword("password1"), u.role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &testEnv{t: t, handler: srv.Handler(), store: st}
+}
+
+func (e *testEnv) login(user string) string {
+	e.t.Helper()
+	res := e.do("", "POST", "/api/auth/login", `{"username":"`+user+`","password":"password1"}`)
+	if res.Code != http.StatusOK {
+		e.t.Fatalf("login %s: %d %s", user, res.Code, res.Body)
+	}
+	for _, c := range res.Result().Cookies() {
+		if c.Name == auth.CookieName {
+			return c.Value
+		}
+	}
+	e.t.Fatal("no session cookie")
+	return ""
+}
+
+func (e *testEnv) do(session, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Requested-With", "acserver")
+	if strings.HasPrefix(session, auth.APIKeyPrefix) {
+		req.Header.Set("Authorization", "Bearer "+session)
+	} else if session != "" {
+		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: session})
+	}
+	res := httptest.NewRecorder()
+	e.handler.ServeHTTP(res, req)
+	return res
+}
+
+func TestViewerIsReadOnly(t *testing.T) {
+	e := newEnv(t)
+	guest := e.login("guest")
+
+	for _, c := range []struct{ method, path, body string }{
+		{"POST", "/api/agents", `{"name":"x"}`},
+		{"DELETE", "/api/agents/abc", ""},
+		{"POST", "/api/agents/abc/token", ""},
+		{"POST", "/api/monitors", `{"name":"x","type":"push"}`},
+		{"PUT", "/api/groups/1", `{}`},
+		{"PUT", "/api/status-theme", `{"js":"alert(1)"}`},
+		{"POST", "/api/channels", `{"name":"x","type":"webhook"}`},
+		{"POST", "/api/channels/1/test", ""},
+		{"PUT", "/api/processes/config", `{}`},
+		{"POST", "/api/processes/events/handle", `{}`},
+		{"POST", "/api/users", `{"username":"x","password":"password1"}`},
+		{"PUT", "/api/users/1/role", `{"role":"viewer"}`},
+		{"GET", "/api/users", ""},
+	} {
+		if res := e.do(guest, c.method, c.path, c.body); res.Code != http.StatusForbidden {
+			t.Errorf("viewer %s %s: got %d, want 403", c.method, c.path, res.Code)
+		}
+	}
+	for _, c := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"GET", "/api/agents", "", http.StatusOK},
+		{"GET", "/api/groups", "", http.StatusOK},
+		{"GET", "/api/channel-types", "", http.StatusOK},
+		{"GET", "/api/auth/me", "", http.StatusOK},
+		{"PUT", "/api/prefs/overview", `{"a":1}`, http.StatusOK},
+		{"POST", "/api/auth/password", `{"current":"wrong","password":"password2"}`, http.StatusBadRequest},
+		{"POST", "/api/keys", `{"name":"grafana"}`, http.StatusCreated},
+	} {
+		if res := e.do(guest, c.method, c.path, c.body); res.Code != c.want {
+			t.Errorf("viewer %s %s: got %d, want %d (%s)", c.method, c.path, res.Code, c.want, res.Body)
+		}
+	}
+
+	var me store.User
+	_ = json.Unmarshal(e.do(guest, "GET", "/api/auth/me", "").Body.Bytes(), &me)
+	if me.Role != store.RoleViewer {
+		t.Fatalf("me: %+v", me)
+	}
+
+	// a viewer's API key is read-only as well
+	var created struct {
+		Key string `json:"key"`
+	}
+	_ = json.Unmarshal(e.do(guest, "POST", "/api/keys", `{"name":"ci"}`).Body.Bytes(), &created)
+	if res := e.do(created.Key, "GET", "/api/agents", ""); res.Code != http.StatusOK {
+		t.Fatalf("viewer key read: %d", res.Code)
+	}
+	if res := e.do(created.Key, "POST", "/api/agents", `{"name":"x"}`); res.Code != http.StatusForbidden {
+		t.Fatalf("viewer key write: %d", res.Code)
+	}
+}
+
+func TestAdminManagesRoles(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	guest := e.login("guest")
+
+	var users []store.User
+	_ = json.Unmarshal(e.do(boss, "GET", "/api/users", "").Body.Bytes(), &users)
+	if len(users) != 2 || users[1].Role != store.RoleViewer || users[1].Sessions != 1 || users[1].LastLoginAt == 0 {
+		t.Fatalf("users: %+v", users)
+	}
+	if res := e.do(boss, "PUT", "/api/users/1/role", `{"role":"viewer"}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("changing your own role must be refused: %d", res.Code)
+	}
+	if res := e.do(boss, "PUT", "/api/users/2/role", `{"role":"root"}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("unknown role: %d", res.Code)
+	}
+	if res := e.do(boss, "PUT", "/api/users/2/role", `{"role":"admin"}`); res.Code != http.StatusNoContent {
+		t.Fatalf("promote: %d", res.Code)
+	}
+	// the promotion applies to the existing session immediately
+	if res := e.do(guest, "GET", "/api/users", ""); res.Code != http.StatusOK {
+		t.Fatalf("promoted session: %d", res.Code)
+	}
+	if res := e.do(boss, "DELETE", "/api/users/2/sessions", ""); res.Code != http.StatusNoContent {
+		t.Fatalf("revoke sessions: %d", res.Code)
+	}
+	if res := e.do(guest, "GET", "/api/agents", ""); res.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked session still works: %d", res.Code)
+	}
+
+	res := e.do(boss, "POST", "/api/users", `{"username":"ops","password":"password1"}`)
+	var u store.User
+	_ = json.Unmarshal(res.Body.Bytes(), &u)
+	if res.Code != http.StatusCreated || u.Role != store.RoleViewer {
+		t.Fatalf("new accounts default to viewer: %d %+v", res.Code, u)
+	}
+}
+
+func TestChannelsHideSecrets(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	guest := e.login("guest")
+
+	res := e.do(boss, "POST", "/api/channels", `{"name":"hook","type":"webhook","config":{"url":"https://example.com/h","secret":"s3cret","junk":"x"}}`)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "s3cret") || strings.Contains(res.Body.String(), "junk") {
+		t.Fatalf("save: %d %s", res.Code, res.Body)
+	}
+	if res := e.do(boss, "POST", "/api/channels", `{"name":"bad","type":"webhook","config":{"url":"ftp://x"}}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid url accepted: %d", res.Code)
+	}
+	if res := e.do(boss, "PUT", "/api/channels/1", `{"name":"hook","type":"webhook","config":{"url":"https://example.com/h2","secret":"********"}}`); res.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", res.Code, res.Body)
+	}
+	ch, _ := e.store.GetChannel(context.Background(), 1)
+	if ch.Config["secret"] != "s3cret" || ch.Config["url"] != "https://example.com/h2" {
+		t.Fatalf("mask must keep the stored secret: %v", ch.Config)
+	}
+	if body := e.do(guest, "GET", "/api/channels", "").Body.String(); strings.Contains(body, "example.com") {
+		t.Fatalf("viewer sees channel settings: %s", body)
+	}
+}
+
+func TestStatusPageIsolation(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+
+	page := e.do("", "GET", "/status/demo", "")
+	csp := page.Header().Get("Content-Security-Policy")
+	if !strings.HasPrefix(csp, "sandbox allow-scripts") || strings.Contains(csp, "allow-same-origin") || !strings.Contains(csp, "frame-ancestors 'self'") {
+		t.Fatalf("status page csp: %q", csp)
+	}
+	console := e.do("", "GET", "/hosts", "")
+	if csp := console.Header().Get("Content-Security-Policy"); strings.Contains(csp, "sandbox") || !strings.Contains(csp, "default-src 'self'") {
+		t.Fatalf("console csp: %q", csp)
+	}
+	if console.Header().Get("X-Frame-Options") != "DENY" {
+		t.Fatal("console must not be frameable")
+	}
+	if e.do("", "GET", "/assets/app.js", "").Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatal("assets need CORS for the sandboxed document")
+	}
+	if e.do("", "GET", "/api/public/status", "").Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatal("public api needs CORS for the sandboxed document")
+	}
+	if e.do(boss, "GET", "/api/agents", "").Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("private api must not allow cross-origin reads")
+	}
+
+	theme := `{"preset":"ocean","accent":"#22aa88","links":[{"label":"官网","url":"https://example.com"}],"sections":["services","summary"],"js":"document.title='x'"}`
+	if res := e.do(boss, "PUT", "/api/status-theme", theme); res.Code != http.StatusOK {
+		t.Fatalf("save theme: %d %s", res.Code, res.Body)
+	}
+	var pub struct {
+		Theme store.StatusTheme `json:"theme"`
+	}
+	_ = json.Unmarshal(e.do("", "GET", "/api/public/status", "").Body.Bytes(), &pub)
+	if pub.Theme.Preset != "ocean" || pub.Theme.JS == "" || len(pub.Theme.Sections) != 2 {
+		t.Fatalf("public theme: %+v", pub.Theme)
+	}
+}
+
+func TestNormalizeTheme(t *testing.T) {
+	bad := []store.StatusTheme{
+		{Preset: "hacker"},
+		{Accent: "red"},
+		{Accent: "#12345g"},
+		{Links: []store.StatusLink{{Label: "x", URL: "javascript:alert(1)"}}},
+		{Links: []store.StatusLink{{Label: "x", URL: "//evil.example"}}},
+		{Links: []store.StatusLink{{Label: "", URL: "https://example.com"}}},
+		{LogoURL: "javascript:alert(1)"},
+		{LogoURL: "data:text/html;base64,PHNjcmlwdD4="},
+		{FaviconURL: "mailto:a@b.c"},
+		{Sections: []string{"ads"}},
+		{UptimeDays: 7},
+		{Title: "a\x00b"},
+		{JS: strings.Repeat("x", maxThemeCode+1)},
+		{HeaderHTML: strings.Repeat("x", maxThemeHTML+1)},
+	}
+	for i, th := range bad {
+		if err := normalizeTheme(&th); err == nil {
+			t.Errorf("case %d: expected error for %+v", i, th)
+		}
+	}
+	good := store.StatusTheme{
+		Preset: "terminal", Mode: "dark", Accent: "#00FF88", LogoURL: "data:image/svg+xml;base64,PHN2Zy8+",
+		FaviconURL: "/favicon.svg", Announcement: "维护通知\n第二行", UptimeDays: 30,
+		Links:    []store.StatusLink{{Label: " 官网 ", URL: "https://example.com"}, {Label: "邮件", URL: "mailto:ops@example.com"}, {}},
+		Sections: []string{"nodes", "nodes", "summary"},
+		CSS:      "  \n ",
+	}
+	if err := normalizeTheme(&good); err != nil {
+		t.Fatal(err)
+	}
+	if len(good.Links) != 2 || good.Links[0].Label != "官网" || len(good.Sections) != 2 || good.CSS != "" {
+		t.Fatalf("normalized: %+v", good)
+	}
+}

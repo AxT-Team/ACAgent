@@ -12,11 +12,34 @@ import (
 	"time"
 )
 
-// email config: host, port, username, password, from, to (comma separated),
-// security: starttls (default) | tls | none.
-type email struct{}
+var emailKind = Kind{
+	Type:        "email",
+	Label:       "邮件",
+	Description: "通过 SMTP 发送",
+	Icon:        "mail",
+	Summary:     "to",
+	Fields: []Field{
+		{Key: "host", Label: "SMTP 服务器", Type: FieldText, Required: true, Placeholder: "smtp.example.com"},
+		{
+			Key: "security", Label: "加密方式", Type: FieldSelect, Default: "starttls",
+			Options: []Option{
+				{Value: "starttls", Label: "STARTTLS (587)"},
+				{Value: "tls", Label: "SSL/TLS (465)"},
+				{Value: "none", Label: "不加密 (25)"},
+			},
+		},
+		{Key: "port", Label: "端口", Type: FieldNumber, Hint: "留空按加密方式自动选择"},
+		{Key: "username", Label: "用户名", Type: FieldText},
+		{Key: "password", Label: "密码", Type: FieldSecret},
+		{Key: "from", Label: "发件人", Type: FieldText, Required: true, Placeholder: "ACAgent <alert@example.com>"},
+		{Key: "to", Label: "收件人", Type: FieldText, Required: true, Hint: "多个用逗号分隔", Full: true},
+	},
+	send: sendEmail,
+}
 
-func (email) Send(ctx context.Context, cfg map[string]string, title, body string) error {
+// sendEmail delivers a plain-text message; security is starttls (default),
+// tls or none.
+func sendEmail(ctx context.Context, cfg map[string]string, title, body string) error {
 	host, port := cfg["host"], cfg["port"]
 	from, to := cfg["from"], splitList(cfg["to"])
 	if host == "" || from == "" || len(to) == 0 {

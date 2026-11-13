@@ -20,6 +20,16 @@ type HostInfo struct {
 	SwapTotal      uint64 `json:"swap_total"`
 	DiskTotal      uint64 `json:"disk_total"`
 	BootTime       int64  `json:"boot_time"`
+	// Features are the deep monitoring items enabled in the agent's local
+	// configuration.
+	Features AgentFeatures `json:"features"`
+}
+
+type AgentFeatures struct {
+	Files          bool     `json:"files"`
+	FileRoots      []string `json:"file_roots"`
+	Processes      bool     `json:"processes"`
+	ProcessCmdline bool     `json:"process_cmdline"`
 }
 
 type Agent struct {
@@ -143,6 +153,7 @@ func (s *Store) DeleteAgent(ctx context.Context, id string) error {
 		`DELETE FROM metrics_raw WHERE agent_id = ?`,
 		`DELETE FROM metrics_1m WHERE agent_id = ?`,
 		`UPDATE monitors SET executor = 'server' WHERE executor = ?`,
+		`DELETE FROM process_whitelist WHERE agent_id = ?`,
 		`DELETE FROM agents WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {

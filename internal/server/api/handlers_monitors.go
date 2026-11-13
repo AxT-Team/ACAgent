@@ -20,7 +20,9 @@ type monitorView struct {
 	Recent    []store.MonitorResult `json:"recent"`
 }
 
-func (s *Server) monitorViews(r *http.Request, onlyPublic bool) ([]monitorView, error) {
+// monitorViews lists monitors with their live status and uptime; keep, when
+// set, selects which monitors to include.
+func (s *Server) monitorViews(r *http.Request, keep func(*store.Monitor) bool) ([]monitorView, error) {
 	list, err := s.store.ListMonitors(r.Context())
 	if err != nil {
 		return nil, err
@@ -28,7 +30,7 @@ func (s *Server) monitorViews(r *http.Request, onlyPublic bool) ([]monitorView, 
 	statuses := s.monitors.Statuses()
 	out := make([]monitorView, 0, len(list))
 	for _, m := range list {
-		if onlyPublic && !m.Public {
+		if keep != nil && !keep(m) {
 			continue
 		}
 		v := monitorView{Monitor: m, Status: statuses[m.ID]}
@@ -42,12 +44,33 @@ func (s *Server) monitorViews(r *http.Request, onlyPublic bool) ([]monitorView, 
 }
 
 func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
-	views, err := s.monitorViews(r, false)
+	views, err := s.monitorViews(r, nil)
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
+	if !isAdmin(r) {
+		for i := range views {
+			views[i].Monitor = redactMonitor(views[i].Monitor)
+		}
+	}
 	writeJSON(w, http.StatusOK, views)
+}
+
+// redactMonitor hides what a read-only account must not see: the push
+// token (anyone holding it can report heartbeats) and request headers and
+// bodies, which often carry credentials.
+func redactMonitor(m *store.Monitor) *store.Monitor {
+	out := *m
+	out.PushToken = ""
+	out.Spec.Body = ""
+	if len(m.Spec.Headers) > 0 {
+		out.Spec.Headers = map[string]string{}
+		for k := range m.Spec.Headers {
+			out.Spec.Headers[k] = secretMask
+		}
+	}
+	return &out
 }
 
 func (s *Server) saveMonitor(w http.ResponseWriter, r *http.Request) {

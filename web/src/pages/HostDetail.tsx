@@ -1,11 +1,23 @@
-import { ArrowLeft, Cpu, Gauge, HardDrive, KeyRound, MemoryStick, Pencil, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Cpu,
+  FolderSearch,
+  Gauge,
+  HardDrive,
+  KeyRound,
+  MemoryStick,
+  Pencil,
+  ScanEye,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
-import type { Agent, AgentCredentials, MetricPoint } from "../api/types";
+import type { Agent, AgentCredentials, FileWatch, MetricPoint, ProcessHost } from "../api/types";
 import { ChartLegend, MetricChart, chartColors, type Series } from "../components/charts/MetricChart";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
+import { Badge } from "../components/ui/Badge";
 import { Card } from "../components/ui/Card";
 import { Field, Segmented } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
@@ -16,6 +28,7 @@ import { StatusIcon } from "../components/ui/StatusIcon";
 import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
+import { fileStateKind } from "../lib/deep";
 import { ago, bytes, dateTime, duration, pct, rate, splitRate } from "../lib/format";
 import { Credentials } from "./Hosts";
 
@@ -150,7 +163,7 @@ export function HostDetailPage() {
             {a.public && <span className="chip">公开</span>}
           </div>
         </div>
-        <div className="page-actions">
+        <div className="page-actions admin-only">
           <button type="button" className="btn" onClick={() => setEditing(true)}>
             <Pencil size={13} />
             编辑
@@ -277,6 +290,8 @@ export function HostDetailPage() {
         </>
       )}
 
+      <DeepSection agent={a} />
+
       {editing && (
         <EditHostModal
           agent={a}
@@ -291,6 +306,104 @@ export function HostDetailPage() {
         {creds && <Credentials creds={creds} />}
       </Modal>
     </div>
+  );
+}
+
+// DeepSection shows the optional deep monitoring items, which the host owner
+// enables in the agent's local config file.
+function DeepSection({ agent }: { agent: Agent }) {
+  const features = agent.host_info.features;
+  const watches = useApi<FileWatch[]>("/api/files", 30000);
+  const procHosts = useApi<ProcessHost[]>("/api/processes/hosts", 30000);
+  const files = (watches.data ?? []).flatMap((w) =>
+    w.targets.filter((t) => t.agent_id === agent.id).map((t) => ({ watch: w, target: t })),
+  );
+  const proc = procHosts.data?.find((h) => h.agent_id === agent.id);
+
+  return (
+    <>
+      <div className="section-head">
+        <div className="section-title">深入监控</div>
+        <span className="muted small">在主机的 Agent 配置中逐项开启，面板无法替主机开启</span>
+      </div>
+      <div className="chart-grid">
+        <Card
+          title={
+            <span className="row" style={{ gap: 8 }}>
+              <FolderSearch size={14} />
+              文件统计
+              <Badge tone={features?.files ? "green" : "gray"}>{features?.files ? "已开启" : "未开启"}</Badge>
+            </span>
+          }
+          actions={
+            <Link to={`/files?agent=${agent.id}`} className="btn btn-ghost btn-sm">
+              查看
+            </Link>
+          }
+        >
+          {!features?.files ? (
+            <div className="muted small mono">deep.files.enabled: true</div>
+          ) : (
+            <>
+              <div className="detail-meta" style={{ marginTop: 0, marginBottom: 12 }}>
+                {(features.file_roots ?? []).map((r) => (
+                  <span key={r} className="chip mono">
+                    {r}
+                  </span>
+                ))}
+              </div>
+              {files.length === 0 ? (
+                <div className="muted small">没有作用于该主机的文件监控规则</div>
+              ) : (
+                <div className="deep-list">
+                  {files.slice(0, 6).map(({ watch, target }) => (
+                    <div key={watch.id} className="deep-item">
+                      <StatusIcon state={fileStateKind[target.state]} />
+                      <span className="ellipsis">{watch.name}</span>
+                      <span className="mono muted ellipsis">{watch.path}</span>
+                      <span className="mono">{target.last?.ok ? bytes(target.last.total_bytes) : "—"}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </Card>
+        <Card
+          title={
+            <span className="row" style={{ gap: 8 }}>
+              <ScanEye size={14} />
+              进程监控
+              <Badge tone={features?.processes ? "green" : "gray"}>{features?.processes ? "已开启" : "未开启"}</Badge>
+            </span>
+          }
+          actions={
+            <Link to={`/processes?agent=${agent.id}`} className="btn btn-ghost btn-sm">
+              查看
+            </Link>
+          }
+        >
+          {!features?.processes ? (
+            <div className="muted small mono">deep.processes.enabled: true</div>
+          ) : (
+            <dl className="kv">
+              <dt>上次上报</dt>
+              <dd>{proc?.last_report ? `${ago(proc.last_report)} · ${proc.total} 个进程` : "等待上报"}</dd>
+              <dt>白名单</dt>
+              <dd>
+                {proc?.rules ?? 0} 条{proc?.baseline_at ? ` · 快照于 ${dateTime(proc.baseline_at)}` : ""}
+              </dd>
+              <dt>待处理</dt>
+              <dd style={{ color: proc?.suspicious ? "var(--red)" : undefined }}>{proc?.suspicious ?? 0} 个可疑进程</dd>
+              <dt>高占用</dt>
+              <dd>{proc?.high_usage ?? 0} 个进程</dd>
+              <dt>命令行</dt>
+              <dd>{features.process_cmdline ? "上报（已脱敏）" : "不上报"}</dd>
+            </dl>
+          )}
+        </Card>
+      </div>
+    </>
   );
 }
 

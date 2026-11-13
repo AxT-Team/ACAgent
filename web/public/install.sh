@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 # ACAgent installer. Served by acserver at /install.sh.
 # Usage: install.sh --endpoint wss://host/agent/ws --token TOKEN [--download URL]
+#          [--deep-files /var/log,/var/cache] [--deep-processes] [--deep-cmdline]
 #        install.sh --uninstall
+#
+# Deep monitoring is off unless enabled here or in /etc/acagent/config.yaml.
+# Re-running the installer without --deep-* flags keeps an existing deep:
+# section.
 set -euo pipefail
 
 ENDPOINT=""
 TOKEN=""
 DOWNLOAD="https://github.com/AxT-Team/ACAgent/releases/latest/download"
 UNINSTALL=0
+DEEP_FILES=""
+DEEP_PROCESSES=0
+DEEP_CMDLINE=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -25,6 +33,19 @@ while [ $# -gt 0 ]; do
 			;;
 		--uninstall)
 			UNINSTALL=1
+			shift
+			;;
+		--deep-files)
+			DEEP_FILES="$2"
+			shift 2
+			;;
+		--deep-processes)
+			DEEP_PROCESSES=1
+			shift
+			;;
+		--deep-cmdline)
+			DEEP_PROCESSES=1
+			DEEP_CMDLINE=1
 			shift
 			;;
 		*)
@@ -65,12 +86,53 @@ fi
 install -m 0755 "$tmp" /usr/local/bin/acagent
 rm -f "$tmp" "$tmp.sha256"
 
+deep=""
+if [ -n "$DEEP_FILES" ] || [ "$DEEP_PROCESSES" = 1 ]; then
+	deep="deep:"
+	if [ -n "$DEEP_FILES" ]; then
+		deep="$deep
+  files:
+    enabled: true
+    allow_paths:"
+		IFS=',' read -ra paths <<<"$DEEP_FILES"
+		for p in "${paths[@]}"; do
+			case "$p" in
+				/*) ;;
+				*)
+					echo "--deep-files: $p is not an absolute path" >&2
+					exit 1
+					;;
+			esac
+			case "$p" in
+				*\"* | *\\*)
+					echo "--deep-files: $p contains unsupported characters" >&2
+					exit 1
+					;;
+			esac
+			deep="$deep
+      - \"$p\""
+		done
+	fi
+	if [ "$DEEP_PROCESSES" = 1 ]; then
+		cmdline=false
+		[ "$DEEP_CMDLINE" = 1 ] && cmdline=true
+		deep="$deep
+  processes:
+    enabled: true
+    include_cmdline: $cmdline"
+	fi
+elif [ -f /etc/acagent/config.yaml ]; then
+	# keep a locally edited deep: section when upgrading
+	deep=$(awk '/^deep:/ { f = 1; print; next } f && /^[^[:space:]#]/ { f = 0 } f' /etc/acagent/config.yaml)
+fi
+
 install -d -m 0755 /etc/acagent
 cat >/etc/acagent/config.yaml <<CFG
 server:
   endpoints:
     - $ENDPOINT
   token: $TOKEN
+$deep
 CFG
 chmod 0644 /etc/acagent/config.yaml
 

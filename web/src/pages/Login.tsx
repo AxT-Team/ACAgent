@@ -1,8 +1,6 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { Field } from "../components/ui/Field";
-import { Logo } from "../components/ui/Logo";
 import { useAuth } from "../hooks/useAuth";
 
 export function LoginPage() {
@@ -10,6 +8,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -34,68 +33,66 @@ export function LoginPage() {
   return (
     <div className="auth-wrap">
       <aside className="auth-side">
-        <Logo />
-        <svg className="signal" viewBox="0 0 520 520" aria-hidden>
-          <circle cx="260" cy="260" r="80" />
-          <circle cx="260" cy="260" r="160" />
-          <circle cx="260" cy="260" r="240" />
-          <circle className="wave" cx="260" cy="260" r="250" strokeWidth="1.5" />
-          <circle className="wave w2" cx="260" cy="260" r="250" strokeWidth="1.5" />
-          <circle className="wave w3" cx="260" cy="260" r="250" strokeWidth="1.5" />
-          <circle className="core" cx="260" cy="260" r="7" />
-        </svg>
         <h2>
-          看清每一台服务器，
+          服务器的一举一动，
           <br />
-          <span className="muted">但从不替它执行命令。</span>
+          <span className="muted">尽收眼底。</span>
         </h2>
-        <div className="auth-facts">
-          <div>
-            <b>6</b>
-            固定探测类型
-          </div>
-          <div>
-            <b>0</b>
-            远程执行入口
-          </div>
-          <div>
-            <b>1</b>WSS 长连接
-          </div>
-        </div>
       </aside>
 
       <main className="auth-main">
-        <form className="auth-card stack" onSubmit={submit}>
-          <div style={{ marginBottom: 8 }}>
-            <h1 className="page-title" style={{ fontSize: 24 }}>
-              登录 ACAgent
-            </h1>
-            <p className="page-sub">使用管理员账号继续</p>
+        <form className="auth-card" onSubmit={submit}>
+          <div className="auth-head">
+            <h1>登录 ACAgent</h1>
+            <p>使用管理员账号继续</p>
           </div>
-          <Field label="用户名">
-            <input
-              className="input"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-            />
-          </Field>
-          <Field label="密码">
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              autoFocus
-            />
-          </Field>
-          {error && <div className="error-text">{error}</div>}
-          <button className="btn btn-primary" disabled={busy}>
+
+          <div className="auth-fields">
+            <label className="auth-field">
+              <UserRound size={16} strokeWidth={1.75} />
+              <span className="auth-field-body">
+                <span className="auth-field-label">用户名</span>
+                <input
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                  spellCheck={false}
+                />
+              </span>
+            </label>
+            <label className="auth-field">
+              <LockKeyhole size={16} strokeWidth={1.75} />
+              <span className="auth-field-body">
+                <span className="auth-field-label">密码</span>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  autoFocus
+                />
+              </span>
+              <button
+                type="button"
+                className="auth-reveal"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                title={showPassword ? "隐藏密码" : "显示密码"}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </label>
+          </div>
+
+          {error && <div className="auth-error">{error}</div>}
+
+          <button className="auth-submit" disabled={busy || !password}>
             {busy ? "登录中…" : "登录"}
-            {!busy && <ArrowRight size={14} />}
+            {!busy && <ArrowRight size={15} />}
           </button>
-          <a className="small muted" href="/status" style={{ textAlign: "center" }}>
+
+          <a className="auth-link" href="/status">
             查看公开状态页
           </a>
         </form>

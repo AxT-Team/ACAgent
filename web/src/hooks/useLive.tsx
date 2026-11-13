@@ -36,6 +36,51 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let stopped = false;
     let timer: number | undefined;
 
+    const apply = (event: { type: string; data: any }) => {
+      setValue((v) => {
+        switch (event.type) {
+          case "agent": {
+            const cpu: number | undefined = event.data.latest?.cpu;
+            const previous = v.history[event.data.id] ?? [];
+            const history =
+              cpu === undefined
+                ? v.history
+                : { ...v.history, [event.data.id]: [...previous, cpu].slice(-HISTORY_SIZE) };
+            return {
+              ...v,
+              agents: { ...v.agents, [event.data.id]: event.data },
+              history,
+            };
+          }
+          case "monitor":
+            return {
+              ...v,
+              monitors: {
+                ...v.monitors,
+                [event.data.monitor_id]: event.data,
+              },
+            };
+          case "alert":
+            return { ...v, alertTick: v.alertTick + 1 };
+          default:
+            return v;
+        }
+      });
+    };
+
+    if (import.meta.env.DEV && import.meta.env.VITE_MOCK === "1") {
+      let stopMock: (() => void) | undefined;
+      void import("../mock").then(({ startMockLive }) => {
+        if (stopped) return;
+        setValue((v) => ({ ...v, connected: true }));
+        stopMock = startMockLive(apply);
+      });
+      return () => {
+        stopped = true;
+        stopMock?.();
+      };
+    }
+
     const connect = () => {
       const proto = window.location.protocol === "https:" ? "wss" : "ws";
       ws = new WebSocket(`${proto}://${window.location.host}/api/ws`);
@@ -43,38 +88,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         retry = 1000;
         setValue((v) => ({ ...v, connected: true }));
       };
-      ws.onmessage = (msg) => {
-        const event = JSON.parse(msg.data as string);
-        setValue((v) => {
-          switch (event.type) {
-            case "agent": {
-              const cpu: number | undefined = event.data.latest?.cpu;
-              const previous = v.history[event.data.id] ?? [];
-              const history =
-                cpu === undefined
-                  ? v.history
-                  : { ...v.history, [event.data.id]: [...previous, cpu].slice(-HISTORY_SIZE) };
-              return {
-                ...v,
-                agents: { ...v.agents, [event.data.id]: event.data },
-                history,
-              };
-            }
-            case "monitor":
-              return {
-                ...v,
-                monitors: {
-                  ...v.monitors,
-                  [event.data.monitor_id]: event.data,
-                },
-              };
-            case "alert":
-              return { ...v, alertTick: v.alertTick + 1 };
-            default:
-              return v;
-          }
-        });
-      };
+      ws.onmessage = (msg) => apply(JSON.parse(msg.data as string));
       ws.onclose = () => {
         setValue((v) => ({ ...v, connected: false }));
         if (!stopped) {

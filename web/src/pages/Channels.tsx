@@ -1,57 +1,45 @@
-import { Mail, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, BellRing, Bot, Mail, MessageSquare, Pencil, Plus, Send, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api/client";
-import type { Channel } from "../api/types";
+import type { Channel, ChannelField, ChannelKind } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { Empty } from "../components/ui/Empty";
 import { Field } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
+import { SearchInput } from "../components/ui/SearchInput";
 import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
+import { useAuth } from "../hooks/useAuth";
 
-type ChannelType = Channel["type"];
-
-const fields: Record<
-  ChannelType,
-  { key: string; label: string; secret?: boolean; hint?: string; placeholder?: string }[]
-> = {
-  telegram: [
-    { key: "bot_token", label: "Bot Token", secret: true, placeholder: "123456:ABC-DEF…" },
-    { key: "chat_id", label: "Chat ID", placeholder: "-1001234567890" },
-    {
-      key: "api_base",
-      label: "API 地址",
-      hint: "可选，默认 https://api.telegram.org",
-      placeholder: "https://api.telegram.org",
-    },
-  ],
-  email: [
-    { key: "host", label: "SMTP 服务器", placeholder: "smtp.example.com" },
-    { key: "port", label: "端口", hint: "留空按加密方式自动选择" },
-    { key: "username", label: "用户名" },
-    { key: "password", label: "密码", secret: true },
-    { key: "from", label: "发件人", placeholder: "ACAgent <alert@example.com>" },
-    { key: "to", label: "收件人", hint: "多个用逗号分隔" },
-  ],
+// Icons for the icon names channel types declare; unknown names fall back
+// to a bell, so new server-side channel types work without UI changes.
+const icons: Record<string, typeof Send> = {
+  telegram: Send,
+  mail: Mail,
+  webhook: Webhook,
+  bot: Bot,
+  chat: MessageSquare,
 };
 
-const typeMeta: Record<ChannelType, { label: string; desc: string; icon: typeof Send }> = {
-  telegram: { label: "Telegram", desc: "通过 Bot 发送到个人或群组", icon: Send },
-  email: { label: "邮件", desc: "通过 SMTP 发送", icon: Mail },
-};
+function KindIcon({ kind, size = 14 }: { kind?: ChannelKind; size?: number }) {
+  const Icon = (kind && icons[kind.icon]) || BellRing;
+  return <Icon size={size} />;
+}
 
 type TestState = { state: "sending" | "ok" | "error"; text: string };
 
 export function ChannelsPage() {
   const confirm = useConfirm();
   const toast = useToast();
+  const { isAdmin } = useAuth();
   const channels = useApi<Channel[]>("/api/channels");
+  const kinds = useApi<ChannelKind[]>("/api/channel-types");
   const [editing, setEditing] = useState<Partial<Channel> | null>(null);
   const [tests, setTests] = useState<Record<number, TestState>>({});
   const list = channels.data ?? [];
-
-  const create = (type: ChannelType) => setEditing({ type, enabled: true, config: {} });
+  const kindList = kinds.data ?? [];
+  const kindOf = (type?: string) => kindList.find((k) => k.type === type);
 
   const test = async (c: Channel) => {
     setTests((t) => ({ ...t, [c.id]: { state: "sending", text: "发送中…" } }));
@@ -85,6 +73,13 @@ export function ChannelsPage() {
     }
   };
 
+  const addButton = isAdmin && (
+    <button type="button" className="btn btn-primary" onClick={() => setEditing({ enabled: true, config: {} })}>
+      <Plus size={14} />
+      添加渠道
+    </button>
+  );
+
   return (
     <div className="page">
       <div className="page-head">
@@ -92,16 +87,7 @@ export function ChannelsPage() {
           <h1 className="page-title">通知渠道</h1>
           <p className="page-sub">告警先写入待发队列再发送，失败会按退避策略重试。</p>
         </div>
-        <div className="page-actions">
-          <button type="button" className="btn" onClick={() => create("email")}>
-            <Mail size={14} />
-            添加邮件
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => create("telegram")}>
-            <Plus size={14} />
-            添加 Telegram
-          </button>
-        </div>
+        <div className="page-actions">{addButton}</div>
       </div>
 
       {list.length === 0 ? (
@@ -109,40 +95,38 @@ export function ChannelsPage() {
           <Empty
             icon={<Send size={16} />}
             title="还没有通知渠道"
-            hint="添加 Telegram Bot 或 SMTP 邮箱后，告警和恢复通知会发送到这里。"
-            action={
-              <>
-                <button type="button" className="btn" onClick={() => create("email")}>
-                  添加邮件
-                </button>
-                <button type="button" className="btn btn-primary" onClick={() => create("telegram")}>
-                  添加 Telegram
-                </button>
-              </>
+            hint={
+              kindList.length > 0
+                ? `支持 ${kindList.map((k) => k.label).join("、")}。添加后，告警和恢复通知会发送到这里。`
+                : "添加后，告警和恢复通知会发送到这里。"
             }
+            action={addButton || undefined}
           />
         </div>
       ) : (
         <div className="list-card">
           {list.map((c) => {
-            const T = typeMeta[c.type];
+            const kind = kindOf(c.type);
             const t = tests[c.id];
+            const summary = kind?.summary ? c.config[kind.summary] : "";
             return (
-              <div key={c.id} className="lrow channel-row clickable" onClick={() => setEditing(c)}>
+              <div
+                key={c.id}
+                className={`lrow channel-row ${isAdmin ? "clickable" : ""}`}
+                onClick={isAdmin ? () => setEditing(c) : undefined}
+              >
                 <div className="row" style={{ gap: 12, minWidth: 0 }}>
                   <span className="channel-icon">
-                    <T.icon size={14} />
+                    <KindIcon kind={kind} />
                   </span>
                   <div style={{ minWidth: 0 }}>
                     <div className="lrow-title">
                       <span className="ellipsis">{c.name}</span>
                     </div>
-                    <div className="lrow-sub">{T.label}</div>
+                    <div className="lrow-sub">{kind?.label ?? c.type}</div>
                   </div>
                 </div>
-                <div className="mono text-2 ellipsis hide-sm">
-                  {c.type === "telegram" ? `chat ${c.config.chat_id ?? "-"}` : c.config.to || "-"}
-                </div>
+                <div className="mono text-2 ellipsis hide-sm">{summary || "—"}</div>
                 <div className="small ellipsis hide-sm">
                   {t && (
                     <span
@@ -156,10 +140,10 @@ export function ChannelsPage() {
                   )}
                 </div>
                 <div onClick={(e) => e.stopPropagation()}>
-                  <Switch checked={c.enabled} onChange={() => void toggle(c)} />
+                  <Switch checked={c.enabled} onChange={() => void toggle(c)} disabled={!isAdmin} />
                 </div>
                 <div
-                  className="row"
+                  className="row admin-only"
                   style={{ justifyContent: "flex-end", gap: 2 }}
                   onClick={(e) => e.stopPropagation()}
                 >
@@ -197,6 +181,7 @@ export function ChannelsPage() {
       {editing && (
         <ChannelModal
           channel={editing}
+          kinds={kindList}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
             toast(`已保存 ${name}`);
@@ -208,19 +193,43 @@ export function ChannelsPage() {
   );
 }
 
+function defaults(kind: ChannelKind): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of kind.fields) {
+    if (f.default) {
+      out[f.key] = f.default;
+    }
+  }
+  return out;
+}
+
 interface ChannelModalProps {
   channel: Partial<Channel>;
+  kinds: ChannelKind[];
   onClose: () => void;
   onSaved: (name: string) => void;
 }
 
-function ChannelModal({ channel, onClose, onSaved }: ChannelModalProps) {
+// ChannelModal adds a channel in two steps (pick a type, then fill in its
+// settings) or edits an existing one.
+function ChannelModal({ channel, kinds, onClose, onSaved }: ChannelModalProps) {
   const [c, setC] = useState<Partial<Channel>>(channel);
+  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const kind = kinds.find((k) => k.type === c.type);
   const cfg = c.config ?? {};
-  const type = c.type ?? "telegram";
+
+  const pick = (k: ChannelKind) => {
+    setC({ ...c, type: k.type, config: defaults(k), name: c.name || k.label });
+    setError("");
+  };
 
   const save = async () => {
+    if (!kind) {
+      return;
+    }
+    setSaving(true);
     try {
       if (c.id) {
         await api.put(`/api/channels/${c.id}`, c);
@@ -231,14 +240,53 @@ function ChannelModal({ channel, onClose, onSaved }: ChannelModalProps) {
       onClose();
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setSaving(false);
     }
   };
+
+  if (!kind) {
+    const needle = query.trim().toLowerCase();
+    const shown = kinds.filter(
+      (k) => !needle || `${k.label} ${k.description} ${k.type}`.toLowerCase().includes(needle),
+    );
+    return (
+      <Modal
+        open
+        crumb="通知渠道"
+        title="添加渠道"
+        onClose={onClose}
+        footer={
+          <button type="button" className="btn" onClick={onClose}>
+            取消
+          </button>
+        }
+      >
+        <div className="stack">
+          <p className="text-2 small">选择要添加的渠道类型。</p>
+          {kinds.length > 6 && <SearchInput value={query} onChange={setQuery} placeholder="搜索渠道类型…" />}
+          <div className="option-grid channel-kinds">
+            {shown.map((k) => (
+              <button key={k.type} type="button" className="option-card" onClick={() => pick(k)}>
+                <KindIcon kind={k} size={16} />
+                <div>
+                  <div className="t">{k.label}</div>
+                  <div className="d">{k.description}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+          {shown.length === 0 && <div className="muted small">没有匹配的渠道类型</div>}
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
       open
-      crumb="通知渠道"
-      title={c.id ? c.name : `添加${typeMeta[type].label}`}
+      crumb={c.id ? "通知渠道" : "添加渠道"}
+      title={c.id ? c.name : kind.label}
       onClose={onClose}
       onSubmit={save}
       footer={
@@ -246,7 +294,7 @@ function ChannelModal({ channel, onClose, onSaved }: ChannelModalProps) {
           <button type="button" className="btn" onClick={onClose}>
             取消
           </button>
-          <button type="button" className="btn btn-primary" onClick={save}>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
             {c.id ? "保存" : "创建"}
           </button>
         </>
@@ -254,68 +302,92 @@ function ChannelModal({ channel, onClose, onSaved }: ChannelModalProps) {
     >
       <div className="form">
         <div className="form-section">
-          <div className="form-section-title">类型</div>
-          <div className="option-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-            {(Object.keys(typeMeta) as ChannelType[]).map((t) => {
-              const T = typeMeta[t];
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  className={`option-card ${type === t ? "on" : ""}`}
-                  disabled={!!c.id && type !== t}
-                  onClick={() => setC({ ...c, type: t, config: {} })}
-                >
-                  <T.icon size={16} />
-                  <div>
-                    <div className="t">{T.label}</div>
-                    <div className="d">{T.desc}</div>
-                  </div>
-                </button>
-              );
-            })}
+          <div className="form-section-title row" style={{ justifyContent: "space-between" }}>
+            <span className="row" style={{ gap: 8 }}>
+              <KindIcon kind={kind} />
+              {kind.label}
+            </span>
+            {!c.id && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setC({ ...c, type: undefined, config: {} })}
+              >
+                <ArrowLeft size={13} />
+                更换类型
+              </button>
+            )}
           </div>
-        </div>
-
-        <div className="form-section">
-          <div className="form-section-title">配置</div>
+          <p className="field-hint full" style={{ marginTop: -4 }}>
+            {kind.description}
+          </p>
           <Field label="名称" full>
             <input
               className="input"
               value={c.name ?? ""}
               onChange={(e) => setC({ ...c, name: e.target.value })}
-              placeholder={type === "telegram" ? "运维群" : "值班邮箱"}
+              placeholder="例如 运维群、值班邮箱"
               autoFocus
             />
           </Field>
-          {fields[type].map((f) => (
-            <Field key={f.key} label={f.label} hint={f.hint}>
-              <input
-                className="input"
-                type={f.secret ? "password" : "text"}
+          {kind.fields.map((f) => (
+            <Field key={f.key} label={f.required ? `${f.label} *` : f.label} hint={f.hint} full={f.full}>
+              <FieldInput
+                field={f}
                 value={cfg[f.key] ?? ""}
-                placeholder={f.placeholder}
-                onChange={(e) => setC({ ...c, config: { ...cfg, [f.key]: e.target.value } })}
+                onChange={(v) => setC({ ...c, config: { ...cfg, [f.key]: v } })}
               />
             </Field>
           ))}
-          {type === "email" && (
-            <Field label="加密方式">
-              <select
-                className="select"
-                value={cfg.security ?? "starttls"}
-                onChange={(e) => setC({ ...c, config: { ...cfg, security: e.target.value } })}
-              >
-                <option value="starttls">STARTTLS (587)</option>
-                <option value="tls">SSL/TLS (465)</option>
-                <option value="none">不加密 (25)</option>
-              </select>
-            </Field>
-          )}
           <Switch checked={!!c.enabled} onChange={(v) => setC({ ...c, enabled: v })} label="启用" />
         </div>
         {error && <div className="error-text full">{error}</div>}
       </div>
     </Modal>
   );
+}
+
+function FieldInput({
+  field: f,
+  value,
+  onChange,
+}: {
+  field: ChannelField;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  switch (f.type) {
+    case "select":
+      return (
+        <select className="select" value={value || f.default || ""} onChange={(e) => onChange(e.target.value)}>
+          {(f.options ?? []).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      );
+    case "textarea":
+      return (
+        <textarea
+          className="textarea mono"
+          rows={4}
+          value={value}
+          placeholder={f.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
+    default:
+      return (
+        <input
+          className="input"
+          type={f.type === "secret" ? "password" : f.type === "number" ? "number" : "text"}
+          autoComplete={f.type === "secret" ? "new-password" : "off"}
+          min={f.type === "number" ? 0 : undefined}
+          value={value}
+          placeholder={f.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
+  }
 }

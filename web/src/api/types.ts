@@ -1,6 +1,12 @@
+export type Role = "admin" | "viewer";
+
 export interface User {
   id: number;
   username: string;
+  role: Role;
+  created_at?: number;
+  last_login_at?: number;
+  sessions?: number;
 }
 
 export interface HostInfo {
@@ -16,6 +22,16 @@ export interface HostInfo {
   swap_total: number;
   disk_total: number;
   boot_time: number;
+  features?: AgentFeatures;
+}
+
+// AgentFeatures are the deep monitoring items enabled in the agent's own
+// config file; the panel cannot change them.
+export interface AgentFeatures {
+  files: boolean;
+  file_roots: string[] | null;
+  processes: boolean;
+  process_cmdline: boolean;
 }
 
 export interface Latest {
@@ -148,7 +164,17 @@ export interface Monitor {
   recent: MonitorResult[];
 }
 
-export type AlertKind = "offline" | "cpu" | "mem" | "disk" | "load" | "monitor_down" | "cert_expiry";
+export type AlertKind =
+  | "offline"
+  | "cpu"
+  | "mem"
+  | "disk"
+  | "load"
+  | "monitor_down"
+  | "cert_expiry"
+  | "file_breach"
+  | "process_suspicious"
+  | "process_usage";
 
 export interface AlertRule {
   id: number;
@@ -178,9 +204,32 @@ export interface AlertEvent {
 export interface Channel {
   id: number;
   name: string;
-  type: "telegram" | "email";
+  type: string;
   config: Record<string, string>;
   enabled: boolean;
+}
+
+// ChannelKind describes a channel type served by /api/channel-types; the
+// channel form is rendered from its fields.
+export interface ChannelField {
+  key: string;
+  label: string;
+  type: "text" | "secret" | "number" | "select" | "textarea";
+  required?: boolean;
+  placeholder?: string;
+  hint?: string;
+  default?: string;
+  options?: { value: string; label: string }[];
+  full?: boolean;
+}
+
+export interface ChannelKind {
+  type: string;
+  label: string;
+  description: string;
+  icon: string;
+  summary: string;
+  fields: ChannelField[];
 }
 
 export interface Overview {
@@ -190,6 +239,9 @@ export interface Overview {
   monitors_up: number;
   monitors_down: number;
   alerts_firing: number;
+  files_total?: number;
+  files_breach?: number;
+  process_alerts?: number;
   net_in: number;
   net_out: number;
   server_time: number;
@@ -197,6 +249,8 @@ export interface Overview {
 }
 
 export interface PublicStatus {
+  group?: { name: string; slug: string; description: string };
+  theme?: StatusTheme;
   agents: {
     name: string;
     group: string;
@@ -225,4 +279,210 @@ export interface DayUptime {
   day: number;
   total: number;
   ok: number;
+}
+
+export interface StatusGroup {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  domain: string;
+  public: boolean;
+  sort_order: number;
+  agents: string[];
+  monitors: number[];
+  theme: StatusTheme;
+  created_at: number;
+  updated_at: number;
+}
+
+export type StatusSection = "summary" | "uptime" | "services" | "nodes";
+
+// StatusTheme customizes a public status page; every field is optional.
+export interface StatusTheme {
+  preset?: string;
+  mode?: "" | "auto" | "light" | "dark";
+  mode_toggle?: boolean;
+  accent?: string;
+  radius?: "" | "sharp" | "normal" | "round";
+  font?: "" | "sans" | "system" | "serif" | "mono";
+  width?: "" | "narrow" | "normal" | "wide";
+  background?: "" | "plain" | "gradient" | "grid" | "dots";
+  title?: string;
+  logo_url?: string;
+  favicon_url?: string;
+  links?: { label: string; url: string }[] | null;
+  footer?: string;
+  hide_powered?: boolean;
+  hide_console?: boolean;
+  announcement?: string;
+  announcement_tone?: "" | "info" | "success" | "warning" | "danger";
+  sections?: StatusSection[] | null;
+  uptime_days?: number;
+  node_style?: "" | "detail" | "compact";
+  css?: string;
+  header_html?: string;
+  footer_html?: string;
+  js?: string;
+}
+
+export interface ApiKey {
+  id: number;
+  user_id: number;
+  username: string;
+  name: string;
+  prefix: string;
+  expires_at: number;
+  last_used_at: number;
+  created_at: number;
+}
+
+export interface CreatedApiKey {
+  key: string;
+  api_key: ApiKey;
+}
+
+// null disables a limit; 0 means "anything at all"
+export interface FileLimits {
+  total_bytes: number | null;
+  file_count: number | null;
+  largest_bytes: number | null;
+  growth_bytes: number | null;
+}
+
+export interface FileResult {
+  watch_id: number;
+  agent_id: string;
+  ts: number;
+  ok: boolean;
+  total_bytes: number;
+  file_count: number;
+  dir_count: number;
+  largest_bytes: number;
+  truncated: boolean;
+  error: string;
+}
+
+export type FileState = "ok" | "breach" | "error" | "pending";
+
+export interface FileStatus {
+  watch_id: number;
+  agent_id: string;
+  state: FileState;
+  since: number;
+  last: FileResult | null;
+  top: { path: string; size: number; mtime: number }[];
+  denied: number;
+  duration_ms: number;
+  growth: number | null;
+  breaches: string[];
+}
+
+export interface FileTarget extends FileStatus {
+  agent_name: string;
+  online: boolean;
+  features: AgentFeatures;
+}
+
+export interface FileWatch {
+  id: number;
+  name: string;
+  agents: string[];
+  path: string;
+  patterns: string[];
+  max_depth: number;
+  min_age_s: number;
+  interval_s: number;
+  timeout_s: number;
+  limits: FileLimits;
+  enabled: boolean;
+  created_at: number;
+  updated_at: number;
+  targets: FileTarget[];
+}
+
+export interface ProcessConfig {
+  enabled: boolean;
+  agents: string[];
+  interval_s: number;
+  auto_baseline: boolean;
+  detect_new: boolean;
+  detect_temp: boolean;
+  detect_deleted: boolean;
+  temp_dirs: string[];
+  cpu_percent: number;
+  mem_percent: number;
+  sustain: number;
+}
+
+export type ProcessFlag = "new" | "temp_exec" | "deleted_exe" | "high_cpu" | "high_mem";
+
+export interface ProcessGroup {
+  key: string;
+  name: string;
+  exe: string;
+  exe_deleted: boolean;
+  user: string;
+  count: number;
+  cpu: number;
+  rss: number;
+  mem_pct: number;
+  pid: number;
+  ppid: number;
+  parent: string;
+  start: number;
+  cmdline: string;
+  allowed: boolean;
+  flags: ProcessFlag[];
+}
+
+export interface ProcessSnapshot {
+  agent_id: string;
+  ts: number;
+  total: number;
+  truncated: boolean;
+  groups: ProcessGroup[];
+}
+
+export interface ProcessHost {
+  agent_id: string;
+  agent_name: string;
+  online: boolean;
+  features: AgentFeatures;
+  covered: boolean;
+  last_report: number;
+  total: number;
+  groups: number;
+  baseline_at: number;
+  rules: number;
+  suspicious: number;
+  high_usage: number;
+}
+
+export interface ProcessRule {
+  id: number;
+  agent_id: string;
+  pattern: string;
+  user: string;
+  note: string;
+  source: "manual" | "snapshot";
+  created_at: number;
+}
+
+export interface ProcessEvent {
+  id: number;
+  agent_id: string;
+  kind: ProcessFlag;
+  key: string;
+  name: string;
+  exe: string;
+  user: string;
+  pid: number;
+  parent: string;
+  cmdline: string;
+  value: number;
+  first_seen: number;
+  last_seen: number;
+  active: boolean;
+  handled_at: number;
 }

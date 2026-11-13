@@ -1,28 +1,61 @@
-import { ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Eye } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import { api } from "../../api/client";
+import { api, ApiError } from "../../api/client";
 import type { Overview } from "../../api/types";
+import { useAuth } from "../../hooks/useAuth";
 import { useLive } from "../../hooks/useLive";
+import { useToast } from "../feedback/Toast";
 import { CommandMenu } from "./CommandMenu";
 import { Sidebar } from "./Sidebar";
-import { navItems } from "./nav";
 
-function crumbsFor(pathname: string): string[] {
-  const parts = pathname.split("/").filter(Boolean);
-  const section = navItems.find((n) => n.to === `/${parts[0] ?? ""}`);
-  const out = [section?.label ?? "概览"];
-  if (parts[0] === "hosts" && parts[1]) {
-    out.push("详情");
-  }
-  return out;
+const COLLAPSE_KEY = "acagent.sidebar.collapsed";
+
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return (
+    !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)
+  );
 }
 
 export function Layout() {
   const live = useLive();
   const location = useLocation();
+  const toast = useToast();
+  const { isAdmin } = useAuth();
   const [overview, setOverview] = useState<Overview | null>(null);
-  const crumbs = crumbsFor(location.pathname);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
+
+  const toggle = useCallback(() => {
+    setCollapsed((c) => {
+      localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1");
+      return !c;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "[" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target)) {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggle]);
+
+  // actions that call the API without their own error handling (toggles,
+  // deletes) report failures here instead of failing silently
+  useEffect(() => {
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if (e.reason instanceof ApiError) {
+        e.preventDefault();
+        toast(e.reason.message, "error");
+      }
+    };
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => window.removeEventListener("unhandledrejection", onRejection);
+  }, [toast]);
 
   useEffect(() => {
     api
@@ -32,38 +65,25 @@ export function Layout() {
   }, [live.alertTick, location.pathname]);
 
   return (
-    <div className="shell">
+    <div className={`shell ${isAdmin ? "" : "readonly"}`}>
       <Sidebar
+        collapsed={collapsed}
+        onToggle={toggle}
         firing={overview?.alerts_firing ?? 0}
         hosts={overview?.agents_total ?? 0}
         monitors={overview?.monitors_total ?? 0}
+        fileBreaches={overview?.files_breach ?? 0}
+        processAlerts={overview?.process_alerts ?? 0}
       />
-      <div className="main">
-        <header className="topbar">
-          <nav className="crumbs">
-            <span>AxT</span>
-            {crumbs.map((c, i) => (
-              <span key={c} className="row" style={{ gap: 8 }}>
-                <span className="sep">/</span>
-                <span className={i === crumbs.length - 1 ? "current" : ""}>{c}</span>
-              </span>
-            ))}
-          </nav>
-          <div className="spacer" />
-          <span className="live" title={live.connected ? "实时数据已连接" : "正在重连实时数据"}>
-            <span
-              className={`dot ${live.connected ? "pulse" : ""}`}
-              style={{ color: live.connected ? "var(--green)" : "var(--amber)" }}
-            />
-            {live.connected ? "Live" : "Reconnecting"}
-          </span>
-          <a className="btn btn-ghost btn-sm" href="/status" target="_blank" rel="noreferrer">
-            状态页
-            <ExternalLink size={12} />
-          </a>
-        </header>
+      <main className="main">
+        {!isAdmin && (
+          <div className="readonly-bar">
+            <Eye size={14} />
+            <span>只读账户：可以查看全部数据，新建、修改和删除需要管理员权限。</span>
+          </div>
+        )}
         <Outlet />
-      </div>
+      </main>
       <CommandMenu />
     </div>
   );

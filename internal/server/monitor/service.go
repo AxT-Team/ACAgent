@@ -3,9 +3,11 @@
 package monitor
 
 import (
+	"cmp"
 	"context"
 	"hash/fnv"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -32,6 +34,12 @@ type Status struct {
 	Last      *store.MonitorResult `json:"last"`
 }
 
+// TaskSource adds non-probe tasks (file scans, process watching) to the task
+// list sent to an agent.
+type TaskSource interface {
+	AddTasks(agentID string, sync *pb.TaskSync)
+}
+
 type Service struct {
 	store *store.Store
 	hub   *hub.Hub
@@ -42,6 +50,7 @@ type Service struct {
 	monitors map[int64]*store.Monitor
 	status   map[int64]*Status
 	cancels  map[int64]context.CancelFunc
+	sources  []TaskSource
 }
 
 func New(st *store.Store, h *hub.Hub, log *slog.Logger) *Service {
@@ -100,7 +109,18 @@ func (s *Service) Reload(ctx context.Context) error {
 		}
 	}
 	s.mu.Unlock()
+	return s.Resync(ctx)
+}
 
+// AddSource registers a provider of extra agent tasks. Call before Start.
+func (s *Service) AddSource(src TaskSource) {
+	s.mu.Lock()
+	s.sources = append(s.sources, src)
+	s.mu.Unlock()
+}
+
+// Resync pushes the current task list to every connected agent.
+func (s *Service) Resync(ctx context.Context) error {
 	all, err := s.store.ListAgents(ctx)
 	if err != nil {
 		return err
@@ -114,7 +134,6 @@ func (s *Service) Reload(ctx context.Context) error {
 // TasksFor implements gateway.Tasks.
 func (s *Service) TasksFor(_ context.Context, agentID string) *pb.TaskSync {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	sync := &pb.TaskSync{}
 	for _, m := range s.monitors {
 		if !m.Enabled || m.Executor != agentID {
@@ -124,11 +143,16 @@ func (s *Service) TasksFor(_ context.Context, agentID string) *pb.TaskSync {
 			sync.Tasks = append(sync.Tasks, task)
 		}
 	}
-	h := fnv.New64a()
-	for _, t := range sync.Tasks {
-		data, _ := proto.MarshalOptions{Deterministic: true}.Marshal(t)
-		_, _ = h.Write(data)
+	sources := s.sources
+	s.mu.Unlock()
+
+	slices.SortFunc(sync.Tasks, func(a, b *pb.ProbeTask) int { return cmp.Compare(a.GetId(), b.GetId()) })
+	for _, src := range sources {
+		src.AddTasks(agentID, sync)
 	}
+	data, _ := proto.MarshalOptions{Deterministic: true}.Marshal(sync)
+	h := fnv.New64a()
+	_, _ = h.Write(data)
 	sync.Version = h.Sum64()
 	return sync
 }

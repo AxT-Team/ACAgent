@@ -2,12 +2,11 @@
 
 轻量、自托管的服务器探针与可用性监控系统。
 
-ACAgent 把 **主机探针**（类似 Nezha Agent：CPU / 内存 / 磁盘 / 网络 / 负载实时监控）和
-**可用性监控**（类似 Uptime Kuma：HTTP / TCP / Ping / DNS / TLS 证书探测）合在一起，
+ACAgent 把 **主机探针**（CPU / 内存 / 磁盘 / 网络 / 负载实时监控）和
+**可用性监控**（HTTP / TCP / Ping / DNS / TLS 证书探测）合在一起，
 面向 10～20 台服务器的中小规模场景，后端使用 Go，前端使用 React。
 
-> **项目状态：设计阶段。** 当前仓库包含设计文档，代码按 [里程碑](#路线图) 逐步实现。
-> 当前为 MVP（M1–M4 主体已实现），接口和配置在 1.0 前可能调整。
+> **项目状态：可用。** 里程碑 M1–M6 主体已实现，接口和配置在 1.0 前可能调整。
 
 ---
 
@@ -41,13 +40,34 @@ ACAgent 把 **主机探针**（类似 Nezha Agent：CPU / 内存 / 磁盘 / 网�
 - HTTP(S)（状态码、关键字）、TCP 端口、ICMP Ping、DNS 解析、TLS 证书到期、Push 心跳
 - 可由 Server 执行，也可指派给某台 Agent 执行（探测内网或从特定地区视角探测）
 - 失败重试确认、抖动抑制、维护窗口
-- 可选公开状态页（只读、脱敏）
+- 可选公开状态页（只读、脱敏），每个分组一个，可绑定独立域名
+
+**状态页外观**
+
+- 9 套预设主题，可调配色模式（含访客切换）、强调色、背景、字体、圆角、页面宽度
+- 品牌：标题、Logo、网站图标、页头链接、页脚文字；布局：公告、版块显隐与排序、可用率天数、节点样式
+- 自定义 CSS、页头 / 页脚 HTML、JavaScript（可读 `window.ACStatus`、监听 `acstatus:update`），
+  在沙箱中运行，拿不到控制台登录态；编辑器带实时预览和桌面 / 平板 / 手机视图
+
+**深入监控（可选，默认关闭，在 Agent 本地逐项开启）**
+
+- 文件统计：目录 / 文件的总大小、文件数、最大的文件和每小时增长，内置日志目录过大、单个日志过大、
+  缓存过大、过期临时文件、核心转储等规则模板；只读取元数据，只能统计 Agent 本地允许的目录
+- 进程监控：首次上报自动保存为白名单，之后记录新程序、从临时目录运行的程序、可执行文件已被删除的程序，
+  以及 CPU / 内存持续过高的进程；命令行需本地单独开启并自动脱敏
+- 只读：不删除文件、不结束进程，Server 无法替主机开启或扩大范围
 
 **告警通知**
 
-- 主机离线、指标阈值、月流量、监控故障 / 恢复、证书将过期、主机重启
+- 主机离线、指标阈值、月流量、监控故障 / 恢复、证书将过期、主机重启、文件超限、可疑进程、进程高占用
 - 告警状态机（PENDING → FIRING → RESOLVED），合并突发告警，避免刷屏
-- 通知渠道：**Telegram**、**邮件（SMTP）**；带发件箱和失败重试
+- 通知渠道：**Telegram**、**邮件（SMTP）**、**Webhook**（JSON，可选 HMAC 签名）；带发件箱和失败重试。
+  渠道类型在服务端注册，表单由字段定义自动生成，新增渠道只需在 `internal/server/notify` 加一个文件
+
+**账户与权限**
+
+- 管理员 / 只读成员两个权限组；只读成员可查看全部数据，不能修改配置，看不到渠道凭据和推送 Token
+- 账户列表显示最近登录和活跃会话，可强制退出；API Key 继承创建者的权限组
 
 **传输**
 
@@ -62,12 +82,14 @@ ACAgent 把 **主机探针**（类似 Nezha Agent：CPU / 内存 / 磁盘 / 网�
 
 ## 设计原则：没有远程执行
 
-Nezha 等探针的 Agent 自带远程命令、Web 终端、文件管理和远程升级，面板一旦出现漏洞，
+很多探针的 Agent 自带远程命令、Web 终端、文件管理和远程升级，面板一旦出现漏洞，
 所有服务器都会被一起控制。ACAgent 从设计上去掉这一整块能力：
 
 - Agent **不包含**任何命令执行、终端、文件管理、脚本、插件、自我更新代码，CI 用 lint 规则禁止 Agent 引入 `os/exec` 等包。
 - Server → Agent 只有 5 种固定结构的消息（配置、确认、探测任务列表、上报间隔、心跳），没有"执行"类消息。
 - 探测任务只有固定的几种类型，参数严格校验；Agent 本地可以关闭探测或禁止探测某些网段，Server 无法覆盖。
+- 文件统计和进程监控默认关闭，只能在主机本地开启；文件统计限定在本地白名单目录内（`os.Root` 防止
+  `..` 和符号链接逃逸），只读元数据；进程监控只读，命令行默认不上报。
 - Agent 以非 root 用户运行，并启用 systemd 沙箱加固。
 
 **目标：即使 Server 被完全攻破，也无法在任何一台 Agent 上执行代码。** 详见 [docs/SECURITY.md](docs/SECURITY.md)。
@@ -76,8 +98,8 @@ Nezha 等探针的 Agent 自带远程命令、Web 终端、文件管理和远程
 
 - 远程命令 / Web 终端 / 文件管理 / 面板远程升级 Agent
 - SSO / OAuth / LDAP（只有本地账号 + 可选 TOTP）
-- Nezha 协议兼容、多租户
-- Telegram 和邮件以外的通知渠道（保留扩展接口）
+- 兼容其他探针的私有协议、多租户
+- 细粒度 RBAC（只有管理员 / 只读两级）
 
 ## 架构
 
@@ -95,7 +117,7 @@ flowchart LR
         WEB["HTTP API + 内嵌 React"]
     end
     U["浏览器"]
-    N["Telegram / SMTP"]
+    N["Telegram / SMTP / Webhook"]
 
     A1 -- "出站 WSS 443" --> CDN --> GW
     A2 -- "出站 WSS 443（直连）" --> GW
@@ -232,7 +254,20 @@ probes:
 buffer:
   max_age: 30m
   max_size: 8MB
+
+deep:                            # 深入监控，默认全部关闭，Server 无法开启或扩大范围
+  files:
+    enabled: true
+    allow_paths: [/var/log, /var/cache]   # 只能统计这些目录及其子目录
+    max_entries: 200000          # 单次统计的条目上限
+  processes:
+    enabled: true
+    include_cmdline: false       # 上报命令行（自动脱敏）
+    min_interval: 30s            # Server 请求的上报间隔不会低于该值
 ```
+
+安装时也可以直接开启：`install.sh ... --deep-files /var/log,/var/cache --deep-processes`。
+重新执行安装命令升级时会保留已有的 `deep:` 配置。
 
 ## 通过 CDN 部署
 
@@ -259,9 +294,10 @@ buffer:
 ```text
 cmd/acagent/        Agent 入口
 cmd/acserver/       Server 入口
-internal/agent/     采集、探测执行、本地缓冲、传输
-internal/server/    网关、实时 Hub、存储、监控调度、告警、通知、API、认证
+internal/agent/     采集、探测执行、文件统计与进程监控调度、本地缓冲、传输
+internal/server/    网关、实时 Hub、存储、监控调度、文件监控、进程监控、告警、通知、API、认证
 internal/probe/     Agent 与 Server 共用的探测实现与参数校验
+internal/filescan/  Agent 与 Server 共用的文件统计实现与参数校验
 proto/              Protobuf 协议定义
 web/                React 前端
 deploy/             systemd 单元、Dockerfile、安装脚本
@@ -294,6 +330,9 @@ go run ./cmd/acserver passwd -config ./dev/server.yaml admin   # 重置管理员
 
 配置模板见 `deploy/server.example.yaml`、`deploy/agent.example.yaml`。
 
+前端可以脱离后端运行：`VITE_MOCK=1 npm run dev`，加 `VITE_MOCK_ROLE=viewer` 以只读成员身份查看。
+自定义 HTML / JavaScript 只在 acserver 提供的沙箱页面中运行，开发服务器上预览时不会执行。
+
 ## 路线图
 
 | 阶段 | 内容 | 状态 |
@@ -304,6 +343,7 @@ go run ./cmd/acserver passwd -config ./dev/server.yaml admin   # 重置管理员
 | M3 可用性监控 | HTTP / TCP / ICMP / DNS / TLS / Push，Server 与 Agent 执行 | 完成 |
 | M4 告警通知 | 规则引擎、Telegram / 邮件、维护窗口、月流量 | 规则与通知完成，维护窗口 / 月流量未做 |
 | M5 打磨 | 状态页、多入口择优、备用 HTTPS 通道、备份、Docker、文档 | 状态页 / 多入口 / Docker 完成，其余未做 |
+| M6 深入监控 | 文件统计、进程白名单与可疑进程、高占用进程，Agent 本地逐项开启 | 完成 |
 | v2 | 多地监控仲裁、更多平台、PostgreSQL 存储 | 待定 |
 
 ## 文档

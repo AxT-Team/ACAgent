@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import uPlot from "uplot";
+import { cssVar, useTheme } from "../../lib/theme";
 
 export interface Series {
   label: string;
@@ -15,14 +16,19 @@ interface MetricChartProps {
   max?: number;
 }
 
+// Colors are CSS variables so the charts follow the active theme; canvas
+// drawing resolves them with cssVar when the chart is (re)built.
 export const chartColors = {
-  primary: "#edeef0",
-  accent: "#ff6a2b",
-  muted: "#6d7078",
+  primary: "var(--chart-primary)",
+  accent: "var(--accent)",
+  muted: "var(--chart-muted)",
 };
 
-function hexToRgba(hex: string, alpha: number): string {
-  const n = parseInt(hex.slice(1), 16);
+function withAlpha(color: string, alpha: number): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) {
+    return color;
+  }
+  const n = parseInt(color.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
@@ -75,6 +81,7 @@ function buildTip(tip: HTMLDivElement, u: uPlot, idx: number, series: Series[], 
 export function MetricChart({ times, series, height = 190, format = (v) => v.toFixed(1), max }: MetricChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
+  const theme = useTheme();
 
   useEffect(() => {
     const el = ref.current;
@@ -86,8 +93,8 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
     tip.style.display = "none";
 
     const axis = {
-      stroke: "#6d7078",
-      grid: { stroke: "rgba(255,255,255,0.045)", width: 1 },
+      stroke: cssVar("var(--chart-muted)"),
+      grid: { stroke: cssVar("var(--chart-grid)"), width: 1 },
       ticks: { show: false },
       font: "10.5px 'Geist Mono', monospace",
     };
@@ -96,7 +103,7 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
       height,
       legend: { show: false },
       cursor: {
-        points: { size: 7, width: 2, fill: "#08090a" },
+        points: { size: 7, width: 2, fill: cssVar("var(--panel)") },
         y: false,
       },
       scales: {
@@ -113,9 +120,9 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
         {},
         ...series.map((s, i) => ({
           label: s.label,
-          stroke: s.color,
+          stroke: cssVar(s.color),
           width: 1.5,
-          fill: i === 0 ? hexToRgba(s.color, 0.07) : undefined,
+          fill: i === 0 ? withAlpha(cssVar(s.color), 0.08) : undefined,
           points: { show: false },
         })),
       ],
@@ -154,7 +161,7 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
     };
     // Rebuild only when the series layout changes; data updates use setData.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series.length, height, max]);
+  }, [series.length, height, max, theme]);
 
   useEffect(() => {
     plot.current?.setData([times.map((t) => t / 1000), ...series.map((s) => s.values)] as uPlot.AlignedData);

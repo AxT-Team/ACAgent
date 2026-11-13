@@ -5,7 +5,7 @@
 
 ## 1. 背景
 
-Nezha 等探针的 Agent 内置了远程命令、Web 终端、文件管理、远程升级等能力。一旦面板出现漏洞
+很多探针的 Agent 内置了远程命令、Web 终端、文件管理、远程升级等能力。一旦面板出现漏洞
 （或凭据泄露），攻击者就能通过面板在**所有** Agent 上以高权限执行任意命令，造成"一处被破、全线沦陷"。
 
 ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法在任何一台 Agent 上执行代码。**
@@ -20,6 +20,7 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 | 通知凭据 | Bot Token / SMTP 密码泄露 | 加密存储、接口不回显（§6） |
 | 监控数据 | 状态页泄露内网信息 | 状态页只读、显式勾选公开、脱敏（§7） |
 | 内网 | 利用 Agent 做 SSRF 探测内网 | Agent 本地开关和网段黑名单（§3.3） |
+| 主机文件 / 进程信息 | 通过深入监控枚举文件、窥探进程参数 | 默认关闭、本地逐项开启、目录白名单、只读元数据、命令行默认不上报并脱敏（§3.4） |
 
 **不在范围内**：主机本身被 root 入侵后对 Agent 的篡改、CDN 服务商作恶、物理攻击。
 
@@ -27,7 +28,9 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 
 ### 3.1 代码层面
 
-- Agent 不实现任何命令执行、终端、文件读写（除自身配置与状态文件）、自我更新功能。
+- Agent 不实现任何命令执行、终端、文件内容读写（除自身配置与状态文件）、自我更新功能。
+  可选的文件统计只调用 `readdir` / `lstat` 读取元数据，从不打开文件内容；进程监控只读取进程信息，
+  没有发送信号或结束进程的代码。
 - Agent 相关包（`cmd/acagent`、`internal/agent/...`、`internal/probe`）禁止导入：
   - `os/exec`
   - `syscall` 中的 `Exec` / `ForkExec`
@@ -42,6 +45,8 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
   全部为固定字段的结构化数据（见 [PROTOCOL.md](./PROTOCOL.md)）。
 - Agent 对未知消息类型直接丢弃。
 - 所有数值字段在 Agent 侧做范围校验（例如上报间隔 1～60 秒、超时 1～30 秒、ICMP 包数 1～10）。
+- 文件统计任务（`TaskSync.file_tasks`）和进程上报间隔（`TaskSync.process_watch`）同样是纯数据，
+  没有新增下行消息类型。
 
 ### 3.3 探测任务
 
@@ -67,7 +72,29 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 **残余风险**：Server 被攻破后，攻击者可以让 Agent 对其可达的地址发起 HTTP/TCP/DNS/ICMP 请求（类似 SSRF），
 但拿不到响应内容，也无法执行代码。对此敏感的主机可以设置 `probes.enabled: false`。
 
-### 3.4 运行权限
+### 3.4 深入监控（文件统计、进程监控）
+
+这两项让 Server 能看到主机内部更多信息，因此单独约束：
+
+- **默认关闭，本地逐项开启**。只有 Agent 配置里写了 `deep.files.enabled: true` / `deep.processes.enabled: true`
+  才会工作，Server 无法开启；关闭时文件任务一律以 `rejected_by_agent` 拒绝，进程列表不会上报。
+- **文件统计只在白名单目录内**：任务路径必须位于本地 `deep.files.allow_paths` 之内（逐级比较，`/var/log2`
+  不算在 `/var/log` 内），并通过 Go 的 `os.Root` 打开，`..`、符号链接都无法离开该目录；遍历时跳过符号链接、
+  不跨越挂载点。Server 侧再拒绝相对路径、含 `..` 的路径和 UNC 路径（避免 Windows 主机去连接远程共享）。
+- **只读元数据**：只统计大小、数量、修改时间和最大的若干文件名，不读取、不回传任何文件内容，也不能删除文件。
+  文件名统一转为合法 UTF-8、去掉控制字符并截断；错误只回传固定的错误代码，不回传系统错误原文。
+- **资源上限**：每次统计有条目上限（默认 20 万，本地可调，最多 200 万）和 1～60 秒超时，统计间隔至少 60 秒，
+  同一时间只运行一个统计任务，大目录分批读取，内存占用有上界。
+- **进程监控只读**：只上报进程名、可执行文件路径、用户、CPU、内存、PID 和父进程名，按程序合并；
+  命令行需要本地单独开启 `include_cmdline`，开启后对 `--password=`、`--token`、`DB_PASSWORD=`、URL 中的
+  `user:pass@` 等形式自动打码（尽力而为）。上报间隔由 Server 请求，但不会低于本地 `min_interval`（默认 30 秒）。
+- **以非 root 运行时的限制**：读取其他用户进程的可执行文件路径需要 ptrace 权限，Agent 不申请该权限，
+  此时退而使用绝对路径形式的 `argv[0]`（可被伪造）。需要更可靠的可执行文件路径时，应在主机上用专门的 HIDS。
+
+**残余风险**：Server 被攻破后，攻击者可以知道白名单目录下的文件名和大小、开启了进程监控的主机上运行了哪些程序；
+仍然无法读取文件内容、无法写入或删除文件、无法影响任何进程，也无法在 Agent 上执行代码。
+
+### 3.5 运行权限
 
 Agent 以独立的非 root 系统用户 `acagent` 运行，systemd 单元示例：
 
@@ -96,6 +123,7 @@ AmbientCapabilities=CAP_NET_RAW
 ```
 
 不需要 ICMP 探测时可以去掉 `CAP_NET_RAW`（或使用 Linux 的非特权 ping，配置 `net.ipv4.ping_group_range`）。
+深入监控不需要额外权限：文件统计只能看到该用户可读的目录，`PrivateTmp` 下 Agent 看到的是自己的空 `/tmp`。
 即使 Agent 自身存在内存安全以外的逻辑漏洞，攻击面也被限制在一个无特权、文件系统只读的进程内。
 
 ## 4. Agent 鉴权
@@ -117,7 +145,8 @@ AmbientCapabilities=CAP_NET_RAW
 | 登录保护 | 按 IP 和用户名双维度限速，连续失败后指数延迟 |
 | 会话 | 随机 session token，Cookie 设置 `HttpOnly`、`Secure`、`SameSite=Strict`，服务端存哈希，可在设置页查看和注销所有会话 |
 | CSRF | `SameSite=Strict` + 所有写请求必须带 `X-Requested-With` 自定义头并校验 `Origin` |
-| XSS | React 默认转义；不使用 `dangerouslySetInnerHTML`；设置 CSP `default-src 'self'` |
+| 权限组 | 管理员 / 只读成员两级。路由统一注册：GET 对所有登录账户开放，其余方法默认只允许管理员，只读成员只能改自己的密码、偏好和自己的 API Key；新增的写接口不显式放行就只有管理员能用。只读成员看不到通知渠道设置、推送 Token 和 HTTP 请求头 / 请求体。API Key 继承创建者的权限组；不能修改自己的权限组，因此始终至少有一位管理员 |
+| XSS | React 默认转义；控制台不渲染任何自定义 HTML；设置 CSP `default-src 'self'`。状态页自定义代码见 §7 |
 | 安全响应头 | `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin`、`X-Frame-Options: DENY` |
 | 审计 | 登录、配置变更、token 重置、通知渠道修改等写入审计日志 |
 | 来源 IP | 仅在请求来自 `trusted_proxies` 时才信任 `X-Forwarded-For` / `CF-Connecting-IP` |
@@ -134,6 +163,26 @@ AmbientCapabilities=CAP_NET_RAW
 - 默认关闭；开启后只展示显式标记为 `public` 的监控项和主机。
 - 只展示名称、状态、可用率、延迟；不展示 IP、URL、端口、错误详情、主机配置。
 - 独立只读接口，带缓存和限速。
+
+### 7.1 自定义外观与代码
+
+状态页支持主题、品牌、布局，以及自定义 CSS、页头 / 页脚 HTML 和 JavaScript，只有管理员可以修改。
+自定义代码和控制台同源，如果直接运行，会继承访问者（往往是已登录的管理员）的权限，因此做了隔离：
+
+- **沙箱文档**：acserver 返回状态页时带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups …`
+  （不含 `allow-same-origin`）。文档的源是不透明的 `null`：脚本读不到控制台的 Cookie、localStorage，
+  发往 `/api/` 的请求是跨源请求、不带凭据，管理 API 的响应也因没有 CORS 头而读不到。
+- **失败即关闭**：前端只在 `window.origin === "null"`（确实处于沙箱中）时才渲染自定义 HTML、运行自定义
+  JavaScript。开发服务器或剥掉了响应头的反向代理下，这两项不会生效，CSS 与主题仍然生效。
+- **只放开需要的跨源访问**：`/assets/*` 和 `/api/public/*` 返回 `Access-Control-Allow-Origin: *`（公开数据、
+  不带凭据）；私有 API 不变。GET 请求不再带自定义头，避免预检。
+- **嵌入限制**：状态页只允许被控制台自身嵌入（`frame-ancestors 'self'`），用于外观编辑器的实时预览；
+  预览数据和草稿通过 `postMessage` 下发，只接受来自父窗口的消息。控制台本身仍是 `X-Frame-Options: DENY`。
+- **输入校验**：链接只接受 `http(s)://`、`mailto:` 和站内路径，Logo / 图标只接受图片地址或 `data:image/*;base64`，
+  预设、颜色等都是枚举或固定格式；CSS / JS 上限 64 KB，HTML 上限 16 KB。
+
+**残余风险**：自定义脚本可以修改状态页上显示的内容、加载外部资源或统计代码，这属于管理员有意为之的能力；
+它无法读取控制台数据，也无法以访问者身份调用管理 API。
 
 ## 8. 输入与资源限制
 

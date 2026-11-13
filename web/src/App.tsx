@@ -7,11 +7,15 @@ import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { LiveProvider } from "./hooks/useLive";
 import { AlertsPage } from "./pages/Alerts";
 import { ChannelsPage } from "./pages/Channels";
+import { FilesPage } from "./pages/Files";
+import { GroupsPage } from "./pages/Groups";
 import { HostDetailPage } from "./pages/HostDetail";
 import { HostsPage } from "./pages/Hosts";
 import { LoginPage } from "./pages/Login";
 import { MonitorsPage } from "./pages/Monitors";
 import { OverviewPage } from "./pages/Overview";
+import { ProcessesPage } from "./pages/Processes";
+import { SettingsPage } from "./pages/Settings";
 import { StatusPage } from "./pages/Status";
 
 function Protected() {
@@ -41,13 +45,18 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/status" element={<StatusPage />} />
+            <Route path="/status/:slug" element={<StatusPage />} />
             <Route element={<Protected />}>
               <Route index element={<OverviewPage />} />
               <Route path="hosts" element={<HostsPage />} />
               <Route path="hosts/:id" element={<HostDetailPage />} />
               <Route path="monitors" element={<MonitorsPage />} />
+              <Route path="files" element={<FilesPage />} />
+              <Route path="processes" element={<ProcessesPage />} />
               <Route path="alerts" element={<AlertsPage />} />
               <Route path="channels" element={<ChannelsPage />} />
+              <Route path="groups" element={<GroupsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

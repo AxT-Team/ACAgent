@@ -145,6 +145,31 @@ func (s *Store) InsertMonitorResult(ctx context.Context, r MonitorResult) error 
 	return err
 }
 
+// InsertMonitorResults stores many results in one transaction, for imports
+// and backfills.
+func (s *Store) InsertMonitorResults(ctx context.Context, results []MonitorResult) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO monitor_results (monitor_id, ts, ok, latency_ms, status_code, cert_expire, error)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, r := range results {
+		if _, err := stmt.ExecContext(ctx, r.MonitorID, r.TS, boolInt(r.OK), r.LatencyMs, r.StatusCode, r.CertExpire, r.Error); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) MonitorResults(ctx context.Context, id int64, since time.Duration, limit int) ([]MonitorResult, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT monitor_id, ts, ok, latency_ms, status_code, cert_expire, error FROM monitor_results

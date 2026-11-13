@@ -38,6 +38,7 @@ type Retention struct {
 	Raw     time.Duration `yaml:"raw"`
 	Minute  time.Duration `yaml:"minute"`
 	Results time.Duration `yaml:"results"`
+	Files   time.Duration `yaml:"files"`
 	Events  time.Duration `yaml:"events"`
 }
 
@@ -85,6 +86,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Retention.Results <= 0 {
 		c.Retention.Results = 90 * 24 * time.Hour
+	}
+	if c.Retention.Files <= 0 {
+		c.Retention.Files = 30 * 24 * time.Hour
 	}
 	if c.Retention.Events <= 0 {
 		c.Retention.Events = 180 * 24 * time.Hour

@@ -6,16 +6,25 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/AxT-Team/ACAgent/internal/server/files"
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
+	"github.com/AxT-Team/ACAgent/internal/server/procmon"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 )
 
 const evalInterval = 10 * time.Second
 
-var Kinds = []string{"offline", "cpu", "mem", "disk", "load", "monitor_down", "cert_expiry"}
+var Kinds = []string{
+	"offline", "cpu", "mem", "disk", "load", "monitor_down", "cert_expiry",
+	"file_breach", "process_suspicious", "process_usage",
+}
+
+const procTargetPrefix = "proc:"
 
 type key struct {
 	ruleID int64
@@ -31,13 +40,15 @@ type Engine struct {
 	store        *store.Store
 	hub          *hub.Hub
 	monitors     *monitor.Service
+	files        *files.Service
+	procs        *procmon.Service
 	offlineAfter time.Duration
 	log          *slog.Logger
 	states       map[key]*state
 }
 
-func New(st *store.Store, h *hub.Hub, m *monitor.Service, offlineAfter time.Duration, log *slog.Logger) *Engine {
-	return &Engine{store: st, hub: h, monitors: m, offlineAfter: offlineAfter, log: log, states: map[key]*state{}}
+func New(st *store.Store, h *hub.Hub, m *monitor.Service, f *files.Service, p *procmon.Service, offlineAfter time.Duration, log *slog.Logger) *Engine {
+	return &Engine{store: st, hub: h, monitors: m, files: f, procs: p, offlineAfter: offlineAfter, log: log, states: map[key]*state{}}
 }
 
 func (e *Engine) Run(ctx context.Context) {
@@ -72,8 +83,11 @@ type check struct {
 	target string
 	name   string
 	breach bool
-	value  float64
-	msg    string
+	// hold keeps the current state when the outcome is unknown, e.g. a
+	// file scan that failed this time.
+	hold  bool
+	value float64
+	msg   string
 }
 
 func (e *Engine) evaluate(ctx context.Context) {
@@ -100,13 +114,19 @@ func (e *Engine) evaluate(ctx context.Context) {
 		switch rule.Kind {
 		case "monitor_down", "cert_expiry":
 			checks = e.monitorChecks(rule, monitors, statuses)
+		case "file_breach":
+			checks = e.fileChecks(rule, agents)
+		case "process_suspicious", "process_usage":
+			checks = e.processChecks(ctx, rule, agents)
 		default:
 			checks = e.agentChecks(rule, agents)
 		}
 		for _, c := range checks {
 			k := key{rule.ID, c.target}
 			seen[k] = true
-			e.transition(ctx, rule, k, c)
+			if !c.hold {
+				e.transition(ctx, rule, k, c)
+			}
 		}
 	}
 
@@ -193,6 +213,87 @@ func (e *Engine) monitorChecks(rule *store.AlertRule, monitors []*store.Monitor,
 			c.msg = fmt.Sprintf("监控 %s 证书将在 %.0f 天后过期", m.Name, days)
 		}
 		out = append(out, c)
+	}
+	return out
+}
+
+func (e *Engine) fileChecks(rule *store.AlertRule, agents []*store.Agent) []check {
+	var out []check
+	for _, w := range e.files.Watches() {
+		if !w.Enabled || (rule.Target != "" && rule.Target != strconv.FormatInt(w.ID, 10)) {
+			continue
+		}
+		for _, a := range agents {
+			if !files.Covers(w, a.ID) {
+				continue
+			}
+			st := e.files.Status(w.ID, a.ID)
+			c := check{target: fmt.Sprintf("file:%d:%s", w.ID, a.ID), name: fmt.Sprintf("%s · %s", a.Name, w.Name)}
+			switch st.State {
+			case files.StateBreach:
+				c.breach = true
+				c.value = float64(st.Last.TotalBytes)
+				c.msg = fmt.Sprintf("主机 %s 的文件监控 %s（%s）超限：%s", a.Name, w.Name, w.Path, strings.Join(st.Breaches, "；"))
+			case files.StateOK:
+			default:
+				c.hold = true
+			}
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// processChecks raises one alert per process event, so every new
+// suspicious program is notified even while another is still open.
+func (e *Engine) processChecks(ctx context.Context, rule *store.AlertRule, agents []*store.Agent) []check {
+	var out []check
+	emitted := map[string]bool{}
+	for _, a := range agents {
+		if rule.Target != "" && rule.Target != a.ID {
+			continue
+		}
+		for _, ev := range e.procs.OpenEvents(a.ID) {
+			suspicious := procmon.Suspicious(ev.Kind)
+			if rule.Kind == "process_suspicious" && (!suspicious || ev.HandledAt != 0) {
+				continue
+			}
+			if rule.Kind == "process_usage" && (suspicious || !ev.Active) {
+				continue
+			}
+			target := procTargetPrefix + strconv.FormatInt(ev.ID, 10)
+			emitted[target] = true
+			c := check{target: target, name: fmt.Sprintf("%s · %s", a.Name, ev.Name), breach: true, value: ev.Value}
+			if suspicious {
+				c.msg = fmt.Sprintf("主机 %s 发现可疑进程 %s：%s，PID %d", a.Name, procmon.Describe(ev), procmon.KindLabel(ev.Kind), ev.PID)
+			} else {
+				unit := "%（单核满载为 100%）"
+				if ev.Kind == procmon.KindMem {
+					unit = "% 内存"
+				}
+				c.msg = fmt.Sprintf("主机 %s 的进程 %s %s，当前峰值 %.0f%s", a.Name, procmon.Describe(ev), procmon.KindLabel(ev.Kind), ev.Value, unit)
+			}
+			out = append(out, c)
+		}
+	}
+	// Events that were firing but are no longer open have ended or been
+	// handled: report them as recovered instead of dropping them silently.
+	for k, st := range e.states {
+		if k.ruleID != rule.ID || st.eventID == 0 || emitted[k.target] || !strings.HasPrefix(k.target, procTargetPrefix) {
+			continue
+		}
+		name := k.target
+		if id, err := strconv.ParseInt(strings.TrimPrefix(k.target, procTargetPrefix), 10, 64); err == nil {
+			if ev, err := e.store.GetProcessEvent(ctx, id); err == nil {
+				name = ev.Name
+				for _, a := range agents {
+					if a.ID == ev.AgentID {
+						name = fmt.Sprintf("%s · %s", a.Name, ev.Name)
+					}
+				}
+			}
+		}
+		out = append(out, check{target: k.target, name: name})
 	}
 	return out
 }

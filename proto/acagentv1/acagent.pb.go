@@ -30,6 +30,8 @@ type Envelope struct {
 	//	*Envelope_Metrics
 	//	*Envelope_ProbeResults
 	//	*Envelope_Ping
+	//	*Envelope_FileReports
+	//	*Envelope_Processes
 	//	*Envelope_HelloAck
 	//	*Envelope_Ack
 	//	*Envelope_TaskSync
@@ -122,6 +124,24 @@ func (x *Envelope) GetPing() *Ping {
 	return nil
 }
 
+func (x *Envelope) GetFileReports() *FileReports {
+	if x != nil {
+		if x, ok := x.Body.(*Envelope_FileReports); ok {
+			return x.FileReports
+		}
+	}
+	return nil
+}
+
+func (x *Envelope) GetProcesses() *ProcessSnapshot {
+	if x != nil {
+		if x, ok := x.Body.(*Envelope_Processes); ok {
+			return x.Processes
+		}
+	}
+	return nil
+}
+
 func (x *Envelope) GetHelloAck() *HelloAck {
 	if x != nil {
 		if x, ok := x.Body.(*Envelope_HelloAck); ok {
@@ -192,6 +212,14 @@ type Envelope_Ping struct {
 	Ping *Ping `protobuf:"bytes,5,opt,name=ping,proto3,oneof"`
 }
 
+type Envelope_FileReports struct {
+	FileReports *FileReports `protobuf:"bytes,6,opt,name=file_reports,json=fileReports,proto3,oneof"`
+}
+
+type Envelope_Processes struct {
+	Processes *ProcessSnapshot `protobuf:"bytes,7,opt,name=processes,proto3,oneof"`
+}
+
 type Envelope_HelloAck struct {
 	// Server -> Agent
 	HelloAck *HelloAck `protobuf:"bytes,16,opt,name=hello_ack,json=helloAck,proto3,oneof"`
@@ -222,6 +250,10 @@ func (*Envelope_Metrics) isEnvelope_Body() {}
 func (*Envelope_ProbeResults) isEnvelope_Body() {}
 
 func (*Envelope_Ping) isEnvelope_Body() {}
+
+func (*Envelope_FileReports) isEnvelope_Body() {}
+
+func (*Envelope_Processes) isEnvelope_Body() {}
 
 func (*Envelope_HelloAck) isEnvelope_Body() {}
 
@@ -384,6 +416,7 @@ type HostInfo struct {
 	DiskTotal      uint64                 `protobuf:"varint,11,opt,name=disk_total,json=diskTotal,proto3" json:"disk_total,omitempty"`
 	Virtualization string                 `protobuf:"bytes,12,opt,name=virtualization,proto3" json:"virtualization,omitempty"`
 	BootTimeUnix   int64                  `protobuf:"varint,13,opt,name=boot_time_unix,json=bootTimeUnix,proto3" json:"boot_time_unix,omitempty"`
+	Features       *AgentFeatures         `protobuf:"bytes,14,opt,name=features,proto3" json:"features,omitempty"` // 本地开启的深入监控项
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -509,6 +542,82 @@ func (x *HostInfo) GetBootTimeUnix() int64 {
 	return 0
 }
 
+func (x *HostInfo) GetFeatures() *AgentFeatures {
+	if x != nil {
+		return x.Features
+	}
+	return nil
+}
+
+// Agent 本地配置中开启的深入监控项，只能在主机上修改，Server 只能读取。
+type AgentFeatures struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Files          bool                   `protobuf:"varint,1,opt,name=files,proto3" json:"files,omitempty"`
+	FileRoots      []string               `protobuf:"bytes,2,rep,name=file_roots,json=fileRoots,proto3" json:"file_roots,omitempty"` // 允许统计的目录（deep.files.allow_paths）
+	Processes      bool                   `protobuf:"varint,3,opt,name=processes,proto3" json:"processes,omitempty"`
+	ProcessCmdline bool                   `protobuf:"varint,4,opt,name=process_cmdline,json=processCmdline,proto3" json:"process_cmdline,omitempty"` // 是否上报命令行
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AgentFeatures) Reset() {
+	*x = AgentFeatures{}
+	mi := &file_proto_acagent_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentFeatures) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentFeatures) ProtoMessage() {}
+
+func (x *AgentFeatures) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentFeatures.ProtoReflect.Descriptor instead.
+func (*AgentFeatures) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AgentFeatures) GetFiles() bool {
+	if x != nil {
+		return x.Files
+	}
+	return false
+}
+
+func (x *AgentFeatures) GetFileRoots() []string {
+	if x != nil {
+		return x.FileRoots
+	}
+	return nil
+}
+
+func (x *AgentFeatures) GetProcesses() bool {
+	if x != nil {
+		return x.Processes
+	}
+	return false
+}
+
+func (x *AgentFeatures) GetProcessCmdline() bool {
+	if x != nil {
+		return x.ProcessCmdline
+	}
+	return false
+}
+
 type MetricsReport struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Seq           uint64                 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
@@ -520,7 +629,7 @@ type MetricsReport struct {
 
 func (x *MetricsReport) Reset() {
 	*x = MetricsReport{}
-	mi := &file_proto_acagent_proto_msgTypes[4]
+	mi := &file_proto_acagent_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -532,7 +641,7 @@ func (x *MetricsReport) String() string {
 func (*MetricsReport) ProtoMessage() {}
 
 func (x *MetricsReport) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[4]
+	mi := &file_proto_acagent_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -545,7 +654,7 @@ func (x *MetricsReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricsReport.ProtoReflect.Descriptor instead.
 func (*MetricsReport) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{4}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *MetricsReport) GetSeq() uint64 {
@@ -597,7 +706,7 @@ type MetricSample struct {
 
 func (x *MetricSample) Reset() {
 	*x = MetricSample{}
-	mi := &file_proto_acagent_proto_msgTypes[5]
+	mi := &file_proto_acagent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -609,7 +718,7 @@ func (x *MetricSample) String() string {
 func (*MetricSample) ProtoMessage() {}
 
 func (x *MetricSample) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[5]
+	mi := &file_proto_acagent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -622,7 +731,7 @@ func (x *MetricSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricSample.ProtoReflect.Descriptor instead.
 func (*MetricSample) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{5}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *MetricSample) GetTsUnixMs() int64 {
@@ -776,7 +885,7 @@ type DiskUsage struct {
 
 func (x *DiskUsage) Reset() {
 	*x = DiskUsage{}
-	mi := &file_proto_acagent_proto_msgTypes[6]
+	mi := &file_proto_acagent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -788,7 +897,7 @@ func (x *DiskUsage) String() string {
 func (*DiskUsage) ProtoMessage() {}
 
 func (x *DiskUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[6]
+	mi := &file_proto_acagent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -801,7 +910,7 @@ func (x *DiskUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskUsage.ProtoReflect.Descriptor instead.
 func (*DiskUsage) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{6}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DiskUsage) GetMountpoint() string {
@@ -835,7 +944,7 @@ type Temperature struct {
 
 func (x *Temperature) Reset() {
 	*x = Temperature{}
-	mi := &file_proto_acagent_proto_msgTypes[7]
+	mi := &file_proto_acagent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -847,7 +956,7 @@ func (x *Temperature) String() string {
 func (*Temperature) ProtoMessage() {}
 
 func (x *Temperature) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[7]
+	mi := &file_proto_acagent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -860,7 +969,7 @@ func (x *Temperature) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Temperature.ProtoReflect.Descriptor instead.
 func (*Temperature) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{7}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Temperature) GetSensor() string {
@@ -887,7 +996,7 @@ type ProbeResults struct {
 
 func (x *ProbeResults) Reset() {
 	*x = ProbeResults{}
-	mi := &file_proto_acagent_proto_msgTypes[8]
+	mi := &file_proto_acagent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -899,7 +1008,7 @@ func (x *ProbeResults) String() string {
 func (*ProbeResults) ProtoMessage() {}
 
 func (x *ProbeResults) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[8]
+	mi := &file_proto_acagent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -912,7 +1021,7 @@ func (x *ProbeResults) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeResults.ProtoReflect.Descriptor instead.
 func (*ProbeResults) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{8}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ProbeResults) GetSeq() uint64 {
@@ -945,7 +1054,7 @@ type ProbeResult struct {
 
 func (x *ProbeResult) Reset() {
 	*x = ProbeResult{}
-	mi := &file_proto_acagent_proto_msgTypes[9]
+	mi := &file_proto_acagent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +1066,7 @@ func (x *ProbeResult) String() string {
 func (*ProbeResult) ProtoMessage() {}
 
 func (x *ProbeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[9]
+	mi := &file_proto_acagent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +1079,7 @@ func (x *ProbeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeResult.ProtoReflect.Descriptor instead.
 func (*ProbeResult) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{9}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ProbeResult) GetTaskId() string {
@@ -1038,7 +1147,7 @@ type Ping struct {
 
 func (x *Ping) Reset() {
 	*x = Ping{}
-	mi := &file_proto_acagent_proto_msgTypes[10]
+	mi := &file_proto_acagent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1050,7 +1159,7 @@ func (x *Ping) String() string {
 func (*Ping) ProtoMessage() {}
 
 func (x *Ping) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[10]
+	mi := &file_proto_acagent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1063,7 +1172,7 @@ func (x *Ping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ping.ProtoReflect.Descriptor instead.
 func (*Ping) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{10}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Ping) GetAgentTimeUnixMs() int64 {
@@ -1071,6 +1180,451 @@ func (x *Ping) GetAgentTimeUnixMs() int64 {
 		return x.AgentTimeUnixMs
 	}
 	return 0
+}
+
+type FileReports struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Seq           uint64                 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	Reports       []*FileReport          `protobuf:"bytes,2,rep,name=reports,proto3" json:"reports,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileReports) Reset() {
+	*x = FileReports{}
+	mi := &file_proto_acagent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileReports) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileReports) ProtoMessage() {}
+
+func (x *FileReports) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileReports.ProtoReflect.Descriptor instead.
+func (*FileReports) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *FileReports) GetSeq() uint64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *FileReports) GetReports() []*FileReport {
+	if x != nil {
+		return x.Reports
+	}
+	return nil
+}
+
+// 只包含文件元数据（大小、数量、修改时间），不包含任何文件内容。
+type FileReport struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TsUnixMs      int64                  `protobuf:"varint,2,opt,name=ts_unix_ms,json=tsUnixMs,proto3" json:"ts_unix_ms,omitempty"`
+	Ok            bool                   `protobuf:"varint,3,opt,name=ok,proto3" json:"ok,omitempty"`
+	TotalBytes    uint64                 `protobuf:"varint,4,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	FileCount     uint64                 `protobuf:"varint,5,opt,name=file_count,json=fileCount,proto3" json:"file_count,omitempty"`
+	DirCount      uint64                 `protobuf:"varint,6,opt,name=dir_count,json=dirCount,proto3" json:"dir_count,omitempty"`
+	TopFiles      []*FileEntry           `protobuf:"bytes,7,rep,name=top_files,json=topFiles,proto3" json:"top_files,omitempty"`           // 最大的若干个文件
+	Truncated     bool                   `protobuf:"varint,8,opt,name=truncated,proto3" json:"truncated,omitempty"`                        // 达到条目上限或超时，结果偏小
+	DeniedCount   uint32                 `protobuf:"varint,9,opt,name=denied_count,json=deniedCount,proto3" json:"denied_count,omitempty"` // 无权限读取的目录数
+	DurationMs    uint32                 `protobuf:"varint,10,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	Error         string                 `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"` // 固定的错误代码，见 filescan 包
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileReport) Reset() {
+	*x = FileReport{}
+	mi := &file_proto_acagent_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileReport) ProtoMessage() {}
+
+func (x *FileReport) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileReport.ProtoReflect.Descriptor instead.
+func (*FileReport) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *FileReport) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *FileReport) GetTsUnixMs() int64 {
+	if x != nil {
+		return x.TsUnixMs
+	}
+	return 0
+}
+
+func (x *FileReport) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *FileReport) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *FileReport) GetFileCount() uint64 {
+	if x != nil {
+		return x.FileCount
+	}
+	return 0
+}
+
+func (x *FileReport) GetDirCount() uint64 {
+	if x != nil {
+		return x.DirCount
+	}
+	return 0
+}
+
+func (x *FileReport) GetTopFiles() []*FileEntry {
+	if x != nil {
+		return x.TopFiles
+	}
+	return nil
+}
+
+func (x *FileReport) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *FileReport) GetDeniedCount() uint32 {
+	if x != nil {
+		return x.DeniedCount
+	}
+	return 0
+}
+
+func (x *FileReport) GetDurationMs() uint32 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *FileReport) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type FileEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"` // 相对于任务路径，截断到 256 字节
+	Size          uint64                 `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
+	MtimeUnix     int64                  `protobuf:"varint,3,opt,name=mtime_unix,json=mtimeUnix,proto3" json:"mtime_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileEntry) Reset() {
+	*x = FileEntry{}
+	mi := &file_proto_acagent_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileEntry) ProtoMessage() {}
+
+func (x *FileEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
+func (*FileEntry) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *FileEntry) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileEntry) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileEntry) GetMtimeUnix() int64 {
+	if x != nil {
+		return x.MtimeUnix
+	}
+	return 0
+}
+
+type ProcessSnapshot struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Seq           uint64                 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	TsUnixMs      int64                  `protobuf:"varint,2,opt,name=ts_unix_ms,json=tsUnixMs,proto3" json:"ts_unix_ms,omitempty"`
+	Total         uint32                 `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`  // 进程总数（不含内核线程）
+	Groups        []*ProcessGroup        `protobuf:"bytes,4,rep,name=groups,proto3" json:"groups,omitempty"` // 按 可执行文件 + 用户 合并
+	Truncated     bool                   `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProcessSnapshot) Reset() {
+	*x = ProcessSnapshot{}
+	mi := &file_proto_acagent_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessSnapshot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessSnapshot) ProtoMessage() {}
+
+func (x *ProcessSnapshot) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessSnapshot.ProtoReflect.Descriptor instead.
+func (*ProcessSnapshot) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ProcessSnapshot) GetSeq() uint64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *ProcessSnapshot) GetTsUnixMs() int64 {
+	if x != nil {
+		return x.TsUnixMs
+	}
+	return 0
+}
+
+func (x *ProcessSnapshot) GetTotal() uint32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ProcessSnapshot) GetGroups() []*ProcessGroup {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+func (x *ProcessSnapshot) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type ProcessGroup struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Exe           string                 `protobuf:"bytes,2,opt,name=exe,proto3" json:"exe,omitempty"`                                  // 可执行文件路径；无权限时取 argv[0]（仅绝对路径），否则为空
+	ExeDeleted    bool                   `protobuf:"varint,3,opt,name=exe_deleted,json=exeDeleted,proto3" json:"exe_deleted,omitempty"` // 可执行文件已被删除
+	User          string                 `protobuf:"bytes,4,opt,name=user,proto3" json:"user,omitempty"`
+	Count         uint32                 `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`                              // 实例数
+	CpuPercent    float32                `protobuf:"fixed32,6,opt,name=cpu_percent,json=cpuPercent,proto3" json:"cpu_percent,omitempty"` // 合计，单核满载为 100
+	Rss           uint64                 `protobuf:"varint,7,opt,name=rss,proto3" json:"rss,omitempty"`                                  // 合计
+	Pid           int32                  `protobuf:"varint,8,opt,name=pid,proto3" json:"pid,omitempty"`                                  // 最新启动的实例
+	Ppid          int32                  `protobuf:"varint,9,opt,name=ppid,proto3" json:"ppid,omitempty"`
+	Parent        string                 `protobuf:"bytes,10,opt,name=parent,proto3" json:"parent,omitempty"` // 父进程名
+	StartUnixMs   int64                  `protobuf:"varint,11,opt,name=start_unix_ms,json=startUnixMs,proto3" json:"start_unix_ms,omitempty"`
+	Cmdline       string                 `protobuf:"bytes,12,opt,name=cmdline,proto3" json:"cmdline,omitempty"` // 仅本地开启 include_cmdline 时上报，已脱敏并截断
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProcessGroup) Reset() {
+	*x = ProcessGroup{}
+	mi := &file_proto_acagent_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessGroup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessGroup) ProtoMessage() {}
+
+func (x *ProcessGroup) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessGroup.ProtoReflect.Descriptor instead.
+func (*ProcessGroup) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ProcessGroup) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ProcessGroup) GetExe() string {
+	if x != nil {
+		return x.Exe
+	}
+	return ""
+}
+
+func (x *ProcessGroup) GetExeDeleted() bool {
+	if x != nil {
+		return x.ExeDeleted
+	}
+	return false
+}
+
+func (x *ProcessGroup) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *ProcessGroup) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *ProcessGroup) GetCpuPercent() float32 {
+	if x != nil {
+		return x.CpuPercent
+	}
+	return 0
+}
+
+func (x *ProcessGroup) GetRss() uint64 {
+	if x != nil {
+		return x.Rss
+	}
+	return 0
+}
+
+func (x *ProcessGroup) GetPid() int32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
+func (x *ProcessGroup) GetPpid() int32 {
+	if x != nil {
+		return x.Ppid
+	}
+	return 0
+}
+
+func (x *ProcessGroup) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
+func (x *ProcessGroup) GetStartUnixMs() int64 {
+	if x != nil {
+		return x.StartUnixMs
+	}
+	return 0
+}
+
+func (x *ProcessGroup) GetCmdline() string {
+	if x != nil {
+		return x.Cmdline
+	}
+	return ""
 }
 
 type HelloAck struct {
@@ -1085,7 +1639,7 @@ type HelloAck struct {
 
 func (x *HelloAck) Reset() {
 	*x = HelloAck{}
-	mi := &file_proto_acagent_proto_msgTypes[11]
+	mi := &file_proto_acagent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1097,7 +1651,7 @@ func (x *HelloAck) String() string {
 func (*HelloAck) ProtoMessage() {}
 
 func (x *HelloAck) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[11]
+	mi := &file_proto_acagent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1110,7 +1664,7 @@ func (x *HelloAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelloAck.ProtoReflect.Descriptor instead.
 func (*HelloAck) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{11}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *HelloAck) GetServerTimeUnixMs() int64 {
@@ -1150,7 +1704,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_proto_acagent_proto_msgTypes[12]
+	mi := &file_proto_acagent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1162,7 +1716,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[12]
+	mi := &file_proto_acagent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1175,7 +1729,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{12}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Ack) GetUpToSeq() uint64 {
@@ -1189,13 +1743,15 @@ type TaskSync struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Version       uint64                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
 	Tasks         []*ProbeTask           `protobuf:"bytes,2,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	FileTasks     []*FileTask            `protobuf:"bytes,3,rep,name=file_tasks,json=fileTasks,proto3" json:"file_tasks,omitempty"`
+	ProcessWatch  *ProcessWatch          `protobuf:"bytes,4,opt,name=process_watch,json=processWatch,proto3" json:"process_watch,omitempty"` // 为空表示 Server 不需要进程列表
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TaskSync) Reset() {
 	*x = TaskSync{}
-	mi := &file_proto_acagent_proto_msgTypes[13]
+	mi := &file_proto_acagent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1207,7 +1763,7 @@ func (x *TaskSync) String() string {
 func (*TaskSync) ProtoMessage() {}
 
 func (x *TaskSync) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[13]
+	mi := &file_proto_acagent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1220,7 +1776,7 @@ func (x *TaskSync) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskSync.ProtoReflect.Descriptor instead.
 func (*TaskSync) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{13}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TaskSync) GetVersion() uint64 {
@@ -1235,6 +1791,166 @@ func (x *TaskSync) GetTasks() []*ProbeTask {
 		return x.Tasks
 	}
 	return nil
+}
+
+func (x *TaskSync) GetFileTasks() []*FileTask {
+	if x != nil {
+		return x.FileTasks
+	}
+	return nil
+}
+
+func (x *TaskSync) GetProcessWatch() *ProcessWatch {
+	if x != nil {
+		return x.ProcessWatch
+	}
+	return nil
+}
+
+// 统计一个文件或目录的大小和数量。只读取元数据，不打开文件内容，
+// 路径必须位于 Agent 本地 deep.files.allow_paths 之内。
+type FileTask struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	IntervalS     uint32                 `protobuf:"varint,2,opt,name=interval_s,json=intervalS,proto3" json:"interval_s,omitempty"` // >= 60
+	TimeoutS      uint32                 `protobuf:"varint,3,opt,name=timeout_s,json=timeoutS,proto3" json:"timeout_s,omitempty"`    // 1 ~ 60
+	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`                             // 绝对路径
+	Patterns      []string               `protobuf:"bytes,5,rep,name=patterns,proto3" json:"patterns,omitempty"`                     // 可选，按文件名匹配的通配符，最多 8 个
+	MaxDepth      uint32                 `protobuf:"varint,6,opt,name=max_depth,json=maxDepth,proto3" json:"max_depth,omitempty"`    // 0 不限（仍受 Agent 本地上限约束），<= 64
+	MinAgeS       uint32                 `protobuf:"varint,7,opt,name=min_age_s,json=minAgeS,proto3" json:"min_age_s,omitempty"`     // 只统计修改时间早于该秒数的文件
+	TopN          uint32                 `protobuf:"varint,8,opt,name=top_n,json=topN,proto3" json:"top_n,omitempty"`                // 回传最大的前 N 个文件，0 ~ 10
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileTask) Reset() {
+	*x = FileTask{}
+	mi := &file_proto_acagent_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileTask) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileTask) ProtoMessage() {}
+
+func (x *FileTask) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileTask.ProtoReflect.Descriptor instead.
+func (*FileTask) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *FileTask) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *FileTask) GetIntervalS() uint32 {
+	if x != nil {
+		return x.IntervalS
+	}
+	return 0
+}
+
+func (x *FileTask) GetTimeoutS() uint32 {
+	if x != nil {
+		return x.TimeoutS
+	}
+	return 0
+}
+
+func (x *FileTask) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileTask) GetPatterns() []string {
+	if x != nil {
+		return x.Patterns
+	}
+	return nil
+}
+
+func (x *FileTask) GetMaxDepth() uint32 {
+	if x != nil {
+		return x.MaxDepth
+	}
+	return 0
+}
+
+func (x *FileTask) GetMinAgeS() uint32 {
+	if x != nil {
+		return x.MinAgeS
+	}
+	return 0
+}
+
+func (x *FileTask) GetTopN() uint32 {
+	if x != nil {
+		return x.TopN
+	}
+	return 0
+}
+
+type ProcessWatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	IntervalS     uint32                 `protobuf:"varint,1,opt,name=interval_s,json=intervalS,proto3" json:"interval_s,omitempty"` // 15 ~ 3600，不低于 Agent 本地下限
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProcessWatch) Reset() {
+	*x = ProcessWatch{}
+	mi := &file_proto_acagent_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessWatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessWatch) ProtoMessage() {}
+
+func (x *ProcessWatch) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_acagent_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessWatch.ProtoReflect.Descriptor instead.
+func (*ProcessWatch) Descriptor() ([]byte, []int) {
+	return file_proto_acagent_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ProcessWatch) GetIntervalS() uint32 {
+	if x != nil {
+		return x.IntervalS
+	}
+	return 0
 }
 
 type ProbeTask struct {
@@ -1256,7 +1972,7 @@ type ProbeTask struct {
 
 func (x *ProbeTask) Reset() {
 	*x = ProbeTask{}
-	mi := &file_proto_acagent_proto_msgTypes[14]
+	mi := &file_proto_acagent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1268,7 +1984,7 @@ func (x *ProbeTask) String() string {
 func (*ProbeTask) ProtoMessage() {}
 
 func (x *ProbeTask) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[14]
+	mi := &file_proto_acagent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1281,7 +1997,7 @@ func (x *ProbeTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeTask.ProtoReflect.Descriptor instead.
 func (*ProbeTask) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{14}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ProbeTask) GetId() string {
@@ -1409,7 +2125,7 @@ type HttpSpec struct {
 
 func (x *HttpSpec) Reset() {
 	*x = HttpSpec{}
-	mi := &file_proto_acagent_proto_msgTypes[15]
+	mi := &file_proto_acagent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1421,7 +2137,7 @@ func (x *HttpSpec) String() string {
 func (*HttpSpec) ProtoMessage() {}
 
 func (x *HttpSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[15]
+	mi := &file_proto_acagent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1434,7 +2150,7 @@ func (x *HttpSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpSpec.ProtoReflect.Descriptor instead.
 func (*HttpSpec) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{15}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *HttpSpec) GetUrl() string {
@@ -1517,7 +2233,7 @@ type TcpSpec struct {
 
 func (x *TcpSpec) Reset() {
 	*x = TcpSpec{}
-	mi := &file_proto_acagent_proto_msgTypes[16]
+	mi := &file_proto_acagent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1529,7 +2245,7 @@ func (x *TcpSpec) String() string {
 func (*TcpSpec) ProtoMessage() {}
 
 func (x *TcpSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[16]
+	mi := &file_proto_acagent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1542,7 +2258,7 @@ func (x *TcpSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TcpSpec.ProtoReflect.Descriptor instead.
 func (*TcpSpec) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{16}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TcpSpec) GetHost() string {
@@ -1570,7 +2286,7 @@ type IcmpSpec struct {
 
 func (x *IcmpSpec) Reset() {
 	*x = IcmpSpec{}
-	mi := &file_proto_acagent_proto_msgTypes[17]
+	mi := &file_proto_acagent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1582,7 +2298,7 @@ func (x *IcmpSpec) String() string {
 func (*IcmpSpec) ProtoMessage() {}
 
 func (x *IcmpSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[17]
+	mi := &file_proto_acagent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1595,7 +2311,7 @@ func (x *IcmpSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IcmpSpec.ProtoReflect.Descriptor instead.
 func (*IcmpSpec) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{17}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *IcmpSpec) GetHost() string {
@@ -1631,7 +2347,7 @@ type DnsSpec struct {
 
 func (x *DnsSpec) Reset() {
 	*x = DnsSpec{}
-	mi := &file_proto_acagent_proto_msgTypes[18]
+	mi := &file_proto_acagent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1643,7 +2359,7 @@ func (x *DnsSpec) String() string {
 func (*DnsSpec) ProtoMessage() {}
 
 func (x *DnsSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[18]
+	mi := &file_proto_acagent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1656,7 +2372,7 @@ func (x *DnsSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsSpec.ProtoReflect.Descriptor instead.
 func (*DnsSpec) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{18}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DnsSpec) GetName() string {
@@ -1699,7 +2415,7 @@ type TlsSpec struct {
 
 func (x *TlsSpec) Reset() {
 	*x = TlsSpec{}
-	mi := &file_proto_acagent_proto_msgTypes[19]
+	mi := &file_proto_acagent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1711,7 +2427,7 @@ func (x *TlsSpec) String() string {
 func (*TlsSpec) ProtoMessage() {}
 
 func (x *TlsSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[19]
+	mi := &file_proto_acagent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1724,7 +2440,7 @@ func (x *TlsSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TlsSpec.ProtoReflect.Descriptor instead.
 func (*TlsSpec) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{19}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TlsSpec) GetHost() string {
@@ -1765,7 +2481,7 @@ type SetReportInterval struct {
 
 func (x *SetReportInterval) Reset() {
 	*x = SetReportInterval{}
-	mi := &file_proto_acagent_proto_msgTypes[20]
+	mi := &file_proto_acagent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1777,7 +2493,7 @@ func (x *SetReportInterval) String() string {
 func (*SetReportInterval) ProtoMessage() {}
 
 func (x *SetReportInterval) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[20]
+	mi := &file_proto_acagent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1790,7 +2506,7 @@ func (x *SetReportInterval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReportInterval.ProtoReflect.Descriptor instead.
 func (*SetReportInterval) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{20}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetReportInterval) GetIntervalS() uint32 {
@@ -1816,7 +2532,7 @@ type Pong struct {
 
 func (x *Pong) Reset() {
 	*x = Pong{}
-	mi := &file_proto_acagent_proto_msgTypes[21]
+	mi := &file_proto_acagent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1828,7 +2544,7 @@ func (x *Pong) String() string {
 func (*Pong) ProtoMessage() {}
 
 func (x *Pong) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_acagent_proto_msgTypes[21]
+	mi := &file_proto_acagent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1841,7 +2557,7 @@ func (x *Pong) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pong.ProtoReflect.Descriptor instead.
 func (*Pong) Descriptor() ([]byte, []int) {
-	return file_proto_acagent_proto_rawDescGZIP(), []int{21}
+	return file_proto_acagent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Pong) GetServerTimeUnixMs() int64 {
@@ -1856,13 +2572,15 @@ var File_proto_acagent_proto protoreflect.FileDescriptor
 const file_proto_acagent_proto_rawDesc = "" +
 	"\n" +
 	"\x13proto/acagent.proto\x12\n" +
-	"acagent.v1\"\x9a\x04\n" +
+	"acagent.v1\"\x95\x05\n" +
 	"\bEnvelope\x12)\n" +
 	"\x05hello\x18\x01 \x01(\v2\x11.acagent.v1.HelloH\x00R\x05hello\x123\n" +
 	"\thost_info\x18\x02 \x01(\v2\x14.acagent.v1.HostInfoH\x00R\bhostInfo\x125\n" +
 	"\ametrics\x18\x03 \x01(\v2\x19.acagent.v1.MetricsReportH\x00R\ametrics\x12?\n" +
 	"\rprobe_results\x18\x04 \x01(\v2\x18.acagent.v1.ProbeResultsH\x00R\fprobeResults\x12&\n" +
-	"\x04ping\x18\x05 \x01(\v2\x10.acagent.v1.PingH\x00R\x04ping\x123\n" +
+	"\x04ping\x18\x05 \x01(\v2\x10.acagent.v1.PingH\x00R\x04ping\x12<\n" +
+	"\ffile_reports\x18\x06 \x01(\v2\x17.acagent.v1.FileReportsH\x00R\vfileReports\x12;\n" +
+	"\tprocesses\x18\a \x01(\v2\x1b.acagent.v1.ProcessSnapshotH\x00R\tprocesses\x123\n" +
 	"\thello_ack\x18\x10 \x01(\v2\x14.acagent.v1.HelloAckH\x00R\bhelloAck\x12#\n" +
 	"\x03ack\x18\x11 \x01(\v2\x0f.acagent.v1.AckH\x00R\x03ack\x123\n" +
 	"\ttask_sync\x18\x12 \x01(\v2\x14.acagent.v1.TaskSyncH\x00R\btaskSync\x12O\n" +
@@ -1878,7 +2596,7 @@ const file_proto_acagent_proto_rawDesc = "" +
 	"\x12agent_time_unix_ms\x18\x04 \x01(\x03R\x0fagentTimeUnixMs\x121\n" +
 	"\thost_info\x18\x05 \x01(\v2\x14.acagent.v1.HostInfoR\bhostInfo\x12\x1a\n" +
 	"\bendpoint\x18\x06 \x01(\tR\bendpoint\x12&\n" +
-	"\x0fendpoint_rtt_ms\x18\a \x01(\rR\rendpointRttMs\"\xf3\x02\n" +
+	"\x0fendpoint_rtt_ms\x18\a \x01(\rR\rendpointRttMs\"\xaa\x03\n" +
 	"\bHostInfo\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x0e\n" +
@@ -1895,7 +2613,14 @@ const file_proto_acagent_proto_rawDesc = "" +
 	"\n" +
 	"disk_total\x18\v \x01(\x04R\tdiskTotal\x12&\n" +
 	"\x0evirtualization\x18\f \x01(\tR\x0evirtualization\x12$\n" +
-	"\x0eboot_time_unix\x18\r \x01(\x03R\fbootTimeUnix\"z\n" +
+	"\x0eboot_time_unix\x18\r \x01(\x03R\fbootTimeUnix\x125\n" +
+	"\bfeatures\x18\x0e \x01(\v2\x19.acagent.v1.AgentFeaturesR\bfeatures\"\x8b\x01\n" +
+	"\rAgentFeatures\x12\x14\n" +
+	"\x05files\x18\x01 \x01(\bR\x05files\x12\x1d\n" +
+	"\n" +
+	"file_roots\x18\x02 \x03(\tR\tfileRoots\x12\x1c\n" +
+	"\tprocesses\x18\x03 \x01(\bR\tprocesses\x12'\n" +
+	"\x0fprocess_cmdline\x18\x04 \x01(\bR\x0eprocessCmdline\"z\n" +
 	"\rMetricsReport\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x122\n" +
 	"\asamples\x18\x02 \x03(\v2\x18.acagent.v1.MetricSampleR\asamples\x12#\n" +
@@ -1952,17 +2677,82 @@ const file_proto_acagent_proto_rawDesc = "" +
 	"\x10cert_expire_unix\x18\a \x01(\x03R\x0ecertExpireUnix\x12\x14\n" +
 	"\x05error\x18\b \x01(\tR\x05error\"3\n" +
 	"\x04Ping\x12+\n" +
-	"\x12agent_time_unix_ms\x18\x01 \x01(\x03R\x0fagentTimeUnixMs\"\xb2\x01\n" +
+	"\x12agent_time_unix_ms\x18\x01 \x01(\x03R\x0fagentTimeUnixMs\"Q\n" +
+	"\vFileReports\x12\x10\n" +
+	"\x03seq\x18\x01 \x01(\x04R\x03seq\x120\n" +
+	"\areports\x18\x02 \x03(\v2\x16.acagent.v1.FileReportR\areports\"\xdc\x02\n" +
+	"\n" +
+	"FileReport\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x1c\n" +
+	"\n" +
+	"ts_unix_ms\x18\x02 \x01(\x03R\btsUnixMs\x12\x0e\n" +
+	"\x02ok\x18\x03 \x01(\bR\x02ok\x12\x1f\n" +
+	"\vtotal_bytes\x18\x04 \x01(\x04R\n" +
+	"totalBytes\x12\x1d\n" +
+	"\n" +
+	"file_count\x18\x05 \x01(\x04R\tfileCount\x12\x1b\n" +
+	"\tdir_count\x18\x06 \x01(\x04R\bdirCount\x122\n" +
+	"\ttop_files\x18\a \x03(\v2\x15.acagent.v1.FileEntryR\btopFiles\x12\x1c\n" +
+	"\ttruncated\x18\b \x01(\bR\ttruncated\x12!\n" +
+	"\fdenied_count\x18\t \x01(\rR\vdeniedCount\x12\x1f\n" +
+	"\vduration_ms\x18\n" +
+	" \x01(\rR\n" +
+	"durationMs\x12\x14\n" +
+	"\x05error\x18\v \x01(\tR\x05error\"R\n" +
+	"\tFileEntry\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04size\x18\x02 \x01(\x04R\x04size\x12\x1d\n" +
+	"\n" +
+	"mtime_unix\x18\x03 \x01(\x03R\tmtimeUnix\"\xa7\x01\n" +
+	"\x0fProcessSnapshot\x12\x10\n" +
+	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12\x1c\n" +
+	"\n" +
+	"ts_unix_ms\x18\x02 \x01(\x03R\btsUnixMs\x12\x14\n" +
+	"\x05total\x18\x03 \x01(\rR\x05total\x120\n" +
+	"\x06groups\x18\x04 \x03(\v2\x18.acagent.v1.ProcessGroupR\x06groups\x12\x1c\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"\xae\x02\n" +
+	"\fProcessGroup\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
+	"\x03exe\x18\x02 \x01(\tR\x03exe\x12\x1f\n" +
+	"\vexe_deleted\x18\x03 \x01(\bR\n" +
+	"exeDeleted\x12\x12\n" +
+	"\x04user\x18\x04 \x01(\tR\x04user\x12\x14\n" +
+	"\x05count\x18\x05 \x01(\rR\x05count\x12\x1f\n" +
+	"\vcpu_percent\x18\x06 \x01(\x02R\n" +
+	"cpuPercent\x12\x10\n" +
+	"\x03rss\x18\a \x01(\x04R\x03rss\x12\x10\n" +
+	"\x03pid\x18\b \x01(\x05R\x03pid\x12\x12\n" +
+	"\x04ppid\x18\t \x01(\x05R\x04ppid\x12\x16\n" +
+	"\x06parent\x18\n" +
+	" \x01(\tR\x06parent\x12\"\n" +
+	"\rstart_unix_ms\x18\v \x01(\x03R\vstartUnixMs\x12\x18\n" +
+	"\acmdline\x18\f \x01(\tR\acmdline\"\xb2\x01\n" +
 	"\bHelloAck\x12-\n" +
 	"\x13server_time_unix_ms\x18\x01 \x01(\x03R\x10serverTimeUnixMs\x12*\n" +
 	"\x11report_interval_s\x18\x02 \x01(\rR\x0freportIntervalS\x12&\n" +
 	"\x0fresume_from_seq\x18\x03 \x01(\x04R\rresumeFromSeq\x12#\n" +
 	"\rtasks_version\x18\x04 \x01(\x04R\ftasksVersion\"!\n" +
 	"\x03Ack\x12\x1a\n" +
-	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"Q\n" +
+	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"\xc5\x01\n" +
 	"\bTaskSync\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12+\n" +
-	"\x05tasks\x18\x02 \x03(\v2\x15.acagent.v1.ProbeTaskR\x05tasks\"\xb2\x02\n" +
+	"\x05tasks\x18\x02 \x03(\v2\x15.acagent.v1.ProbeTaskR\x05tasks\x123\n" +
+	"\n" +
+	"file_tasks\x18\x03 \x03(\v2\x14.acagent.v1.FileTaskR\tfileTasks\x12=\n" +
+	"\rprocess_watch\x18\x04 \x01(\v2\x18.acagent.v1.ProcessWatchR\fprocessWatch\"\xd4\x01\n" +
+	"\bFileTask\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"interval_s\x18\x02 \x01(\rR\tintervalS\x12\x1b\n" +
+	"\ttimeout_s\x18\x03 \x01(\rR\btimeoutS\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12\x1a\n" +
+	"\bpatterns\x18\x05 \x03(\tR\bpatterns\x12\x1b\n" +
+	"\tmax_depth\x18\x06 \x01(\rR\bmaxDepth\x12\x1a\n" +
+	"\tmin_age_s\x18\a \x01(\rR\aminAgeS\x12\x13\n" +
+	"\x05top_n\x18\b \x01(\rR\x04topN\"-\n" +
+	"\fProcessWatch\x12\x1d\n" +
+	"\n" +
+	"interval_s\x18\x01 \x01(\rR\tintervalS\"\xb2\x02\n" +
 	"\tProbeTask\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2028,61 +2818,77 @@ func file_proto_acagent_proto_rawDescGZIP() []byte {
 	return file_proto_acagent_proto_rawDescData
 }
 
-var file_proto_acagent_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_proto_acagent_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_proto_acagent_proto_goTypes = []any{
 	(*Envelope)(nil),          // 0: acagent.v1.Envelope
 	(*EnvelopeBatch)(nil),     // 1: acagent.v1.EnvelopeBatch
 	(*Hello)(nil),             // 2: acagent.v1.Hello
 	(*HostInfo)(nil),          // 3: acagent.v1.HostInfo
-	(*MetricsReport)(nil),     // 4: acagent.v1.MetricsReport
-	(*MetricSample)(nil),      // 5: acagent.v1.MetricSample
-	(*DiskUsage)(nil),         // 6: acagent.v1.DiskUsage
-	(*Temperature)(nil),       // 7: acagent.v1.Temperature
-	(*ProbeResults)(nil),      // 8: acagent.v1.ProbeResults
-	(*ProbeResult)(nil),       // 9: acagent.v1.ProbeResult
-	(*Ping)(nil),              // 10: acagent.v1.Ping
-	(*HelloAck)(nil),          // 11: acagent.v1.HelloAck
-	(*Ack)(nil),               // 12: acagent.v1.Ack
-	(*TaskSync)(nil),          // 13: acagent.v1.TaskSync
-	(*ProbeTask)(nil),         // 14: acagent.v1.ProbeTask
-	(*HttpSpec)(nil),          // 15: acagent.v1.HttpSpec
-	(*TcpSpec)(nil),           // 16: acagent.v1.TcpSpec
-	(*IcmpSpec)(nil),          // 17: acagent.v1.IcmpSpec
-	(*DnsSpec)(nil),           // 18: acagent.v1.DnsSpec
-	(*TlsSpec)(nil),           // 19: acagent.v1.TlsSpec
-	(*SetReportInterval)(nil), // 20: acagent.v1.SetReportInterval
-	(*Pong)(nil),              // 21: acagent.v1.Pong
-	nil,                       // 22: acagent.v1.HttpSpec.HeadersEntry
+	(*AgentFeatures)(nil),     // 4: acagent.v1.AgentFeatures
+	(*MetricsReport)(nil),     // 5: acagent.v1.MetricsReport
+	(*MetricSample)(nil),      // 6: acagent.v1.MetricSample
+	(*DiskUsage)(nil),         // 7: acagent.v1.DiskUsage
+	(*Temperature)(nil),       // 8: acagent.v1.Temperature
+	(*ProbeResults)(nil),      // 9: acagent.v1.ProbeResults
+	(*ProbeResult)(nil),       // 10: acagent.v1.ProbeResult
+	(*Ping)(nil),              // 11: acagent.v1.Ping
+	(*FileReports)(nil),       // 12: acagent.v1.FileReports
+	(*FileReport)(nil),        // 13: acagent.v1.FileReport
+	(*FileEntry)(nil),         // 14: acagent.v1.FileEntry
+	(*ProcessSnapshot)(nil),   // 15: acagent.v1.ProcessSnapshot
+	(*ProcessGroup)(nil),      // 16: acagent.v1.ProcessGroup
+	(*HelloAck)(nil),          // 17: acagent.v1.HelloAck
+	(*Ack)(nil),               // 18: acagent.v1.Ack
+	(*TaskSync)(nil),          // 19: acagent.v1.TaskSync
+	(*FileTask)(nil),          // 20: acagent.v1.FileTask
+	(*ProcessWatch)(nil),      // 21: acagent.v1.ProcessWatch
+	(*ProbeTask)(nil),         // 22: acagent.v1.ProbeTask
+	(*HttpSpec)(nil),          // 23: acagent.v1.HttpSpec
+	(*TcpSpec)(nil),           // 24: acagent.v1.TcpSpec
+	(*IcmpSpec)(nil),          // 25: acagent.v1.IcmpSpec
+	(*DnsSpec)(nil),           // 26: acagent.v1.DnsSpec
+	(*TlsSpec)(nil),           // 27: acagent.v1.TlsSpec
+	(*SetReportInterval)(nil), // 28: acagent.v1.SetReportInterval
+	(*Pong)(nil),              // 29: acagent.v1.Pong
+	nil,                       // 30: acagent.v1.HttpSpec.HeadersEntry
 }
 var file_proto_acagent_proto_depIdxs = []int32{
 	2,  // 0: acagent.v1.Envelope.hello:type_name -> acagent.v1.Hello
 	3,  // 1: acagent.v1.Envelope.host_info:type_name -> acagent.v1.HostInfo
-	4,  // 2: acagent.v1.Envelope.metrics:type_name -> acagent.v1.MetricsReport
-	8,  // 3: acagent.v1.Envelope.probe_results:type_name -> acagent.v1.ProbeResults
-	10, // 4: acagent.v1.Envelope.ping:type_name -> acagent.v1.Ping
-	11, // 5: acagent.v1.Envelope.hello_ack:type_name -> acagent.v1.HelloAck
-	12, // 6: acagent.v1.Envelope.ack:type_name -> acagent.v1.Ack
-	13, // 7: acagent.v1.Envelope.task_sync:type_name -> acagent.v1.TaskSync
-	20, // 8: acagent.v1.Envelope.set_report_interval:type_name -> acagent.v1.SetReportInterval
-	21, // 9: acagent.v1.Envelope.pong:type_name -> acagent.v1.Pong
-	0,  // 10: acagent.v1.EnvelopeBatch.items:type_name -> acagent.v1.Envelope
-	3,  // 11: acagent.v1.Hello.host_info:type_name -> acagent.v1.HostInfo
-	5,  // 12: acagent.v1.MetricsReport.samples:type_name -> acagent.v1.MetricSample
-	6,  // 13: acagent.v1.MetricSample.disks:type_name -> acagent.v1.DiskUsage
-	7,  // 14: acagent.v1.MetricSample.temperatures:type_name -> acagent.v1.Temperature
-	9,  // 15: acagent.v1.ProbeResults.results:type_name -> acagent.v1.ProbeResult
-	14, // 16: acagent.v1.TaskSync.tasks:type_name -> acagent.v1.ProbeTask
-	15, // 17: acagent.v1.ProbeTask.http:type_name -> acagent.v1.HttpSpec
-	16, // 18: acagent.v1.ProbeTask.tcp:type_name -> acagent.v1.TcpSpec
-	17, // 19: acagent.v1.ProbeTask.icmp:type_name -> acagent.v1.IcmpSpec
-	18, // 20: acagent.v1.ProbeTask.dns:type_name -> acagent.v1.DnsSpec
-	19, // 21: acagent.v1.ProbeTask.tls:type_name -> acagent.v1.TlsSpec
-	22, // 22: acagent.v1.HttpSpec.headers:type_name -> acagent.v1.HttpSpec.HeadersEntry
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	5,  // 2: acagent.v1.Envelope.metrics:type_name -> acagent.v1.MetricsReport
+	9,  // 3: acagent.v1.Envelope.probe_results:type_name -> acagent.v1.ProbeResults
+	11, // 4: acagent.v1.Envelope.ping:type_name -> acagent.v1.Ping
+	12, // 5: acagent.v1.Envelope.file_reports:type_name -> acagent.v1.FileReports
+	15, // 6: acagent.v1.Envelope.processes:type_name -> acagent.v1.ProcessSnapshot
+	17, // 7: acagent.v1.Envelope.hello_ack:type_name -> acagent.v1.HelloAck
+	18, // 8: acagent.v1.Envelope.ack:type_name -> acagent.v1.Ack
+	19, // 9: acagent.v1.Envelope.task_sync:type_name -> acagent.v1.TaskSync
+	28, // 10: acagent.v1.Envelope.set_report_interval:type_name -> acagent.v1.SetReportInterval
+	29, // 11: acagent.v1.Envelope.pong:type_name -> acagent.v1.Pong
+	0,  // 12: acagent.v1.EnvelopeBatch.items:type_name -> acagent.v1.Envelope
+	3,  // 13: acagent.v1.Hello.host_info:type_name -> acagent.v1.HostInfo
+	4,  // 14: acagent.v1.HostInfo.features:type_name -> acagent.v1.AgentFeatures
+	6,  // 15: acagent.v1.MetricsReport.samples:type_name -> acagent.v1.MetricSample
+	7,  // 16: acagent.v1.MetricSample.disks:type_name -> acagent.v1.DiskUsage
+	8,  // 17: acagent.v1.MetricSample.temperatures:type_name -> acagent.v1.Temperature
+	10, // 18: acagent.v1.ProbeResults.results:type_name -> acagent.v1.ProbeResult
+	13, // 19: acagent.v1.FileReports.reports:type_name -> acagent.v1.FileReport
+	14, // 20: acagent.v1.FileReport.top_files:type_name -> acagent.v1.FileEntry
+	16, // 21: acagent.v1.ProcessSnapshot.groups:type_name -> acagent.v1.ProcessGroup
+	22, // 22: acagent.v1.TaskSync.tasks:type_name -> acagent.v1.ProbeTask
+	20, // 23: acagent.v1.TaskSync.file_tasks:type_name -> acagent.v1.FileTask
+	21, // 24: acagent.v1.TaskSync.process_watch:type_name -> acagent.v1.ProcessWatch
+	23, // 25: acagent.v1.ProbeTask.http:type_name -> acagent.v1.HttpSpec
+	24, // 26: acagent.v1.ProbeTask.tcp:type_name -> acagent.v1.TcpSpec
+	25, // 27: acagent.v1.ProbeTask.icmp:type_name -> acagent.v1.IcmpSpec
+	26, // 28: acagent.v1.ProbeTask.dns:type_name -> acagent.v1.DnsSpec
+	27, // 29: acagent.v1.ProbeTask.tls:type_name -> acagent.v1.TlsSpec
+	30, // 30: acagent.v1.HttpSpec.headers:type_name -> acagent.v1.HttpSpec.HeadersEntry
+	31, // [31:31] is the sub-list for method output_type
+	31, // [31:31] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_proto_acagent_proto_init() }
@@ -2096,13 +2902,15 @@ func file_proto_acagent_proto_init() {
 		(*Envelope_Metrics)(nil),
 		(*Envelope_ProbeResults)(nil),
 		(*Envelope_Ping)(nil),
+		(*Envelope_FileReports)(nil),
+		(*Envelope_Processes)(nil),
 		(*Envelope_HelloAck)(nil),
 		(*Envelope_Ack)(nil),
 		(*Envelope_TaskSync)(nil),
 		(*Envelope_SetReportInterval)(nil),
 		(*Envelope_Pong)(nil),
 	}
-	file_proto_acagent_proto_msgTypes[14].OneofWrappers = []any{
+	file_proto_acagent_proto_msgTypes[22].OneofWrappers = []any{
 		(*ProbeTask_Http)(nil),
 		(*ProbeTask_Tcp)(nil),
 		(*ProbeTask_Icmp)(nil),
@@ -2115,7 +2923,7 @@ func file_proto_acagent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_acagent_proto_rawDesc), len(file_proto_acagent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

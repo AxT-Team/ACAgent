@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -15,6 +17,7 @@ type Config struct {
 	Report  Report  `yaml:"report"`
 	Collect Collect `yaml:"collect"`
 	Probes  Probes  `yaml:"probes"`
+	Deep    Deep    `yaml:"deep"`
 	Buffer  Buffer  `yaml:"buffer"`
 }
 
@@ -38,6 +41,42 @@ type Probes struct {
 	Enabled   *bool    `yaml:"enabled"`
 	DenyCIDRs []string `yaml:"deny_cidrs"`
 	MaxTasks  int      `yaml:"max_tasks"`
+}
+
+// Deep holds the optional in-depth monitoring features. Every item is off
+// unless enabled here; the server can only ask for data an item allows.
+type Deep struct {
+	Files     DeepFiles     `yaml:"files"`
+	Processes DeepProcesses `yaml:"processes"`
+}
+
+type DeepFiles struct {
+	Enabled bool `yaml:"enabled"`
+	// Directories the server may ask about, including everything below them.
+	AllowPaths []string `yaml:"allow_paths"`
+	MaxTasks   int      `yaml:"max_tasks"`
+	MaxEntries int      `yaml:"max_entries"` // per scan
+}
+
+type DeepProcesses struct {
+	Enabled        bool          `yaml:"enabled"`
+	IncludeCmdline bool          `yaml:"include_cmdline"`
+	MinInterval    time.Duration `yaml:"min_interval"`
+}
+
+const (
+	maxFileEntries     = 2_000_000
+	minProcessInterval = 15 * time.Second
+)
+
+// defaultFileRoots is used when deep.files is enabled without allow_paths.
+// /tmp and /var/tmp are left out: the systemd unit gives the agent a private
+// /tmp, so it would only ever see its own empty one.
+func defaultFileRoots() []string {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	return []string{"/var/log", "/var/cache"}
 }
 
 type Buffer struct {
@@ -78,6 +117,18 @@ func (c *Config) applyDefaults() {
 	if c.Probes.MaxTasks <= 0 {
 		c.Probes.MaxTasks = 50
 	}
+	if c.Deep.Files.Enabled && len(c.Deep.Files.AllowPaths) == 0 {
+		c.Deep.Files.AllowPaths = defaultFileRoots()
+	}
+	if c.Deep.Files.MaxTasks <= 0 {
+		c.Deep.Files.MaxTasks = 20
+	}
+	if c.Deep.Files.MaxEntries <= 0 {
+		c.Deep.Files.MaxEntries = 200_000
+	}
+	if c.Deep.Processes.MinInterval <= 0 {
+		c.Deep.Processes.MinInterval = 30 * time.Second
+	}
 	if c.Buffer.MaxAge <= 0 {
 		c.Buffer.MaxAge = 30 * time.Minute
 	}
@@ -98,6 +149,26 @@ func (c *Config) validate() error {
 	}
 	if c.Report.Interval < time.Second || c.Report.Interval > time.Minute {
 		return errors.New("report.interval must be between 1s and 60s")
+	}
+	return c.Deep.validate()
+}
+
+func (d *Deep) validate() error {
+	f := &d.Files
+	if f.Enabled && len(f.AllowPaths) == 0 {
+		return errors.New("deep.files.allow_paths is empty")
+	}
+	for i, p := range f.AllowPaths {
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("deep.files.allow_paths: %q is not an absolute path", p)
+		}
+		f.AllowPaths[i] = filepath.Clean(p)
+	}
+	if f.MaxEntries > maxFileEntries {
+		return fmt.Errorf("deep.files.max_entries must be <= %d", maxFileEntries)
+	}
+	if d.Processes.MinInterval < minProcessInterval {
+		return fmt.Errorf("deep.processes.min_interval must be >= %s", minProcessInterval)
 	}
 	return nil
 }

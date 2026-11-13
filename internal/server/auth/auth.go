@@ -127,16 +127,46 @@ func (m *Manager) userFromRequest(r *http.Request) (*store.User, error) {
 	return m.store.SessionUser(r.Context(), hashToken(c.Value))
 }
 
-// Require rejects unauthenticated requests and cross-site mutations.
+// APIKeyPrefix marks REST API keys so they are recognisable in configs and
+// secret scanners.
+const APIKeyPrefix = "acs_"
+
+// NewAPIKey returns a fresh key, its display prefix and the hash to store.
+func NewAPIKey() (key, prefix, hash string) {
+	key = APIKeyPrefix + RandomToken(24)
+	return key, key[:len(APIKeyPrefix)+6], hashToken(key)
+}
+
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+type keyCtx struct{}
+
+// Require rejects unauthenticated requests and cross-site mutations. A
+// bearer API key carries no ambient credentials, so it skips the origin check.
 func (m *Manager) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if key := bearer(r); key != "" {
+			u, err := m.store.APIKeyUser(r.Context(), hashToken(key))
+			if err != nil {
+				http.Error(w, `{"error":"invalid api key"}`, http.StatusUnauthorized)
+				return
+			}
+			ctx := context.WithValue(context.WithValue(r.Context(), ctxKey{}, u), keyCtx{}, true)
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !m.sameOrigin(r) {
 			http.Error(w, `{"error":"cross-origin request rejected"}`, http.StatusForbidden)
 			return
 		}
 		u, err := m.userFromRequest(r)
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
@@ -148,6 +178,36 @@ func UserFrom(ctx context.Context) *store.User {
 	u, _ := ctx.Value(ctxKey{}).(*store.User)
 	return u
 }
+
+// ViaAPIKey reports whether the request authenticated with an API key
+// rather than a browser session.
+func ViaAPIKey(ctx context.Context) bool {
+	v, _ := ctx.Value(keyCtx{}).(bool)
+	return v
+}
+
+// ChangePassword verifies the current password, stores the new one and
+// signs the user out of every other session.
+func (m *Manager) ChangePassword(ctx context.Context, r *http.Request, u *store.User, current, next string) error {
+	full, err := m.store.UserByID(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	if !VerifyPassword(full.PasswordHash, current) {
+		return ErrBadPassword
+	}
+	if err := m.store.SetPassword(ctx, u.ID, HashPassword(next)); err != nil {
+		return err
+	}
+	keep := ""
+	if c, err := r.Cookie(CookieName); err == nil {
+		keep = hashToken(c.Value)
+	}
+	return m.store.DeleteSessionsExcept(ctx, u.ID, keep)
+}
+
+// ErrBadPassword is returned when the current password does not match.
+var ErrBadPassword = errors.New("current password is incorrect")
 
 func (m *Manager) sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")

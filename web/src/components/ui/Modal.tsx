@@ -9,7 +9,7 @@ interface ModalProps {
   onClose: () => void;
   onSubmit?: () => void;
   footer?: ReactNode;
-  size?: "small";
+  size?: "small" | "wide";
   children: ReactNode;
 }
 

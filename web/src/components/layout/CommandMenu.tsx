@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Agent, Monitor } from "../../api/types";
+import { useAuth } from "../../hooks/useAuth";
 import { monitorKind } from "../../lib/status";
 import { Kbd } from "../ui/Kbd";
 import { StatusIcon } from "../ui/StatusIcon";
@@ -26,6 +27,7 @@ interface Command {
 // CommandMenu is a Ctrl+K palette for jumping to pages, hosts and monitors.
 export function CommandMenu() {
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
@@ -84,6 +86,7 @@ export function CommandMenu() {
     })),
     { id: "new:host", group: "操作", label: "添加主机", icon: <Plus size={15} />, run: go("/hosts?new=1") },
     { id: "new:monitor", group: "操作", label: "新建监控", icon: <Plus size={15} />, run: go("/monitors?new=1") },
+    { id: "new:files", group: "操作", label: "新建文件监控", icon: <Plus size={15} />, run: go("/files?new=1") },
     { id: "new:rule", group: "操作", label: "新建告警规则", icon: <Plus size={15} />, run: go("/alerts?new=1") },
     {
       id: "open:status",
@@ -108,7 +111,7 @@ export function CommandMenu() {
       icon: <StatusIcon state={monitorKind(m, m.status)} />,
       run: go(`/monitors?q=${encodeURIComponent(m.name)}`),
     })),
-  ];
+  ].filter((c) => isAdmin || !c.id.startsWith("new:"));
 
   const needle = query.trim().toLowerCase();
   const items = needle

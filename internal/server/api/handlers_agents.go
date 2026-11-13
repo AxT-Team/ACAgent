@@ -146,6 +146,8 @@ func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.Kick(id)
+	s.files.Forget(id)
+	s.procs.Forget(id)
 	_ = s.monitors.Reload(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }

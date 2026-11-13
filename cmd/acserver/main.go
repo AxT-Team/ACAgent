@@ -18,10 +18,12 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/server/api"
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
 	"github.com/AxT-Team/ACAgent/internal/server/config"
+	"github.com/AxT-Team/ACAgent/internal/server/files"
 	"github.com/AxT-Team/ACAgent/internal/server/gateway"
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
 	"github.com/AxT-Team/ACAgent/internal/server/notify"
+	"github.com/AxT-Team/ACAgent/internal/server/procmon"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 	"github.com/AxT-Team/ACAgent/web"
 )
@@ -101,17 +103,29 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 
 	h := hub.New()
 	monitors := monitor.New(st, h, log.With("module", "monitor"))
+	fileWatches := files.New(st, log.With("module", "files"))
+	processes := procmon.New(st, log.With("module", "processes"))
+	monitors.AddSource(fileWatches)
+	monitors.AddSource(processes)
+	fileWatches.SetResync(monitors.Resync)
+	processes.SetResync(monitors.Resync)
+	if err := processes.Start(ctx); err != nil {
+		return err
+	}
+	if err := fileWatches.Start(ctx); err != nil {
+		return err
+	}
 	if err := monitors.Start(ctx); err != nil {
 		return err
 	}
 	notifier := notify.NewWorker(st, log.With("module", "notify"))
 	go notifier.Run(ctx)
-	go alert.New(st, h, monitors, cfg.Agent.OfflineAfter, log.With("module", "alert")).Run(ctx)
+	go alert.New(st, h, monitors, fileWatches, processes, cfg.Agent.OfflineAfter, log.With("module", "alert")).Run(ctx)
 	go maintenance(ctx, cfg, st, log.With("module", "maintenance"))
 
 	secureCookie := strings.HasPrefix(cfg.PublicURL, "https://")
-	apiServer := api.New(cfg, st, h, monitors, auth.NewManager(st, secureCookie, cfg.AllowedOrigins), notifier, web.Dist(), log.With("module", "api"))
-	gw := gateway.New(st, h, monitors, cfg.Agent.ReportIntervalS, apiServer.ClientIP, log.With("module", "gateway"))
+	apiServer := api.New(cfg, st, h, monitors, fileWatches, processes, auth.NewManager(st, secureCookie, cfg.AllowedOrigins), notifier, web.Dist(), log.With("module", "api"))
+	gw := gateway.New(st, h, monitors, fileWatches, processes, cfg.Agent.ReportIntervalS, apiServer.ClientIP, log.With("module", "gateway"))
 
 	mux := http.NewServeMux()
 	mux.Handle("/agent/ws", gw)
@@ -169,7 +183,7 @@ func maintenance(ctx context.Context, cfg *config.Config, st *store.Store, log *
 		runs++
 		if runs%60 == 1 {
 			r := cfg.Retention
-			if err := st.Prune(ctx, r.Raw, r.Minute, r.Results, r.Events); err != nil {
+			if err := st.Prune(ctx, r.Raw, r.Minute, r.Results, r.Files, r.Events); err != nil {
 				log.Error("prune", "err", err)
 			}
 		}

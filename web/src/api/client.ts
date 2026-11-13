@@ -8,13 +8,16 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (import.meta.env.DEV && import.meta.env.VITE_MOCK === "1") {
+    const { mockRequest } = await import("../mock");
+    return mockRequest<T>(method, path, body);
+  }
+  // GETs carry no custom headers, so the sandboxed status page can read the
+  // public API without a CORS preflight; the header guards mutations only.
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Requested-With": "acserver",
-    },
+    headers: method === "GET" ? undefined : { "Content-Type": "application/json", "X-Requested-With": "acserver" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 

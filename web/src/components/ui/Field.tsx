@@ -17,6 +17,18 @@ export function Field({ label, hint, full, children }: FieldProps) {
   );
 }
 
+// FieldBlock is a Field for composite controls (lists, chip groups): a
+// <label> would forward clicks in its empty space to the first button.
+export function FieldBlock({ label, hint, full, children }: FieldProps) {
+  return (
+    <div className={`field ${full ? "full" : ""}`}>
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </div>
+  );
+}
+
 export interface SegmentOption<T extends string> {
   value: T;
   label?: string;

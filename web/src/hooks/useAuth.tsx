@@ -1,22 +1,41 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
-import type { User } from "../api/types";
+import type { Role, User } from "../api/types";
 
 interface AuthValue {
   user: User | null;
   loading: boolean;
+  // isAdmin is false for read-only accounts; the server enforces the same.
+  isAdmin: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
 
+export const roleMeta: Record<Role, { label: string; desc: string }> = {
+  admin: {
+    label: "管理员",
+    desc: "全部权限：主机、监控、告警、分组和状态页、通知渠道、账户与 API Key",
+  },
+  viewer: {
+    label: "只读成员",
+    desc: "可以查看全部监控数据，不能修改配置，看不到通知渠道设置、推送 Token 和请求头",
+  },
+};
+
+function isStatusRoute(): boolean {
+  const p = window.location.pathname;
+  return p === "/status" || p.startsWith("/status/");
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (window.location.pathname === "/status") {
+    // public status pages never need the session (and, sandboxed, cannot use it)
+    if (isStatusRoute()) {
       setLoading(false);
       return;
     }
@@ -37,7 +56,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  return <AuthContext.Provider value={{ user, loading, login, logout }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, loading, isAdmin: user?.role === "admin", login, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

@@ -101,7 +101,7 @@ func (s *Store) RollupMinutes(ctx context.Context) error {
 }
 
 // Prune deletes data older than the configured retention.
-func (s *Store) Prune(ctx context.Context, raw, minute, results, events time.Duration) error {
+func (s *Store) Prune(ctx context.Context, raw, minute, results, files, events time.Duration) error {
 	now := time.Now()
 	queries := []struct {
 		sql string
@@ -110,7 +110,9 @@ func (s *Store) Prune(ctx context.Context, raw, minute, results, events time.Dur
 		{`DELETE FROM metrics_raw WHERE ts < ?`, raw},
 		{`DELETE FROM metrics_1m WHERE ts < ?`, minute},
 		{`DELETE FROM monitor_results WHERE ts < ?`, results},
+		{`DELETE FROM file_results WHERE ts < ?`, files},
 		{`DELETE FROM alert_events WHERE started_at < ? AND state = 'resolved'`, events},
+		{`DELETE FROM process_events WHERE last_seen < ? AND active = 0 AND handled_at != 0`, events},
 		{`DELETE FROM notifications WHERE created_at < ? AND status != 'pending'`, events},
 		{`DELETE FROM sessions WHERE expires_at < ?`, 0},
 	}
