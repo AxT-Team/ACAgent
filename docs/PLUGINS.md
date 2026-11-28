@@ -19,6 +19,7 @@
 - **插件 ID 就是插件包的 sha256。** 改动任何一个字节都是另一个插件。
 - **面板只能下发，不能让插件运行。** 每台主机都要由管理员在本机信任一次；插件更新后要重新信任。
 - 所有主机用同一个 Agent 程序，`plugins.enabled` 默认关闭，不开启就和没有这个功能一样。
+- **插件也可以只有页面**，不在主机上运行任何东西：读取面板里已有的数据做分析和展示（见 2.5、3.4）。
 
 ## 2. 使用
 
@@ -115,6 +116,15 @@ Agent 会在 15 秒内启动插件，不需要重启。
 用 `sudo systemctl edit acagent` 写成 drop-in。注意放宽的是整个 Agent 服务，对所有插件都生效。
 官方不替插件放宽任何限制，这一步由主机管理员决定。
 
+### 2.5 允许插件读取面板数据
+
+插件可以在清单里声明它的页面要读取哪些面板数据（主机、指标、监控、告警等）。安装后默认**不允许**；
+管理员在插件的"设置"里看到它要读的内容，确认后才生效，随时可以撤销。更新插件后需要重新允许。
+
+- 只读，按声明的范围放行；通知渠道凭据、API Key、用户、设置、插件管理和一切写操作都不在可声明的范围内。
+- 数据由面板替页面读取，用的是**当前打开页面的用户**的身份，所以只读用户看到的也不会超出他本来能看到的。
+- 页面不能联网，读到的数据留在浏览器里的这个页面中。
+
 ## 3. 开发插件
 
 一个插件是一个 zip 包，根目录有 `plugin.json`，加上要运行的程序（脚本或二进制，语言不限）。
@@ -152,12 +162,15 @@ sha256sum ../hello.zip   # 这就是插件 ID
 | --- | --- | --- |
 | `name` | 是 | 小写字母、数字、连字符，1～40 个字符。面板上同名插件只保留一个版本，也是页面地址 `/plugins/<name>` |
 | `version` | 是 | 最长 32 个字符 |
-| `command` | 是 | 要执行的命令（argv 数组，不经过 shell）。按 `os/arch`、`os`、`*` 的顺序匹配当前平台 |
+| `command` | 有 `page` 时可省略 | 要执行的命令（argv 数组，不经过 shell）。按 `os/arch`、`os`、`*` 的顺序匹配当前平台 |
 | `title` `description` `author` `homepage` | 否 | 显示用。`homepage` 必须是 http(s) 地址 |
 | `mode` | 否 | `interval`（默认）或 `daemon` |
 | `interval_s` | 否 | `interval` 模式的运行间隔，5～86400，默认 60 |
 | `timeout_s` | 否 | 单次运行的超时，1～600，默认 30（不超过间隔） |
 | `page` | 否 | 包内一个 HTML 文件，作为插件在面板里的页面，最大 2 MB |
+| `permissions` | 否 | 页面要读取的面板数据，见 3.4。需要有 `page` |
+
+`command` 和 `page` 至少要有一个。没有 `command` 的插件只有页面：不会下发到主机，也不需要在主机上信任。
 
 包的限制：zip 最大 64 MB，解包后最大 256 MB，最多 2000 个文件；不能有符号链接、绝对路径或 `..`。
 解包出的文件都带可执行权限，不依赖 zip 里记录的权限位。
@@ -197,6 +210,7 @@ sha256sum ../hello.zip   # 这就是插件 ID
     if (!msg || msg.type !== "acagent:data") return;
     // msg.theme   "dark" | "light"
     // msg.plugin  { id, name, title, version }
+    // msg.permissions  当前已被允许的权限，未允许时是 []
     // msg.hosts   [{ agent_id, agent_name, online, state,
     //                report: { ts, ok, data, error } | null }]
     render(msg);
@@ -213,7 +227,50 @@ sha256sum ../hello.zip   # 这就是插件 ID
 `state` 是 `pending`、`disabled`、`rejected`、`downloading`、`untrusted`、`running`、`error` 之一。
 数据变化时面板会再次发送 `acagent:data`。把插件上报的内容写进页面时请用 `textContent`，不要拼 HTML。
 
-### 3.4 发布
+### 3.4 读取面板数据
+
+在 `plugin.json` 里声明权限，页面就可以请面板替它读取数据。完整例子见
+[`examples/plugins/fleet-report`](../examples/plugins/fleet-report)（只有页面的插件，汇总各主机 24 小时的负载）。
+
+| 权限 | 可以读取（都是 GET） |
+| --- | --- |
+| `hosts` | `/api/agents`、`/api/agents/{id}`、`/api/overview` |
+| `metrics` | `/api/agents/{id}/metrics?range=15m\|1h\|6h\|24h\|7d` |
+| `monitors` | `/api/monitors`、`/api/monitors/{id}/results`、`/api/monitors/{id}/latency` |
+| `alerts` | `/api/alerts`、`/api/alert-rules` |
+| `files` | `/api/files`、`/api/files/{id}/results` |
+| `processes` | `/api/processes/hosts`、`/api/processes/hosts/{id}`、`/api/processes/events`、`/api/processes/whitelist` |
+| `groups` | `/api/groups` |
+
+```js
+const pending = new Map();
+let seq = 0;
+function api(path) {
+  return new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    parent.postMessage({ type: "acagent:api", id, path }, "*");
+  });
+}
+window.addEventListener("message", (ev) => {
+  const msg = ev.data;
+  if (msg && msg.type === "acagent:api:result") {
+    const p = pending.get(msg.id);
+    pending.delete(msg.id);
+    if (p) msg.ok ? p.resolve(msg.data) : p.reject(new Error(msg.error));
+  }
+});
+
+const hosts = await api("/api/agents");
+```
+
+- 返回的内容与面板自己的 API 相同，字段见 `web/src/api/types.ts`。
+- 权限未被允许、路径不在声明范围内时，结果是 `{ ok: false, error: "not permitted" }`。
+  先看 `acagent:data` 里的 `permissions` 再决定请求什么。
+- 同时最多 8 个进行中的请求。
+- 只声明真正用到的权限：管理员在允许前会看到完整列表。
+
+### 3.5 发布
 
 把 zip 放到任何能下载的地方，在仓库索引里写上地址和 sha256（见 2.2）。
 建议同时公开源码和构建方式，让使用者可以自己核对 sha256。

@@ -3659,3 +3659,17 @@ a.plugin-card:hover {
     grid-column: 1 / -1;
   }
 }
+
+.plugin-perms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.plugin-perms li {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 12px;
+}

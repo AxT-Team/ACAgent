@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -30,7 +31,11 @@ func TestChannelMigrationKeepsOldRulesNotifying(t *testing.T) {
 		}
 	}
 
-	if _, err := s.db.ExecContext(ctx, migrations[len(migrations)-2]); err != nil { // the channel migration
+	i := slices.IndexFunc(migrations, func(m string) bool { return strings.Contains(m, "UPDATE alert_rules\nSET channel_ids") })
+	if i < 0 {
+		t.Fatal("channel migration not found")
+	}
+	if _, err := s.db.ExecContext(ctx, migrations[i]); err != nil {
 		t.Fatal(err)
 	}
 	rules, err := s.ListAlertRules(ctx)

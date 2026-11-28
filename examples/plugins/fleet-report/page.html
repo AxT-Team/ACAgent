@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #1f2328; background: transparent; }
+  body.dark { color: #e6edf3; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+  th { font-weight: 600; opacity: .7; }
+  .off { opacity: .5; }
+  #note { padding: 8px 12px; opacity: .7; }
+</style>
+<div id="note">正在读取…</div>
+<table hidden id="table">
+  <thead><tr><th>主机</th><th>状态</th><th>24h 平均 CPU</th><th>24h 峰值 CPU</th><th>24h 内存峰值</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+  // This page has no network access. It reads panel data by asking the
+  // console, which answers only for the permissions in plugin.json
+  // ("hosts", "metrics") and only after an administrator allowed them.
+  const pending = new Map();
+  let seq = 0;
+  function api(path) {
+    return new Promise((resolve, reject) => {
+      const id = ++seq;
+      pending.set(id, { resolve, reject });
+      parent.postMessage({ type: "acagent:api", id, path }, "*");
+    });
+  }
+  function cell(text) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    return td;
+  }
+  const pct = (v) => (v === null ? "-" : v.toFixed(1) + "%");
+
+  async function load() {
+    const note = document.getElementById("note");
+    try {
+      const hosts = await api("/api/agents");
+      const rows = [];
+      for (const h of hosts) {
+        const points = await api("/api/agents/" + encodeURIComponent(h.id) + "/metrics?range=24h");
+        const cpu = points.map((p) => p.cpu);
+        const mem = points.map((p) => p.mem_used);
+        const total = h.host_info.mem_total;
+        const tr = document.createElement("tr");
+        if (!h.state.online) tr.className = "off";
+        tr.append(
+          cell(h.name),
+          cell(h.state.online ? "在线" : "离线"),
+          cell(pct(cpu.length ? cpu.reduce((a, b) => a + b, 0) / cpu.length : null)),
+          cell(pct(cpu.length ? Math.max(...cpu) : null)),
+          cell(pct(mem.length && total ? (Math.max(...mem) / total) * 100 : null)),
+        );
+        rows.push(tr);
+      }
+      document.getElementById("rows").replaceChildren(...rows);
+      document.getElementById("table").hidden = false;
+      note.hidden = true;
+    } catch (err) {
+      note.hidden = false;
+      note.textContent = "读取失败：" + err.message;
+    }
+  }
+
+  let granted = null;
+  window.addEventListener("message", (ev) => {
+    const msg = ev.data;
+    if (!msg) return;
+    if (msg.type === "acagent:api:result") {
+      const p = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (p) msg.ok ? p.resolve(msg.data) : p.reject(new Error(msg.error));
+    }
+    if (msg.type === "acagent:data") {
+      document.body.classList.toggle("dark", msg.theme === "dark");
+      // msg.permissions lists what this page may read right now
+      const ok = msg.permissions.includes("hosts") && msg.permissions.includes("metrics");
+      if (ok !== granted) {
+        granted = ok;
+        if (ok) load();
+        else document.getElementById("note").textContent = "管理员还没有允许这个插件读取面板数据。";
+      }
+    }
+  });
+  new ResizeObserver(() => {
+    parent.postMessage({ type: "acagent:height", height: document.body.scrollHeight }, "*");
+  }).observe(document.body);
+  parent.postMessage({ type: "acagent:ready" }, "*");
+</script>

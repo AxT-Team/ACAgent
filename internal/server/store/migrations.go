@@ -308,4 +308,11 @@ CREATE TABLE plugin_reports (
 CREATE INDEX idx_plugin_reports ON plugin_reports (plugin_id, agent_id, id);
 CREATE INDEX idx_plugin_reports_ts ON plugin_reports (ts);
 `,
+	`
+-- permissions: panel data the plugin page asks to read (JSON array);
+-- granted: an administrator allowed it for this exact package
+ALTER TABLE plugins ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE plugins ADD COLUMN granted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE plugins ADD COLUMN panel_only INTEGER NOT NULL DEFAULT 0;
+`,
 }

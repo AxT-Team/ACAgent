@@ -38,3 +38,45 @@ export function targetState(t: PluginTarget): PluginHostState {
 }
 
 export const shortId = (id: string) => id.slice(0, 12);
+
+export const permissionLabel: Record<string, string> = {
+  hosts: "主机列表、主机信息和当前状态",
+  metrics: "主机的历史指标",
+  monitors: "可用性监控及其结果",
+  alerts: "告警规则和告警记录",
+  files: "文件监控及其结果",
+  processes: "进程列表和进程事件",
+  groups: "分组",
+};
+
+// What each permission lets a plugin page read, as GET requests the console
+// makes for it. Nothing else is reachable: no writes, and no users, keys,
+// channels, settings or plugin management.
+const permissionPaths: Record<string, RegExp[]> = {
+  hosts: [/^\/api\/agents$/, /^\/api\/agents\/[^/]+$/, /^\/api\/overview$/],
+  metrics: [/^\/api\/agents\/[^/]+\/metrics$/],
+  monitors: [/^\/api\/monitors$/, /^\/api\/monitors\/[^/]+\/(results|latency)$/],
+  alerts: [/^\/api\/alerts$/, /^\/api\/alert-rules$/],
+  files: [/^\/api\/files$/, /^\/api\/files\/[^/]+\/results$/],
+  processes: [/^\/api\/processes\/(hosts|events|whitelist)$/, /^\/api\/processes\/hosts\/[^/]+$/],
+  groups: [/^\/api\/groups$/],
+};
+
+// bridgePath returns the request path a plugin page may read with the given
+// permissions, or null when it may not.
+export function bridgePath(permissions: string[], raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw.startsWith("/api/") || raw.length > 512) {
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(raw, window.location.origin);
+  } catch {
+    return null;
+  }
+  if (url.origin !== window.location.origin) {
+    return null;
+  }
+  const allowed = permissions.some((p) => permissionPaths[p]?.some((re) => re.test(url.pathname)));
+  return allowed ? url.pathname + url.search : null;
+}

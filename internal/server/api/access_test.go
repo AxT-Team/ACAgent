@@ -28,6 +28,7 @@ type testEnv struct {
 	t       *testing.T
 	handler http.Handler
 	store   *store.Store
+	plugins *plugins.Service
 }
 
 func newEnv(t *testing.T) *testEnv {
@@ -55,7 +56,7 @@ func newEnv(t *testing.T) *testEnv {
 			t.Fatal(err)
 		}
 	}
-	return &testEnv{t: t, handler: srv.Handler(), store: st}
+	return &testEnv{t: t, handler: srv.Handler(), store: st, plugins: pluginSvc}
 }
 
 func (e *testEnv) login(user string) string {

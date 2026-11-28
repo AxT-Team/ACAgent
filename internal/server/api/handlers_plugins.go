@@ -15,7 +15,7 @@ import (
 // riskNotAccepted is returned when a request that installs a plugin or
 // sends one to hosts does not carry the explicit acknowledgement the panel
 // collects. It keeps scripts and API keys from doing either by accident.
-const riskNotAccepted = "插件是第三方程序，会在主机上以 Agent 的权限运行。请求必须带 accept_risk 才能安装或下发插件"
+const riskNotAccepted = "插件是第三方程序：带命令的插件会在主机上以 Agent 的权限运行，带页面的插件可以读取被允许的面板数据。请求必须带 accept_risk 才能安装、下发插件或允许它读取面板数据"
 
 type pluginTarget struct {
 	AgentID        string              `json:"agent_id"`
@@ -167,11 +167,14 @@ func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
 	}
 	before := *p
 	var req struct {
-		Enabled    *bool            `json:"enabled"`
-		AllAgents  *bool            `json:"all_agents"`
-		Agents     *[]string        `json:"agents"`
-		Config     *json.RawMessage `json:"config"`
-		AcceptRisk bool             `json:"accept_risk"`
+		Enabled   *bool            `json:"enabled"`
+		AllAgents *bool            `json:"all_agents"`
+		Agents    *[]string        `json:"agents"`
+		Config    *json.RawMessage `json:"config"`
+		// Granted lets the plugin page read the panel data named by the
+		// plugin's permissions.
+		Granted    *bool `json:"granted"`
+		AcceptRisk bool  `json:"accept_risk"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -200,8 +203,15 @@ func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Config = string(raw)
 	}
-	// sending to more hosts than before needs the acknowledgement
-	if widens(&before, p) && !req.AcceptRisk {
+	if req.Granted != nil {
+		p.Granted = *req.Granted && len(p.Permissions) > 0
+	}
+	if p.PanelOnly {
+		p.Enabled, p.AllAgents, p.Agents = false, false, []string{}
+	}
+	// sending to more hosts than before, or letting the page read panel
+	// data, needs the acknowledgement
+	if (widens(&before, p) || (p.Granted && !before.Granted)) && !req.AcceptRisk {
 		writeError(w, http.StatusBadRequest, riskNotAccepted)
 		return
 	}

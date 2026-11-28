@@ -60,20 +60,33 @@ func TestOpenAndExtract(t *testing.T) {
 
 func TestOpenRejects(t *testing.T) {
 	cases := map[string][]byte{
-		"not a zip":        []byte("hello"),
-		"no manifest":      testZip(t, "run.sh", "x"),
-		"path escape":      testZip(t, ManifestName, manifest, "page.html", "", "../evil", "x"),
-		"absolute path":    testZip(t, ManifestName, manifest, "page.html", "", "/etc/evil", "x"),
-		"missing page":     testZip(t, ManifestName, manifest),
-		"bad name":         testZip(t, ManifestName, `{"name":"Bad Name","version":"1","command":{"*":["x"]}}`),
-		"no command":       testZip(t, ManifestName, `{"name":"demo","version":"1"}`),
-		"bad mode":         testZip(t, ManifestName, `{"name":"demo","version":"1","mode":"x","command":{"*":["x"]}}`),
-		"interval too low": testZip(t, ManifestName, `{"name":"demo","version":"1","interval_s":1,"command":{"*":["x"]}}`),
-		"page escape":      testZip(t, ManifestName, strings.Replace(manifest, "page.html", "../page.html", 1)),
+		"not a zip":              []byte("hello"),
+		"no manifest":            testZip(t, "run.sh", "x"),
+		"path escape":            testZip(t, ManifestName, manifest, "page.html", "", "../evil", "x"),
+		"absolute path":          testZip(t, ManifestName, manifest, "page.html", "", "/etc/evil", "x"),
+		"missing page":           testZip(t, ManifestName, manifest),
+		"bad name":               testZip(t, ManifestName, `{"name":"Bad Name","version":"1","command":{"*":["x"]}}`),
+		"nothing to run or show": testZip(t, ManifestName, `{"name":"demo","version":"1"}`),
+		"unknown permission":     testZip(t, ManifestName, `{"name":"demo","version":"1","page":"p.html","permissions":["users"]}`, "p.html", ""),
+		"repeated permission":    testZip(t, ManifestName, `{"name":"demo","version":"1","page":"p.html","permissions":["hosts","hosts"]}`, "p.html", ""),
+		"permission, no page":    testZip(t, ManifestName, `{"name":"demo","version":"1","command":{"*":["x"]},"permissions":["hosts"]}`),
+		"bad mode":               testZip(t, ManifestName, `{"name":"demo","version":"1","mode":"x","command":{"*":["x"]}}`),
+		"interval too low":       testZip(t, ManifestName, `{"name":"demo","version":"1","interval_s":1,"command":{"*":["x"]}}`),
+		"page escape":            testZip(t, ManifestName, strings.Replace(manifest, "page.html", "../page.html", 1)),
 	}
 	for name, data := range cases {
 		if _, err := Open(data); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestPanelOnlyPlugin(t *testing.T) {
+	pkg, err := Open(testZip(t, ManifestName, `{"name":"report","version":"1","page":"p.html","permissions":["hosts","metrics"]}`, "p.html", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := pkg.Manifest; !m.PanelOnly() || len(m.Permissions) != 2 || m.CommandFor("linux", "amd64") != nil {
+		t.Fatalf("manifest = %+v", m)
 	}
 }

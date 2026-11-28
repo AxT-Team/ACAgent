@@ -17,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -55,7 +56,20 @@ type Manifest struct {
 	Command map[string][]string `json:"command"`
 	// Page is an optional HTML file shown as the plugin's page in the panel.
 	Page string `json:"page"`
+	// Permissions name the panel data the page may read through the
+	// console, see Permissions. Nothing is readable until an administrator
+	// grants them in the panel.
+	Permissions []string `json:"permissions"`
 }
+
+// Permissions are the kinds of panel data a plugin page can ask to read.
+// All of them are read-only; credentials, users, keys and settings have no
+// permission and are never available to a plugin.
+var Permissions = []string{"hosts", "metrics", "monitors", "alerts", "files", "processes", "groups"}
+
+// PanelOnly reports whether the plugin has nothing to run on hosts: it is
+// only a page in the panel.
+func (m *Manifest) PanelOnly() bool { return len(m.Command) == 0 }
 
 var (
 	nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -122,8 +136,8 @@ func (m *Manifest) validate() error {
 	if m.TimeoutS < 1 || m.TimeoutS > 600 {
 		return errors.New("timeout_s must be between 1 and 600")
 	}
-	if len(m.Command) == 0 {
-		return errors.New("command is required")
+	if len(m.Command) == 0 && m.Page == "" {
+		return errors.New("a plugin needs a command, a page, or both")
 	}
 	for platform, argv := range m.Command {
 		if len(argv) == 0 || argv[0] == "" {
@@ -132,6 +146,14 @@ func (m *Manifest) validate() error {
 	}
 	if m.Page != "" && !localPath(m.Page) {
 		return errors.New("page must be a file inside the package")
+	}
+	if len(m.Permissions) > 0 && m.Page == "" {
+		return errors.New("permissions are for the plugin page, but the plugin has no page")
+	}
+	for i, perm := range m.Permissions {
+		if !slices.Contains(Permissions, perm) || slices.Contains(m.Permissions[:i], perm) {
+			return fmt.Errorf("unknown or repeated permission %q", perm)
+		}
 	}
 	return nil
 }

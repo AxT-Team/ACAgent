@@ -99,10 +99,74 @@ func TestPluginInstallAndSendNeedAdminAndAcknowledgement(t *testing.T) {
 		t.Fatalf("plugin page: %d csp=%q", page.Code, csp)
 	}
 
+	// the console may only frame its own pages, so a plugin page cannot
+	// leave by navigating its frame somewhere else
+	if own := page.Result().Header.Get("Content-Security-Policy"); own == "" {
+		t.Fatal("no CSP")
+	}
+	if csp := e.do(admin, "GET", "/api/plugins", "").Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self'") {
+		t.Fatalf("console csp = %q", csp)
+	}
 	if res := e.do(viewer, "GET", "/api/plugins/store", ""); res.Code != http.StatusForbidden {
 		t.Fatalf("viewer store: %d", res.Code)
 	}
 	if res := e.do(admin, "DELETE", path, ""); res.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d", res.Code)
+	}
+}
+
+// A plugin page reads panel data only after an administrator allowed it for
+// that exact package, and a page-only plugin is never sent to hosts.
+func TestPluginPanelPermissionsNeedGrant(t *testing.T) {
+	e := newEnv(t)
+	admin, viewer := e.login("boss"), e.login("guest")
+	ctx := context.Background()
+	if err := e.store.CreateAgent(ctx, "a1", "edge", "", "hash"); err != nil {
+		t.Fatal(err)
+	}
+	build := func(version string) []byte {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		w, _ := zw.Create(plugin.ManifestName)
+		_, _ = w.Write([]byte(`{"name":"report","version":"` + version + `","page":"p.html","permissions":["hosts","metrics"]}`))
+		w, _ = zw.Create("p.html")
+		_, _ = w.Write([]byte("<p>report</p>"))
+		_ = zw.Close()
+		return buf.Bytes()
+	}
+	data := build("1")
+	path := "/api/plugins/" + plugin.ID(data)
+	if res := e.upload(admin, "?accept_risk=1", data); res.Code != http.StatusOK {
+		t.Fatalf("upload: %d %s", res.Code, res.Body)
+	}
+	p, err := e.store.GetPlugin(ctx, plugin.ID(data))
+	if err != nil || p.Granted || !p.PanelOnly || len(p.Permissions) != 2 {
+		t.Fatalf("installed = %+v (%v)", p, err)
+	}
+
+	if res := e.do(admin, "PUT", path, `{"granted":true}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("grant without acknowledgement: %d", res.Code)
+	}
+	if res := e.do(viewer, "PUT", path, `{"granted":true,"accept_risk":true}`); res.Code != http.StatusForbidden {
+		t.Fatalf("viewer grant: %d", res.Code)
+	}
+	if res := e.do(admin, "PUT", path, `{"granted":true,"accept_risk":true,"enabled":true,"all_agents":true}`); res.Code != http.StatusOK {
+		t.Fatalf("grant: %d %s", res.Code, res.Body)
+	}
+	p, _ = e.store.GetPlugin(ctx, p.ID)
+	if !p.Granted || p.Enabled || p.AllAgents {
+		t.Fatalf("after grant = %+v; a page-only plugin has nothing to send", p)
+	}
+	if _, ok := e.plugins.PackageFor("a1", p.ID); ok {
+		t.Fatal("a page-only plugin was offered to a host")
+	}
+
+	// an update is a different package: it starts without the grant
+	next := build("2")
+	if res := e.upload(admin, "?accept_risk=1", next); res.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", res.Code, res.Body)
+	}
+	if p, err := e.store.GetPlugin(ctx, plugin.ID(next)); err != nil || p.Granted {
+		t.Fatalf("updated = %+v (%v)", p, err)
 	}
 }

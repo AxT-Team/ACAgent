@@ -106,7 +106,7 @@ func (s *Service) Reload(ctx context.Context) error {
 
 // Covers reports whether an enabled plugin is sent to the host.
 func Covers(p *store.Plugin, agentID string) bool {
-	return p.Enabled && (p.AllAgents || slices.Contains(p.Agents, agentID))
+	return p.Enabled && !p.PanelOnly && (p.AllAgents || slices.Contains(p.Agents, agentID))
 }
 
 // AddTasks implements monitor.TaskSource.
@@ -152,6 +152,7 @@ func (s *Service) Install(ctx context.Context, data []byte, source string) (*sto
 		ID: pkg.ID, Name: m.Name, Title: m.Title, Version: m.Version, Description: m.Description,
 		Author: m.Author, Homepage: m.Homepage, Mode: m.Mode, IntervalS: m.IntervalS,
 		HasPage: m.Page != "", Size: pkg.Size, Source: source, Agents: []string{},
+		Permissions: append([]string{}, m.Permissions...), PanelOnly: m.PanelOnly(),
 	}
 	tmp := s.packagePath(p.ID) + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {

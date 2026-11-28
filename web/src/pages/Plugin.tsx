@@ -1,4 +1,4 @@
-import { ExternalLink, LockKeyhole, Puzzle, ShieldAlert, Trash2 } from "lucide-react";
+import { Database, ExternalLink, LockKeyhole, Puzzle, ShieldAlert, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -16,7 +16,16 @@ import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
 import { ago, bytes, dateTime } from "../lib/format";
-import { hostStateLabel, hostStateTone, pluginRisk, pluginsSnippet, targetState, trustCommand } from "../lib/plugins";
+import {
+  bridgePath,
+  hostStateLabel,
+  hostStateTone,
+  permissionLabel,
+  pluginRisk,
+  pluginsSnippet,
+  targetState,
+  trustCommand,
+} from "../lib/plugins";
 import { useTheme } from "../lib/theme";
 
 type Tab = "data" | "hosts" | "settings";
@@ -32,7 +41,9 @@ export function PluginPage() {
     return loading ? null : <Navigate to="/plugins" replace />;
   }
   const waiting = plugin.targets.filter((t) => t.state === "untrusted").length;
-  const shown: Tab = plugin.enabled || !isAdmin ? tab : "settings";
+  const needsGrant = plugin.permissions.length > 0 && !plugin.granted;
+  const shown: Tab =
+    plugin.panel_only && tab === "hosts" ? "data" : plugin.panel_only || plugin.enabled || !isAdmin ? tab : "settings";
 
   return (
     <div className="page">
@@ -56,8 +67,10 @@ export function PluginPage() {
       <div className="notice plugin-risk">
         <ShieldAlert size={14} />
         <span>
-          第三方插件，作者“{plugin.author || "未填写"}”（插件自己填写，未经验证）。ACAgent 官方不审核插件， 它在主机上以
-          Agent 服务的权限运行，下面显示的数据和页面都来自插件。
+          第三方插件，作者“{plugin.author || "未填写"}”（插件自己填写，未经验证）。ACAgent 官方不审核插件，
+          {plugin.panel_only
+            ? "这个插件只有页面，不在主机上运行；下面显示的页面来自插件。"
+            : "它在主机上以 Agent 服务的权限运行，下面显示的数据和页面都来自插件。"}
         </span>
       </div>
 
@@ -67,8 +80,10 @@ export function PluginPage() {
           onChange={setTab}
           options={[
             { value: "data", label: "数据" },
-            { value: "hosts", label: "主机", count: plugin.enabled ? plugin.targets.length : 0 },
-            ...(isAdmin ? [{ value: "settings" as const, label: "下发与设置" }] : []),
+            ...(plugin.panel_only
+              ? []
+              : [{ value: "hosts" as const, label: "主机", count: plugin.enabled ? plugin.targets.length : 0 }]),
+            ...(isAdmin ? [{ value: "settings" as const, label: plugin.panel_only ? "设置" : "下发与设置" }] : []),
           ]}
         />
         {plugin.enabled && waiting > 0 && shown !== "hosts" && (
@@ -79,6 +94,15 @@ export function PluginPage() {
         )}
       </div>
 
+      {shown === "data" && needsGrant && (
+        <div className="notice" style={{ marginBottom: 12 }}>
+          <Database size={14} />
+          <span>
+            这个插件的页面想读取面板数据，但还没有被允许，页面可能显示不完整。
+            {isAdmin ? "在“设置”里查看它要读取的内容并决定是否允许。" : "需要管理员在插件设置里允许。"}
+          </span>
+        </div>
+      )}
       {shown === "data" && <DataTab plugin={plugin} />}
       {shown === "hosts" && <HostsTab plugin={plugin} />}
       {shown === "settings" && <SettingsTab key={plugin.id} plugin={plugin} />}
@@ -99,6 +123,9 @@ function notSent(plugin: Plugin) {
 }
 
 function DataTab({ plugin }: { plugin: Plugin }) {
+  if (plugin.panel_only) {
+    return <PluginFrame plugin={plugin} />;
+  }
   if (!plugin.enabled || plugin.targets.length === 0) {
     return notSent(plugin);
   }
@@ -180,19 +207,27 @@ const mock = import.meta.env.DEV && import.meta.env.VITE_MOCK === "1";
 // PluginFrame shows the page a plugin ships. The page is third-party code:
 // it runs in a sandboxed frame with an opaque origin and (by the CSP the
 // server sends with it) no network access, so it has no session and cannot
-// call the API. The console posts the plugin's data to it instead.
+// call the API. The console posts the plugin's data to it instead, and reads
+// panel data for it: only GET requests covered by the permissions the
+// plugin declares, and only once an administrator granted them.
 function PluginFrame({ plugin }: { plugin: Plugin }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const theme = useTheme();
   const [ready, setReady] = useState(0);
   const [height, setHeight] = useState(320);
   const [mockPage, setMockPage] = useState("");
+  const granted = useMemo(() => (plugin.granted ? plugin.permissions : []), [plugin.granted, plugin.permissions]);
+  const permissions = useRef(granted);
+  const inFlight = useRef(0);
+  useEffect(() => {
+    permissions.current = granted;
+  }, [granted]);
 
   useEffect(() => {
     if (mock) {
-      void import("../mock").then((m) => setMockPage(m.mockPluginPage));
+      void import("../mock").then((m) => setMockPage(m.mockPluginPages[plugin.name] ?? ""));
     }
-  }, []);
+  }, [plugin.name]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -206,6 +241,24 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
       if (msg.type === "acagent:height" && typeof msg.height === "number" && Number.isFinite(msg.height)) {
         setHeight(Math.min(Math.max(msg.height, 120), 4000));
       }
+      if (msg.type === "acagent:api") {
+        const { id, path } = e.data as { id?: unknown; path?: unknown };
+        const reply = (result: object) =>
+          frame.current?.contentWindow?.postMessage({ type: "acagent:api:result", id, ...result }, "*");
+        const allowed = bridgePath(permissions.current, path);
+        if (allowed === null) {
+          reply({ ok: false, error: "not permitted" });
+        } else if (inFlight.current >= 8) {
+          reply({ ok: false, error: "too many requests at once" });
+        } else {
+          inFlight.current++;
+          api
+            .get<unknown>(allowed)
+            .then((data) => reply({ ok: true, data }))
+            .catch((err: Error) => reply({ ok: false, error: err.message }))
+            .finally(() => inFlight.current--);
+        }
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -216,6 +269,7 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
       type: "acagent:data",
       theme,
       plugin: { id: plugin.id, name: plugin.name, title: plugin.title, version: plugin.version },
+      permissions: granted,
       hosts: plugin.targets.map((t) => ({
         agent_id: t.agent_id,
         agent_name: t.agent_name,
@@ -383,7 +437,7 @@ function SettingsTab({ plugin }: { plugin: Plugin }) {
     setSaving(true);
     try {
       await api.put(`/api/plugins/${plugin.id}`, {
-        enabled,
+        enabled: enabled && !plugin.panel_only,
         all_agents: all,
         agents: selected,
         config: parsed,
@@ -395,6 +449,37 @@ function SettingsTab({ plugin }: { plugin: Plugin }) {
       toast((err as Error).message, "error");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const setGranted = async (granted: boolean) => {
+    if (granted) {
+      const ok = await confirm({
+        title: `允许 ${plugin.title} 读取面板数据`,
+        message: (
+          <>
+            插件的页面是第三方代码。允许后，任何打开这个页面的用户都会以自己的身份替它读取下面这些数据（只读）：
+            <br />
+            <br />
+            {plugin.permissions.map((p) => permissionLabel[p] ?? p).join("；")}。
+            <br />
+            <br />
+            页面不能联网，也读不到通知渠道凭据、API Key、用户和设置。ACAgent 官方不审核插件，后果由你自己承担。
+          </>
+        ),
+        confirm: "我了解风险，允许",
+        danger: true,
+      });
+      if (!ok) {
+        return;
+      }
+    }
+    try {
+      await api.put(`/api/plugins/${plugin.id}`, { granted, accept_risk: granted });
+      await reload();
+      toast(granted ? "已允许读取面板数据" : "已撤销");
+    } catch (err) {
+      toast((err as Error).message, "error");
     }
   };
 
@@ -417,53 +502,83 @@ function SettingsTab({ plugin }: { plugin: Plugin }) {
 
   return (
     <div className="stack">
-      <Card title="下发" sub="选择哪些主机运行这个插件。下发不等于运行：每台主机还要在本机信任。">
-        <div className="stack">
-          <Switch
-            checked={enabled}
-            onChange={setEnabled}
-            label="下发到主机"
-            hint="关闭后，所有主机会停止并删除这个插件。"
-          />
-          {enabled && (
-            <>
-              <Switch checked={all} onChange={setAll} label="全部主机" hint="包括以后新增的主机。" />
-              {!all && (
-                <FieldBlock label="主机" full>
-                  <CheckList
-                    items={hosts.map((a) => ({
-                      id: a.id,
-                      label: a.name,
-                      meta: a.host_info.features?.plugins ? undefined : "未开启插件",
-                    }))}
-                    value={selected}
-                    onChange={setSelected}
-                    empty="还没有主机"
-                  />
-                </FieldBlock>
-              )}
-            </>
-          )}
-          <Field
-            label="插件配置"
-            hint="一个 JSON 对象，原样交给插件（环境变量 ACAGENT_PLUGIN_CONFIG 指向的文件）。含义由插件决定。"
-            full
-          >
-            <textarea
-              className="textarea mono"
-              rows={5}
-              value={config}
-              onChange={(e) => setConfig(e.target.value)}
-              spellCheck={false}
-            />
-          </Field>
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
-              {widens ? "下发…" : "保存"}
-            </button>
+      {plugin.permissions.length > 0 && (
+        <Card
+          title="读取面板数据"
+          sub="插件声明它的页面要读取这些数据。只读，通过面板转交；更新插件后需要重新允许。"
+          actions={<Badge tone={plugin.granted ? "green" : "amber"}>{plugin.granted ? "已允许" : "未允许"}</Badge>}
+        >
+          <div className="stack">
+            <ul className="plugin-perms">
+              {plugin.permissions.map((p) => (
+                <li key={p}>
+                  <span className="mono">{p}</span>
+                  <span className="text-2">{permissionLabel[p] ?? p}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className={plugin.granted ? "btn" : "btn btn-primary"}
+                onClick={() => void setGranted(!plugin.granted)}
+              >
+                {plugin.granted ? "撤销" : "允许…"}
+              </button>
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+      )}
+
+      {!plugin.panel_only && (
+        <Card title="下发" sub="选择哪些主机运行这个插件。下发不等于运行：每台主机还要在本机信任。">
+          <div className="stack">
+            <Switch
+              checked={enabled}
+              onChange={setEnabled}
+              label="下发到主机"
+              hint="关闭后，所有主机会停止并删除这个插件。"
+            />
+            {enabled && (
+              <>
+                <Switch checked={all} onChange={setAll} label="全部主机" hint="包括以后新增的主机。" />
+                {!all && (
+                  <FieldBlock label="主机" full>
+                    <CheckList
+                      items={hosts.map((a) => ({
+                        id: a.id,
+                        label: a.name,
+                        meta: a.host_info.features?.plugins ? undefined : "未开启插件",
+                      }))}
+                      value={selected}
+                      onChange={setSelected}
+                      empty="还没有主机"
+                    />
+                  </FieldBlock>
+                )}
+              </>
+            )}
+            <Field
+              label="插件配置"
+              hint="一个 JSON 对象，原样交给插件（环境变量 ACAGENT_PLUGIN_CONFIG 指向的文件）。含义由插件决定。"
+              full
+            >
+              <textarea
+                className="textarea mono"
+                rows={5}
+                value={config}
+                onChange={(e) => setConfig(e.target.value)}
+                spellCheck={false}
+              />
+            </Field>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
+                {widens ? "下发…" : "保存"}
+              </button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Card title="插件包">
         <dl className="kv">
@@ -474,7 +589,13 @@ function SettingsTab({ plugin }: { plugin: Plugin }) {
           <dt>作者</dt>
           <dd>{plugin.author || "未填写"}（未验证）</dd>
           <dt>运行方式</dt>
-          <dd>{plugin.mode === "daemon" ? "常驻进程" : `每 ${plugin.interval_s} 秒运行一次`}</dd>
+          <dd>
+            {plugin.panel_only
+              ? "只有页面，不在主机上运行"
+              : plugin.mode === "daemon"
+                ? "常驻进程"
+                : `每 ${plugin.interval_s} 秒运行一次`}
+          </dd>
           <dt>大小</dt>
           <dd>{bytes(plugin.size)}</dd>
           <dt>来源</dt>
@@ -484,7 +605,7 @@ function SettingsTab({ plugin }: { plugin: Plugin }) {
         </dl>
       </Card>
 
-      <Card title="卸载" sub="从面板和所有主机上移除这个插件。">
+      <Card title="卸载" sub={plugin.panel_only ? "从面板移除这个插件。" : "从面板和所有主机上移除这个插件。"}>
         <button type="button" className="btn btn-danger" onClick={() => void remove()}>
           <Trash2 size={14} />
           卸载插件

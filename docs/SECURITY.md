@@ -174,7 +174,20 @@ AmbientCapabilities=CAP_NET_RAW
 - 插件自带的页面是第三方 HTML，在沙箱 iframe 里显示（`sandbox="allow-scripts"`，不含 `allow-same-origin`），
   响应带 `Content-Security-Policy: sandbox allow-scripts; default-src 'none'`：页面没有后台的 Cookie，
   不能调用 API，也不能发起任何网络请求。数据由后台通过 `postMessage` 传给它。
+- 面板自己的 CSP 带 `frame-src 'self'`，插件页面也不能通过把自己的 iframe 跳转到外部地址来带走数据。
 - 插件上报的数据只当作 JSON 保存和显示，单条上限 256 KB。
+
+**插件读取面板数据**
+
+- 插件可以在清单里声明页面要读取的面板数据（`hosts`、`metrics`、`monitors`、`alerts`、`files`、`processes`、`groups`）。
+  安装后默认不允许；管理员在面板里确认后才生效，针对的是这个 sha256，更新后要重新允许。
+- 页面本身仍然没有会话。它通过 `postMessage` 向面板提出请求，面板按已允许的权限核对路径后，
+  用当前用户的会话发起 **GET** 请求并把结果交回。只读用户打开页面时，读到的也是只读用户能看到的。
+- 可声明的范围是固定的白名单，不包含：通知渠道（含凭据）、API Key、用户与会话、设置、插件管理，
+  以及任何写操作。没有声明或没有被允许的路径一律拒绝。
+- 页面不能联网，所以读到的数据不会被页面直接发走。这依赖浏览器对 CSP 和 iframe 沙箱的实现；
+  面板展示的主机名、进程名等对你来说很敏感时，只允许你看过代码的插件。
+- 这是面板里的权限，与主机上的信任无关：允许读取面板数据不会让任何东西在主机上运行。
 
 ## 4. Agent 鉴权
 

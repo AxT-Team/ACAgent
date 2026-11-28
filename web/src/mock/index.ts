@@ -1047,6 +1047,13 @@ const pluginIndex: PluginIndexEntry[] = [
     author: "community/carol",
   },
   {
+    name: "fleet-report",
+    title: "负载报告",
+    version: "1.0.0",
+    description: "只有页面的插件：读取面板里各主机的数据做汇总，不在主机上运行。",
+    author: "community/erin",
+  },
+  {
     name: "smart-disk",
     title: "磁盘 SMART",
     version: "0.2.3",
@@ -1074,6 +1081,7 @@ const pluginList: MockPlugin[] = [
     has_page: true,
   },
 ];
+pluginList.push({ ...pluginFrom(pluginIndex.find((e) => e.name === "fleet-report")!), has_page: true });
 pluginList[0].agents.forEach((id, i) => {
   hostStates[`${pluginList[0].id}:${id}`] = i < 2 ? "running" : "untrusted";
 });
@@ -1089,7 +1097,7 @@ function pluginFrom(e: PluginIndexEntry): MockPlugin {
     homepage: e.homepage,
     mode: "interval",
     interval_s: 60,
-    has_page: false,
+    has_page: e.name === "fleet-report",
     size: e.size,
     source: e.url,
     enabled: false,
@@ -1097,6 +1105,9 @@ function pluginFrom(e: PluginIndexEntry): MockPlugin {
     agents: [],
     config: "{}",
     installed_at: now(),
+    permissions: e.name === "fleet-report" ? ["hosts", "metrics"] : [],
+    granted: false,
+    panel_only: e.name === "fleet-report",
   };
 }
 
@@ -1165,8 +1176,25 @@ function installMock(p: MockPlugin): Plugin {
   return pluginView(p);
 }
 
-// The page the mock "docker" plugin ships; a real one comes from the package.
-export const mockPluginPage = `<!doctype html><meta charset="utf-8">
+// A page-only plugin: it reads the host list through the console.
+const fleetPage = `<!doctype html><meta charset="utf-8">
+<style>body{margin:0;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.25)}th{font-weight:600;opacity:.65}</style>
+<div id="root">管理员还没有允许这个插件读取面板数据。</div><script>
+var seq=0,pending={},ok=false;
+function api(path){return new Promise(function(res,rej){var id=++seq;pending[id]=[res,rej];parent.postMessage({type:"acagent:api",id:id,path:path},"*")})}
+function el(tag,text){var e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+function load(){api("/api/agents").then(function(hosts){var tb=el("table"),hr=el("tr");["主机","状态","CPU 核","内存 GB"].forEach(function(x){hr.append(el("th",x))});tb.append(hr);
+hosts.forEach(function(h){var r=el("tr");[h.name,h.state.online?"在线":"离线",h.host_info.cpu_cores,(h.host_info.mem_total/1073741824).toFixed(1)].forEach(function(x){r.append(el("td",x))});tb.append(r)});
+document.getElementById("root").replaceChildren(tb)},function(e){document.getElementById("root").textContent="读取失败："+e.message})}
+addEventListener("message",function(ev){var m=ev.data;if(!m)return;
+if(m.type==="acagent:api:result"){var p=pending[m.id];delete pending[m.id];if(p)m.ok?p[0](m.data):p[1](new Error(m.error))}
+if(m.type==="acagent:data"){document.body.classList.toggle("dark",m.theme==="dark");var g=m.permissions.indexOf("hosts")>=0;if(g&&!ok)load();ok=g}});
+new ResizeObserver(function(){parent.postMessage({type:"acagent:height",height:document.body.scrollHeight},"*")}).observe(document.body);
+parent.postMessage({type:"acagent:ready"},"*");
+</script>`;
+
+const dockerPage = `<!doctype html><meta charset="utf-8">
 <style>
 body{margin:0;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
 h3{margin:14px 0 6px;font-size:13px}h3:first-child{margin-top:0}
@@ -1185,6 +1213,9 @@ root.append(tb)});
 new ResizeObserver(function(){parent.postMessage({type:"acagent:height",height:document.body.scrollHeight},"*")}).observe(document.body);
 parent.postMessage({type:"acagent:ready"},"*");
 </script>`;
+
+// The pages the mock plugins ship; real ones come from the package.
+export const mockPluginPages: Record<string, string> = { docker: dockerPage, "fleet-report": fleetPage };
 
 function pluginRoute(method: string, p: string, body: unknown): unknown {
   if (p === "/api/plugins") return pluginList.map(pluginView);
@@ -1228,7 +1259,7 @@ function pluginRoute(method: string, p: string, body: unknown): unknown {
       return undefined;
     }
     const b = body as Partial<MockPlugin> & { config?: unknown };
-    Object.assign(pluginList[i], { ...b, config: JSON.stringify(b.config ?? {}) });
+    Object.assign(pluginList[i], b, b.config === undefined ? {} : { config: JSON.stringify(b.config) });
     // pretend the first targeted host gets trusted right away
     const first = pluginView(pluginList[i]).targets.find((t) => t.plugins_enabled && t.online);
     if (first) hostStates[`${r[1]}:${first.agent_id}`] = "running";
