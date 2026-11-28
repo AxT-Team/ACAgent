@@ -17,7 +17,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -26,7 +25,7 @@ const (
 	MaxPackageSize  = 64 << 20
 	MaxUnpackedSize = 256 << 20
 	MaxFiles        = 2000
-	MaxPageSize     = 2 << 20
+	MaxPageSize     = 16 << 20 // any one file served to the panel
 	MaxConfigSize   = 16 << 10
 	MaxReportSize   = 256 << 10
 	MinIntervalS    = 5
@@ -54,18 +53,10 @@ type Manifest struct {
 	// order "os/arch", "os", "*". A first element naming a file in the
 	// package runs that file; anything else is looked up in PATH.
 	Command map[string][]string `json:"command"`
-	// Page is an optional HTML file shown as the plugin's page in the panel.
+	// Page is an optional HTML file shown as the plugin's page in the
+	// panel. It may load any other file of the package by relative URL.
 	Page string `json:"page"`
-	// Permissions name the panel data the page may read through the
-	// console, see Permissions. Nothing is readable until an administrator
-	// grants them in the panel.
-	Permissions []string `json:"permissions"`
 }
-
-// Permissions are the kinds of panel data a plugin page can ask to read.
-// All of them are read-only; credentials, users, keys and settings have no
-// permission and are never available to a plugin.
-var Permissions = []string{"hosts", "metrics", "monitors", "alerts", "files", "processes", "groups"}
 
 // PanelOnly reports whether the plugin has nothing to run on hosts: it is
 // only a page in the panel.
@@ -146,14 +137,6 @@ func (m *Manifest) validate() error {
 	}
 	if m.Page != "" && !localPath(m.Page) {
 		return errors.New("page must be a file inside the package")
-	}
-	if len(m.Permissions) > 0 && m.Page == "" {
-		return errors.New("permissions are for the plugin page, but the plugin has no page")
-	}
-	for i, perm := range m.Permissions {
-		if !slices.Contains(Permissions, perm) || slices.Contains(m.Permissions[:i], perm) {
-			return fmt.Errorf("unknown or repeated permission %q", perm)
-		}
 	}
 	return nil
 }

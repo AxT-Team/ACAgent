@@ -1,8 +1,9 @@
-import { Database, ExternalLink, LockKeyhole, Puzzle, ShieldAlert, Trash2 } from "lucide-react";
+import { ExternalLink, LockKeyhole, Puzzle, Settings2, ShieldAlert, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { Agent, Plugin, PluginTarget } from "../api/types";
+import { pluginPath } from "../components/layout/nav";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { Badge } from "../components/ui/Badge";
@@ -20,92 +21,121 @@ import {
   bridgePath,
   hostStateLabel,
   hostStateTone,
-  permissionLabel,
   pluginRisk,
+  pluginSettingsPath,
   pluginsSnippet,
   targetState,
   trustCommand,
 } from "../lib/plugins";
 import { useTheme } from "../lib/theme";
 
-type Tab = "data" | "hosts" | "settings";
+type Tab = "hosts" | "settings";
 
+function Head({ plugin, children }: { plugin: Plugin; children?: React.ReactNode }) {
+  return (
+    <div className="page-head">
+      <div style={{ minWidth: 0 }}>
+        <h1 className="page-title">
+          {plugin.title} <span className="muted mono plugin-version">{plugin.version}</span>
+        </h1>
+        <p className="page-sub">{plugin.description || "这个插件没有描述。"}</p>
+      </div>
+      <div className="page-actions">
+        {plugin.homepage && (
+          <a className="btn" href={plugin.homepage} target="_blank" rel="noreferrer noopener">
+            <ExternalLink size={14} />
+            主页
+          </a>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// PluginPage is the plugin's own page in the sidebar. A plugin that ships
+// a page gets the whole content area; one without shows its latest reports.
 export function PluginPage() {
   const { name } = useParams();
   const { plugins, loading } = usePlugins();
   const { isAdmin } = useAuth();
   const plugin = plugins.find((p) => p.name === name);
-  const [tab, setTab] = useState<Tab>("data");
+
+  if (!plugin) {
+    return loading ? null : <Navigate to="/plugins" replace />;
+  }
+  if (plugin.has_page) {
+    return <PluginFrame key={plugin.id} plugin={plugin} />;
+  }
+  return (
+    <div className="page">
+      <Head plugin={plugin}>
+        {isAdmin && (
+          <Link className="btn" to={pluginSettingsPath(plugin)}>
+            <Settings2 size={14} />
+            设置
+          </Link>
+        )}
+      </Head>
+      <Reports plugin={plugin} />
+    </div>
+  );
+}
+
+// PluginSettingsPage is reached from the plugin store: where the plugin is
+// sent, how its hosts are doing, and uninstalling it.
+export function PluginSettingsPage() {
+  const { name } = useParams();
+  const { plugins, loading } = usePlugins();
+  const { isAdmin } = useAuth();
+  const plugin = plugins.find((p) => p.name === name);
+  const [tab, setTab] = useState<Tab>("settings");
 
   if (!plugin) {
     return loading ? null : <Navigate to="/plugins" replace />;
   }
   const waiting = plugin.targets.filter((t) => t.state === "untrusted").length;
-  const needsGrant = plugin.permissions.length > 0 && !plugin.granted;
-  const shown: Tab =
-    plugin.panel_only && tab === "hosts" ? "data" : plugin.panel_only || plugin.enabled || !isAdmin ? tab : "settings";
+  const shown: Tab = plugin.panel_only ? "settings" : isAdmin ? tab : "hosts";
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div style={{ minWidth: 0 }}>
-          <h1 className="page-title">
-            {plugin.title} <span className="muted mono plugin-version">{plugin.version}</span>
-          </h1>
-          <p className="page-sub">{plugin.description || "这个插件没有描述。"}</p>
-        </div>
-        <div className="page-actions">
-          {plugin.homepage && (
-            <a className="btn" href={plugin.homepage} target="_blank" rel="noreferrer noopener">
-              <ExternalLink size={14} />
-              主页
-            </a>
-          )}
-        </div>
-      </div>
+      <Head plugin={plugin}>
+        <Link className="btn" to={pluginPath(plugin)}>
+          <Puzzle size={14} />
+          打开插件页面
+        </Link>
+      </Head>
 
       <div className="notice plugin-risk">
         <ShieldAlert size={14} />
         <span>
-          第三方插件，作者“{plugin.author || "未填写"}”（插件自己填写，未经验证）。ACAgent 官方不审核插件，
-          {plugin.panel_only
-            ? "这个插件只有页面，不在主机上运行；下面显示的页面来自插件。"
-            : "它在主机上以 Agent 服务的权限运行，下面显示的数据和页面都来自插件。"}
+          第三方插件，作者“{plugin.author || "未填写"}”（插件自己填写，未经验证）。ACAgent 官方不审核插件。
+          {!plugin.panel_only && "它在主机上以 Agent 服务的权限运行。"}
+          {plugin.has_page && "它的页面可以读取面板里的监控数据并联网。"}
         </span>
       </div>
 
-      <div className="toolbar">
-        <Segmented
-          value={shown}
-          onChange={setTab}
-          options={[
-            { value: "data", label: "数据" },
-            ...(plugin.panel_only
-              ? []
-              : [{ value: "hosts" as const, label: "主机", count: plugin.enabled ? plugin.targets.length : 0 }]),
-            ...(isAdmin ? [{ value: "settings" as const, label: plugin.panel_only ? "设置" : "下发与设置" }] : []),
-          ]}
-        />
-        {plugin.enabled && waiting > 0 && shown !== "hosts" && (
-          <button type="button" className="btn btn-sm" onClick={() => setTab("hosts")}>
-            <LockKeyhole size={13} />
-            {waiting} 台主机待信任
-          </button>
-        )}
-      </div>
-
-      {shown === "data" && needsGrant && (
-        <div className="notice" style={{ marginBottom: 12 }}>
-          <Database size={14} />
-          <span>
-            这个插件的页面想读取面板数据，但还没有被允许，页面可能显示不完整。
-            {isAdmin ? "在“设置”里查看它要读取的内容并决定是否允许。" : "需要管理员在插件设置里允许。"}
-          </span>
+      {!plugin.panel_only && (
+        <div className="toolbar">
+          <Segmented
+            value={shown}
+            onChange={setTab}
+            options={[
+              ...(isAdmin ? [{ value: "settings" as const, label: "下发与设置" }] : []),
+              { value: "hosts" as const, label: "主机", count: plugin.enabled ? plugin.targets.length : 0 },
+            ]}
+          />
+          {plugin.enabled && waiting > 0 && shown !== "hosts" && (
+            <button type="button" className="btn btn-sm" onClick={() => setTab("hosts")}>
+              <LockKeyhole size={13} />
+              {waiting} 台主机待信任
+            </button>
+          )}
         </div>
       )}
-      {shown === "data" && <DataTab plugin={plugin} />}
+
       {shown === "hosts" && <HostsTab plugin={plugin} />}
-      {shown === "settings" && <SettingsTab key={plugin.id} plugin={plugin} />}
+      {shown === "settings" && isAdmin && <SettingsTab key={plugin.id} plugin={plugin} />}
     </div>
   );
 }
@@ -116,21 +146,15 @@ function notSent(plugin: Plugin) {
       <Empty
         icon={<Puzzle size={16} />}
         title={plugin.enabled ? "还没有选择主机" : "插件还没有下发"}
-        hint="在“下发与设置”里选择要运行这个插件的主机。"
+        hint="在插件商店里打开这个插件的设置，选择要运行它的主机。"
       />
     </div>
   );
 }
 
-function DataTab({ plugin }: { plugin: Plugin }) {
-  if (plugin.panel_only) {
-    return <PluginFrame plugin={plugin} />;
-  }
+function Reports({ plugin }: { plugin: Plugin }) {
   if (!plugin.enabled || plugin.targets.length === 0) {
     return notSent(plugin);
-  }
-  if (plugin.has_page) {
-    return <PluginFrame plugin={plugin} />;
   }
   return (
     <div className="plugin-reports">
@@ -204,24 +228,17 @@ function FlatRow({ name, value }: { name: string; value: unknown }) {
 
 const mock = import.meta.env.DEV && import.meta.env.VITE_MOCK === "1";
 
-// PluginFrame shows the page a plugin ships. The page is third-party code:
-// it runs in a sandboxed frame with an opaque origin and (by the CSP the
-// server sends with it) no network access, so it has no session and cannot
-// call the API. The console posts the plugin's data to it instead, and reads
-// panel data for it: only GET requests covered by the permissions the
-// plugin declares, and only once an administrator granted them.
+// PluginFrame gives the content area to the page a plugin ships. The page
+// is third-party code and does what it likes in there, network included,
+// but it runs in a sandboxed frame with an opaque origin: it has no session
+// and cannot call the API. The console posts the plugin's data to it and
+// reads panel data for it, GET only and never credentials (see bridgePath).
 function PluginFrame({ plugin }: { plugin: Plugin }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const theme = useTheme();
   const [ready, setReady] = useState(0);
-  const [height, setHeight] = useState(320);
   const [mockPage, setMockPage] = useState("");
-  const granted = useMemo(() => (plugin.granted ? plugin.permissions : []), [plugin.granted, plugin.permissions]);
-  const permissions = useRef(granted);
   const inFlight = useRef(0);
-  useEffect(() => {
-    permissions.current = granted;
-  }, [granted]);
 
   useEffect(() => {
     if (mock) {
@@ -234,21 +251,17 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
       if (e.source !== frame.current?.contentWindow || typeof e.data !== "object" || e.data === null) {
         return;
       }
-      const msg = e.data as { type?: unknown; height?: unknown };
+      const msg = e.data as { type?: unknown; id?: unknown; path?: unknown };
       if (msg.type === "acagent:ready") {
         setReady((n) => n + 1);
       }
-      if (msg.type === "acagent:height" && typeof msg.height === "number" && Number.isFinite(msg.height)) {
-        setHeight(Math.min(Math.max(msg.height, 120), 4000));
-      }
       if (msg.type === "acagent:api") {
-        const { id, path } = e.data as { id?: unknown; path?: unknown };
         const reply = (result: object) =>
-          frame.current?.contentWindow?.postMessage({ type: "acagent:api:result", id, ...result }, "*");
-        const allowed = bridgePath(permissions.current, path);
+          frame.current?.contentWindow?.postMessage({ type: "acagent:api:result", id: msg.id, ...result }, "*");
+        const allowed = bridgePath(plugin.id, msg.path);
         if (allowed === null) {
           reply({ ok: false, error: "not permitted" });
-        } else if (inFlight.current >= 8) {
+        } else if (inFlight.current >= 16) {
           reply({ ok: false, error: "too many requests at once" });
         } else {
           inFlight.current++;
@@ -262,14 +275,19 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, []);
+  }, [plugin.id]);
 
-  const message = useMemo(
-    () => ({
+  const message = useMemo(() => {
+    let config: unknown = {};
+    try {
+      config = JSON.parse(plugin.config || "{}");
+    } catch {
+      // keep {}
+    }
+    return {
       type: "acagent:data",
       theme,
-      plugin: { id: plugin.id, name: plugin.name, title: plugin.title, version: plugin.version },
-      permissions: granted,
+      plugin: { id: plugin.id, name: plugin.name, title: plugin.title, version: plugin.version, config },
       hosts: plugin.targets.map((t) => ({
         agent_id: t.agent_id,
         agent_name: t.agent_name,
@@ -277,9 +295,8 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
         state: targetState(t),
         report: t.report && { ts: t.report.ts, ok: t.report.ok, data: t.report.data, error: t.report.error },
       })),
-    }),
-    [plugin, theme],
-  );
+    };
+  }, [plugin, theme]);
 
   useEffect(() => {
     if (ready > 0) {
@@ -288,20 +305,18 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
     }
   }, [message, ready]);
 
-  if (mock && !mockPage) {
+  if (mock ? !mockPage : !plugin.page_url) {
     return null;
   }
   return (
-    <div className="card plugin-frame">
-      <iframe
-        ref={frame}
-        title={plugin.title}
-        sandbox="allow-scripts"
-        referrerPolicy="no-referrer"
-        style={{ height }}
-        {...(mock ? { srcDoc: mockPage } : { src: `/api/plugins/${plugin.id}/page` })}
-      />
-    </div>
+    <iframe
+      ref={frame}
+      className="plugin-frame"
+      title={plugin.title}
+      sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
+      referrerPolicy="no-referrer"
+      {...(mock ? { srcDoc: mockPage } : { src: plugin.page_url })}
+    />
   );
 }
 
@@ -452,37 +467,6 @@ function SettingsTab({ plugin }: { plugin: Plugin }) {
     }
   };
 
-  const setGranted = async (granted: boolean) => {
-    if (granted) {
-      const ok = await confirm({
-        title: `允许 ${plugin.title} 读取面板数据`,
-        message: (
-          <>
-            插件的页面是第三方代码。允许后，任何打开这个页面的用户都会以自己的身份替它读取下面这些数据（只读）：
-            <br />
-            <br />
-            {plugin.permissions.map((p) => permissionLabel[p] ?? p).join("；")}。
-            <br />
-            <br />
-            页面不能联网，也读不到通知渠道凭据、API Key、用户和设置。ACAgent 官方不审核插件，后果由你自己承担。
-          </>
-        ),
-        confirm: "我了解风险，允许",
-        danger: true,
-      });
-      if (!ok) {
-        return;
-      }
-    }
-    try {
-      await api.put(`/api/plugins/${plugin.id}`, { granted, accept_risk: granted });
-      await reload();
-      toast(granted ? "已允许读取面板数据" : "已撤销");
-    } catch (err) {
-      toast((err as Error).message, "error");
-    }
-  };
-
   const remove = async () => {
     const ok = await confirm({
       title: `卸载 ${plugin.title}`,
@@ -502,34 +486,6 @@ function SettingsTab({ plugin }: { plugin: Plugin }) {
 
   return (
     <div className="stack">
-      {plugin.permissions.length > 0 && (
-        <Card
-          title="读取面板数据"
-          sub="插件声明它的页面要读取这些数据。只读，通过面板转交；更新插件后需要重新允许。"
-          actions={<Badge tone={plugin.granted ? "green" : "amber"}>{plugin.granted ? "已允许" : "未允许"}</Badge>}
-        >
-          <div className="stack">
-            <ul className="plugin-perms">
-              {plugin.permissions.map((p) => (
-                <li key={p}>
-                  <span className="mono">{p}</span>
-                  <span className="text-2">{permissionLabel[p] ?? p}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="row" style={{ justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className={plugin.granted ? "btn" : "btn btn-primary"}
-                onClick={() => void setGranted(!plugin.granted)}
-              >
-                {plugin.granted ? "撤销" : "允许…"}
-              </button>
-            </div>
-          </div>
-        </Card>
-      )}
-
       {!plugin.panel_only && (
         <Card title="下发" sub="选择哪些主机运行这个插件。下发不等于运行：每台主机还要在本机信任。">
           <div className="stack">

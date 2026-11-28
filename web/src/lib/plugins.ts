@@ -2,7 +2,7 @@ import type { Tone } from "../components/ui/Badge";
 import type { PluginHostState, PluginTarget } from "../api/types";
 
 export const pluginRisk =
-  "插件是第三方程序，ACAgent 官方不审核、不担保。信任后它会在主机上以 Agent 服务的权限运行，没有额外的沙箱：能读取 Agent 能读取的内容、访问网络，并把数据发回面板。只安装你了解来源并愿意承担风险的插件。";
+  "插件是第三方程序，ACAgent 官方不审核、不担保。信任后它会在主机上以 Agent 服务的权限运行，没有额外的沙箱：能读取 Agent 能读取的内容、访问网络，并把数据发回面板。插件自带的页面可以读取面板里的监控数据（不含凭据、API Key 和用户，也不能修改任何东西）并联网，读到的数据可以被发到外部。只安装你了解来源并愿意承担风险的插件。";
 
 export const pluginsSnippet = `plugins:
   enabled: true`;
@@ -39,32 +39,17 @@ export function targetState(t: PluginTarget): PluginHostState {
 
 export const shortId = (id: string) => id.slice(0, 12);
 
-export const permissionLabel: Record<string, string> = {
-  hosts: "主机列表、主机信息和当前状态",
-  metrics: "主机的历史指标",
-  monitors: "可用性监控及其结果",
-  alerts: "告警规则和告警记录",
-  files: "文件监控及其结果",
-  processes: "进程列表和进程事件",
-  groups: "分组",
-};
+// What a plugin page may read through the console: GET requests to the
+// monitoring data. Users, API keys, notification channels (they hold
+// credentials), sessions and other plugins are not on the list, and nothing
+// but GET is ever sent. Path segments are plain characters only, so a path
+// cannot be dressed up (%-encoding, "//", "..") to reach another route.
+const readable =
+  /^\/api\/(overview|agents|monitors|files|processes|alert-rules|alerts|groups|status-theme|channel-types)(\/[A-Za-z0-9._~-]+)*$/;
 
-// What each permission lets a plugin page read, as GET requests the console
-// makes for it. Nothing else is reachable: no writes, and no users, keys,
-// channels, settings or plugin management.
-const permissionPaths: Record<string, RegExp[]> = {
-  hosts: [/^\/api\/agents$/, /^\/api\/agents\/[^/]+$/, /^\/api\/overview$/],
-  metrics: [/^\/api\/agents\/[^/]+\/metrics$/],
-  monitors: [/^\/api\/monitors$/, /^\/api\/monitors\/[^/]+\/(results|latency)$/],
-  alerts: [/^\/api\/alerts$/, /^\/api\/alert-rules$/],
-  files: [/^\/api\/files$/, /^\/api\/files\/[^/]+\/results$/],
-  processes: [/^\/api\/processes\/(hosts|events|whitelist)$/, /^\/api\/processes\/hosts\/[^/]+$/],
-  groups: [/^\/api\/groups$/],
-};
-
-// bridgePath returns the request path a plugin page may read with the given
-// permissions, or null when it may not.
-export function bridgePath(permissions: string[], raw: unknown): string | null {
+// bridgePath returns the request path the page of plugin id may read, or
+// null when it may not.
+export function bridgePath(id: string, raw: unknown): string | null {
   if (typeof raw !== "string" || !raw.startsWith("/api/") || raw.length > 512) {
     return null;
   }
@@ -77,6 +62,8 @@ export function bridgePath(permissions: string[], raw: unknown): string | null {
   if (url.origin !== window.location.origin) {
     return null;
   }
-  const allowed = permissions.some((p) => permissionPaths[p]?.some((re) => re.test(url.pathname)));
-  return allowed ? url.pathname + url.search : null;
+  const ok = readable.test(url.pathname) || url.pathname === `/api/plugins/${id}/reports`;
+  return ok ? url.pathname + url.search : null;
 }
+
+export const pluginSettingsPath = (p: { name: string }) => `/plugins/${p.name}/settings`;

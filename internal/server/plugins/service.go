@@ -4,7 +4,12 @@
 package plugins
 
 import (
+	"archive/zip"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,16 +61,22 @@ type Service struct {
 	log   *slog.Logger
 	http  *http.Client
 
+	secret []byte // keys page tokens, new on every start
+
 	mu      sync.Mutex
 	plugins map[string]*store.Plugin
+	pages   map[string]string // plugin ID -> its page file in the package
 	resync  func(context.Context) error
 }
 
 func New(st *store.Store, dataDir string, log *slog.Logger) *Service {
+	secret := make([]byte, 32)
+	_, _ = rand.Read(secret)
 	return &Service{
 		store: st, dir: filepath.Join(dataDir, "plugins"), log: log,
 		http:    &http.Client{Timeout: fetchTimeout},
 		plugins: map[string]*store.Plugin{},
+		secret:  secret,
 	}
 }
 
@@ -85,10 +96,32 @@ func (s *Service) load(ctx context.Context) error {
 		return err
 	}
 	s.mu.Lock()
+	known := s.pages
+	s.mu.Unlock()
+	// the page file is named by the manifest; a package never changes, so
+	// each one is opened once
+	pages := map[string]string{}
+	for _, p := range list {
+		if !p.HasPage {
+			continue
+		}
+		page, ok := known[p.ID]
+		if !ok {
+			pkg, err := plugin.OpenFile(s.packagePath(p.ID))
+			if err != nil || pkg.ID != p.ID {
+				s.log.Warn("plugin package unreadable, its page is not served", "plugin", p.Name, "err", err)
+				continue
+			}
+			page = pkg.Manifest.Page
+		}
+		pages[p.ID] = page
+	}
+	s.mu.Lock()
 	s.plugins = map[string]*store.Plugin{}
 	for _, p := range list {
 		s.plugins[p.ID] = p
 	}
+	s.pages = pages
 	s.mu.Unlock()
 	return nil
 }
@@ -152,7 +185,7 @@ func (s *Service) Install(ctx context.Context, data []byte, source string) (*sto
 		ID: pkg.ID, Name: m.Name, Title: m.Title, Version: m.Version, Description: m.Description,
 		Author: m.Author, Homepage: m.Homepage, Mode: m.Mode, IntervalS: m.IntervalS,
 		HasPage: m.Page != "", Size: pkg.Size, Source: source, Agents: []string{},
-		Permissions: append([]string{}, m.Permissions...), PanelOnly: m.PanelOnly(),
+		PanelOnly: m.PanelOnly(),
 	}
 	tmp := s.packagePath(p.ID) + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
@@ -180,22 +213,59 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return s.Reload(ctx)
 }
 
-// Page returns the HTML page of an installed plugin.
-func (s *Service) Page(id string) ([]byte, error) {
+// pageToken names a plugin in the URLs its page is served from. The page
+// runs without a session, so the token is what keeps the files from being
+// listed by anyone who merely knows a package ID.
+func (s *Service) pageToken(id string) string {
+	mac := hmac.New(sha256.New, s.secret)
+	mac.Write([]byte(id))
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// PageURL returns where the page of a plugin is served, or "" without one.
+func (s *Service) PageURL(id string) string {
 	s.mu.Lock()
-	p := s.plugins[id]
+	page := s.pages[id]
 	s.mu.Unlock()
-	if p == nil || !p.HasPage {
+	if page == "" {
+		return ""
+	}
+	return "/api/public/plugin/" + s.pageToken(id) + "/" + page
+}
+
+// PageFile returns a file of the package named by a page token.
+func (s *Service) PageFile(token, name string) ([]byte, error) {
+	s.mu.Lock()
+	id := ""
+	for pid := range s.pages {
+		if hmac.Equal([]byte(s.pageToken(pid)), []byte(token)) {
+			id = pid
+		}
+	}
+	s.mu.Unlock()
+	if id == "" {
 		return nil, store.ErrNotFound
 	}
-	pkg, err := plugin.OpenFile(s.packagePath(id))
+	zr, err := zip.OpenReader(s.packagePath(id))
 	if err != nil {
 		return nil, err
 	}
-	if pkg.ID != id {
-		return nil, errors.New("plugin package changed on disk")
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != name || !f.Mode().IsRegular() {
+			continue
+		}
+		if f.UncompressedSize64 > plugin.MaxPageSize {
+			return nil, errors.New("file is too large to serve")
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		defer rc.Close()
+		return io.ReadAll(io.LimitReader(rc, plugin.MaxPageSize))
 	}
-	return pkg.ReadFile(pkg.Manifest.Page, plugin.MaxPageSize)
+	return nil, store.ErrNotFound
 }
 
 // RecordStatus implements gateway.Plugins. Only plugins sent to the host

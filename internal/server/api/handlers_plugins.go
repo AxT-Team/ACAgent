@@ -1,10 +1,13 @@
 package api
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
+	"path"
 	"strconv"
 
 	"github.com/AxT-Team/ACAgent/internal/plugin"
@@ -15,7 +18,7 @@ import (
 // riskNotAccepted is returned when a request that installs a plugin or
 // sends one to hosts does not carry the explicit acknowledgement the panel
 // collects. It keeps scripts and API keys from doing either by accident.
-const riskNotAccepted = "插件是第三方程序：带命令的插件会在主机上以 Agent 的权限运行，带页面的插件可以读取被允许的面板数据。请求必须带 accept_risk 才能安装、下发插件或允许它读取面板数据"
+const riskNotAccepted = "插件是第三方程序：带命令的插件会在主机上以 Agent 的权限运行，带页面的插件可以读取面板数据并联网。请求必须带 accept_risk 才能安装或下发插件"
 
 type pluginTarget struct {
 	AgentID        string              `json:"agent_id"`
@@ -30,6 +33,8 @@ type pluginTarget struct {
 
 type pluginView struct {
 	*store.Plugin
+	// PageURL is where the plugin's page is served for the console to frame.
+	PageURL string         `json:"page_url"`
 	Targets []pluginTarget `json:"targets"`
 }
 
@@ -57,7 +62,7 @@ func (s *Server) listPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []pluginView{}
 	for _, p := range list {
-		v := pluginView{Plugin: p, Targets: []pluginTarget{}}
+		v := pluginView{Plugin: p, PageURL: s.plugins.PageURL(p.ID), Targets: []pluginTarget{}}
 		latest, err := s.store.LatestPluginReports(ctx, p.ID)
 		if err != nil {
 			s.internalError(w, err)
@@ -167,14 +172,11 @@ func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
 	}
 	before := *p
 	var req struct {
-		Enabled   *bool            `json:"enabled"`
-		AllAgents *bool            `json:"all_agents"`
-		Agents    *[]string        `json:"agents"`
-		Config    *json.RawMessage `json:"config"`
-		// Granted lets the plugin page read the panel data named by the
-		// plugin's permissions.
-		Granted    *bool `json:"granted"`
-		AcceptRisk bool  `json:"accept_risk"`
+		Enabled    *bool            `json:"enabled"`
+		AllAgents  *bool            `json:"all_agents"`
+		Agents     *[]string        `json:"agents"`
+		Config     *json.RawMessage `json:"config"`
+		AcceptRisk bool             `json:"accept_risk"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -203,15 +205,11 @@ func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Config = string(raw)
 	}
-	if req.Granted != nil {
-		p.Granted = *req.Granted && len(p.Permissions) > 0
-	}
 	if p.PanelOnly {
 		p.Enabled, p.AllAgents, p.Agents = false, false, []string{}
 	}
-	// sending to more hosts than before, or letting the page read panel
-	// data, needs the acknowledgement
-	if (widens(&before, p) || (p.Granted && !before.Granted)) && !req.AcceptRisk {
+	// sending to more hosts than before needs the acknowledgement
+	if widens(&before, p) && !req.AcceptRisk {
 		writeError(w, http.StatusBadRequest, riskNotAccepted)
 		return
 	}
@@ -276,12 +274,17 @@ func (s *Server) pluginReports(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-// pluginPage serves the HTML page a plugin ships. It is third-party code,
-// so the CSP sandbox gives it an opaque origin (no cookies, no API access)
-// and forbids every network request: the page only gets the data the
-// console posts to it and cannot send that data anywhere.
-func (s *Server) pluginPage(w http.ResponseWriter, r *http.Request) {
-	page, err := s.plugins.Page(r.PathValue("id"))
+// pluginSandbox is sent with every file of a plugin page. The page is
+// third-party code that lays itself out and uses the network as it likes,
+// but the sandbox gives it an opaque origin: it has no session, so it
+// cannot call the API. It reads panel data through the console instead,
+// which only passes on reads (see bridgePath in the frontend).
+const pluginSandbox = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; frame-ancestors 'self'"
+
+// pluginFile serves a file of a plugin package to its page.
+func (s *Server) pluginFile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("path")
+	data, err := s.plugins.PageFile(r.PathValue("token"), name)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			http.NotFound(w, r)
@@ -290,10 +293,26 @@ func (s *Server) pluginPage(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	ctype := mime.TypeByExtension(path.Ext(name))
+	if ctype == "" {
+		ctype = "application/octet-stream"
+	}
 	h := w.Header()
-	h.Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-ancestors 'self'")
+	h.Set("Content-Security-Policy", pluginSandbox)
 	h.Set("X-Frame-Options", "SAMEORIGIN")
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-store")
-	_, _ = w.Write(page)
+	h.Set("Content-Type", ctype)
+	h.Set("Cache-Control", "private, max-age=300")
+	_, _ = w.Write(data)
+}
+
+//go:embed plugin-sdk.js
+var pluginSDK []byte
+
+// pluginSDKFile serves the helper a plugin page can load to talk to the
+// console.
+func (s *Server) pluginSDKFile(w http.ResponseWriter, _ *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "text/javascript; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	_, _ = w.Write(pluginSDK)
 }

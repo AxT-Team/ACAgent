@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
-  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #1f2328; background: transparent; }
+  body { margin: 0; padding: 32px 40px; font: 14px/1.5 system-ui, sans-serif; color: #1f2328; background: transparent; }
   body.dark { color: #e6edf3; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
@@ -41,8 +41,5 @@
     }
   });
   // Tell the console how tall the page is whenever its content changes.
-  new ResizeObserver(() => {
-    parent.postMessage({ type: "acagent:height", height: document.body.scrollHeight }, "*");
-  }).observe(document.body);
   parent.postMessage({ type: "acagent:ready" }, "*");
 </script>

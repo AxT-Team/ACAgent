@@ -67,9 +67,6 @@ func TestOpenRejects(t *testing.T) {
 		"missing page":           testZip(t, ManifestName, manifest),
 		"bad name":               testZip(t, ManifestName, `{"name":"Bad Name","version":"1","command":{"*":["x"]}}`),
 		"nothing to run or show": testZip(t, ManifestName, `{"name":"demo","version":"1"}`),
-		"unknown permission":     testZip(t, ManifestName, `{"name":"demo","version":"1","page":"p.html","permissions":["users"]}`, "p.html", ""),
-		"repeated permission":    testZip(t, ManifestName, `{"name":"demo","version":"1","page":"p.html","permissions":["hosts","hosts"]}`, "p.html", ""),
-		"permission, no page":    testZip(t, ManifestName, `{"name":"demo","version":"1","command":{"*":["x"]},"permissions":["hosts"]}`),
 		"bad mode":               testZip(t, ManifestName, `{"name":"demo","version":"1","mode":"x","command":{"*":["x"]}}`),
 		"interval too low":       testZip(t, ManifestName, `{"name":"demo","version":"1","interval_s":1,"command":{"*":["x"]}}`),
 		"page escape":            testZip(t, ManifestName, strings.Replace(manifest, "page.html", "../page.html", 1)),
@@ -82,11 +79,11 @@ func TestOpenRejects(t *testing.T) {
 }
 
 func TestPanelOnlyPlugin(t *testing.T) {
-	pkg, err := Open(testZip(t, ManifestName, `{"name":"report","version":"1","page":"p.html","permissions":["hosts","metrics"]}`, "p.html", ""))
+	pkg, err := Open(testZip(t, ManifestName, `{"name":"report","version":"1","page":"p.html"}`, "p.html", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := pkg.Manifest; !m.PanelOnly() || len(m.Permissions) != 2 || m.CommandFor("linux", "amd64") != nil {
+	if m := pkg.Manifest; !m.PanelOnly() || m.CommandFor("linux", "amd64") != nil {
 		t.Fatalf("manifest = %+v", m)
 	}
 }

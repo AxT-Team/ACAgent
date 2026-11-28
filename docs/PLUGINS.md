@@ -46,8 +46,9 @@ plugins:
 ### 2.2 在面板里安装和下发
 
 1. **插件商店**：从插件仓库安装，或上传一个 zip 包。安装只是把包保存在面板上。
-2. 安装后侧边栏 **Plugins** 分类下出现这个插件的页面。在"下发与设置"里选择主机并下发。
-3. "主机"页会显示每台主机的状态和要执行的信任命令。
+2. 在插件商店里点开已安装的插件，进入它的设置：选择主机并下发、填写配置、卸载。
+3. 设置里的"主机"页会显示每台主机的状态和要执行的信任命令。
+4. 侧边栏 **Plugins** 分类下是这个插件自己的页面，整个内容区都交给插件。
 
 安装、上传、下发都只有管理员可以操作，每一步都会提示风险。
 
@@ -116,14 +117,18 @@ Agent 会在 15 秒内启动插件，不需要重启。
 用 `sudo systemctl edit acagent` 写成 drop-in。注意放宽的是整个 Agent 服务，对所有插件都生效。
 官方不替插件放宽任何限制，这一步由主机管理员决定。
 
-### 2.5 允许插件读取面板数据
+### 2.5 插件页面能做什么
 
-插件可以在清单里声明它的页面要读取哪些面板数据（主机、指标、监控、告警等）。安装后默认**不允许**；
-管理员在插件的"设置"里看到它要读的内容，确认后才生效，随时可以撤销。更新插件后需要重新允许。
+带页面的插件装上后，它的页面占据面板的整个内容区，布局和内容都由插件自己决定。
 
-- 只读，按声明的范围放行；通知渠道凭据、API Key、用户、设置、插件管理和一切写操作都不在可声明的范围内。
-- 数据由面板替页面读取，用的是**当前打开页面的用户**的身份，所以只读用户看到的也不会超出他本来能看到的。
-- 页面不能联网，读到的数据留在浏览器里的这个页面中。
+- 页面可以**联网**：加载外部的脚本、样式、图片，调用外部接口。
+- 页面可以**读取面板里的监控数据**（主机、指标、监控、告警、文件、进程、分组、状态页），不需要逐项授权。
+  用的是当前打开页面的用户的身份。
+- 页面**不能写**：不能调用面板的任何修改接口，也拿不到登录会话。
+- 页面**读不到**通知渠道（含凭据）、API Key、用户、偏好设置和其他插件。
+
+也就是说，一个带页面的插件可以把它读到的监控数据发到外部。主机名、进程名、监控地址对你来说敏感时，
+只安装你信得过的插件。
 
 ## 3. 开发插件
 
@@ -168,7 +173,6 @@ sha256sum ../hello.zip   # 这就是插件 ID
 | `interval_s` | 否 | `interval` 模式的运行间隔，5～86400，默认 60 |
 | `timeout_s` | 否 | 单次运行的超时，1～600，默认 30（不超过间隔） |
 | `page` | 否 | 包内一个 HTML 文件，作为插件在面板里的页面，最大 2 MB |
-| `permissions` | 否 | 页面要读取的面板数据，见 3.4。需要有 `page` |
 
 `command` 和 `page` 至少要有一个。没有 `command` 的插件只有页面：不会下发到主机，也不需要在主机上信任。
 
@@ -200,75 +204,64 @@ sha256sum ../hello.zip   # 这就是插件 ID
 
 没有 `page` 的插件，面板用通用视图显示每台主机最新的一条 JSON。
 
-有 `page` 时，面板在沙箱 iframe 里显示这个 HTML。页面**没有网络访问**：不能加载外部脚本、样式、图片，
-不能调用任何接口，所有东西都要内联在这一个文件里（图片可以用 `data:`）。数据通过 `postMessage` 得到：
+有 `page` 时，侧边栏里这个插件的页面就是你的 HTML，占据整个内容区，面板不加标题和边距。
+它就是一个普通网页：
+
+- 包里的其他文件用相对地址引用（`<script src="app.js">`、`<link href="css/style.css">`、图片、字体），
+  可以分目录，单个文件上限 16 MB。
+- 可以联网：用 CDN 上的库、调用外部接口都可以。
+- 可以用表单、弹窗、下载，可以打开新窗口。
+
+唯一的边界是：页面在一个沙箱 iframe 里，没有面板的登录会话，不能直接请求面板的 API，
+`localStorage`、Cookie 这类按来源保存的存储也不可用。面板的数据通过下面的 `window.acagent` 读取，只能读。
 
 ```html
+<script src="/api/public/plugin-sdk.js"></script>
 <script>
-  window.addEventListener("message", (ev) => {
-    const msg = ev.data;
-    if (!msg || msg.type !== "acagent:data") return;
+  // 面板推送的数据，变化时会再次调用
+  acagent.onData((msg) => {
     // msg.theme   "dark" | "light"
-    // msg.plugin  { id, name, title, version }
-    // msg.permissions  当前已被允许的权限，未允许时是 []
+    // msg.plugin  { id, name, title, version, config }
     // msg.hosts   [{ agent_id, agent_name, online, state,
     //                report: { ts, ok, data, error } | null }]
     render(msg);
   });
-  // 页面高度变化时告诉面板
-  new ResizeObserver(() => {
-    parent.postMessage({ type: "acagent:height", height: document.body.scrollHeight }, "*");
-  }).observe(document.body);
-  // 准备好接收数据
-  parent.postMessage({ type: "acagent:ready" }, "*");
 </script>
 ```
 
 `state` 是 `pending`、`disabled`、`rejected`、`downloading`、`untrusted`、`running`、`error` 之一。
-数据变化时面板会再次发送 `acagent:data`。把插件上报的内容写进页面时请用 `textContent`，不要拼 HTML。
+`config` 是管理员在面板里填的配置。把上报的内容写进页面时请用 `textContent`，不要拼 HTML。
 
 ### 3.4 读取面板数据
 
-在 `plugin.json` 里声明权限，页面就可以请面板替它读取数据。完整例子见
+`acagent.get(path)` 请面板替页面发一个 GET 请求，返回 Promise。完整例子见
 [`examples/plugins/fleet-report`](../examples/plugins/fleet-report)（只有页面的插件，汇总各主机 24 小时的负载）。
 
-| 权限 | 可以读取（都是 GET） |
-| --- | --- |
-| `hosts` | `/api/agents`、`/api/agents/{id}`、`/api/overview` |
-| `metrics` | `/api/agents/{id}/metrics?range=15m\|1h\|6h\|24h\|7d` |
-| `monitors` | `/api/monitors`、`/api/monitors/{id}/results`、`/api/monitors/{id}/latency` |
-| `alerts` | `/api/alerts`、`/api/alert-rules` |
-| `files` | `/api/files`、`/api/files/{id}/results` |
-| `processes` | `/api/processes/hosts`、`/api/processes/hosts/{id}`、`/api/processes/events`、`/api/processes/whitelist` |
-| `groups` | `/api/groups` |
-
 ```js
-const pending = new Map();
-let seq = 0;
-function api(path) {
-  return new Promise((resolve, reject) => {
-    const id = ++seq;
-    pending.set(id, { resolve, reject });
-    parent.postMessage({ type: "acagent:api", id, path }, "*");
-  });
-}
-window.addEventListener("message", (ev) => {
-  const msg = ev.data;
-  if (msg && msg.type === "acagent:api:result") {
-    const p = pending.get(msg.id);
-    pending.delete(msg.id);
-    if (p) msg.ok ? p.resolve(msg.data) : p.reject(new Error(msg.error));
-  }
-});
-
-const hosts = await api("/api/agents");
+const hosts = await acagent.get("/api/agents");
+const points = await acagent.get("/api/agents/" + hosts[0].id + "/metrics?range=24h");
 ```
 
+可以读的路径：
+
+| 数据 | 路径 |
+| --- | --- |
+| 主机与概览 | `/api/overview`、`/api/agents`、`/api/agents/{id}`、`/api/agents/{id}/metrics?range=15m\|1h\|6h\|24h\|7d` |
+| 监控 | `/api/monitors`、`/api/monitors/{id}/results`、`/api/monitors/{id}/latency` |
+| 告警 | `/api/alerts`、`/api/alert-rules` |
+| 文件 | `/api/files`、`/api/files/{id}/results` |
+| 进程 | `/api/processes/config`、`/api/processes/hosts`、`/api/processes/hosts/{id}`、`/api/processes/events`、`/api/processes/whitelist` |
+| 分组与状态页 | `/api/groups`、`/api/groups/{id}/status`、`/api/groups/{id}/latency`、`/api/status-theme` |
+| 本插件的上报记录 | `/api/plugins/{本插件 id}/reports?agent_id=…` |
+
 - 返回的内容与面板自己的 API 相同，字段见 `web/src/api/types.ts`。
-- 权限未被允许、路径不在声明范围内时，结果是 `{ ok: false, error: "not permitted" }`。
-  先看 `acagent:data` 里的 `permissions` 再决定请求什么。
-- 同时最多 8 个进行中的请求。
-- 只声明真正用到的权限：管理员在允许前会看到完整列表。
+- 只有 GET。通知渠道、API Key、用户、偏好设置、其他插件不能读，结果是 `not permitted`。
+- 用的是当前打开页面的用户的身份。
+- 同时最多 16 个进行中的请求。
+
+不想用这个脚本也可以直接用 `postMessage`：向 `parent` 发 `{type: "acagent:ready"}` 后会收到
+`{type: "acagent:data", …}`；发 `{type: "acagent:api", id, path}` 会收到
+`{type: "acagent:api:result", id, ok, data | error}`。
 
 ### 3.5 发布
 

@@ -15,7 +15,7 @@ import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
 import { bytes } from "../lib/format";
-import { pluginRisk, shortId } from "../lib/plugins";
+import { pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
 
 type Tab = "installed" | "store";
 
@@ -68,7 +68,7 @@ export function PluginsPage() {
   const done = async (p: Plugin, replaced: boolean) => {
     await reload();
     toast(replaced ? `${p.title} 已更新到 ${p.version}，主机需要重新信任` : `已安装 ${p.title}`);
-    navigate(pluginPath(p));
+    navigate(pluginSettingsPath(p));
   };
 
   const install = async (e: PluginIndexEntry) => {
@@ -182,7 +182,9 @@ export function PluginsPage() {
               icon={<Puzzle size={16} />}
               title={plugins.length === 0 ? "还没有安装插件" : "没有匹配的插件"}
               hint={
-                plugins.length === 0 ? "从商店安装，或上传一个插件包。安装后每个插件在侧边栏有自己的页面。" : undefined
+                plugins.length === 0
+                  ? "从商店安装，或上传一个插件包。安装后每个插件在侧边栏有自己的页面，设置在这里。"
+                  : undefined
               }
             />
           </div>
@@ -192,11 +194,13 @@ export function PluginsPage() {
               const running = p.targets.filter((t) => t.state === "running").length;
               const waiting = p.targets.filter((t) => t.state === "untrusted").length;
               return (
-                <Link key={p.id} to={pluginPath(p)} className="plugin-card">
+                <Link key={p.id} to={isAdmin ? pluginSettingsPath(p) : pluginPath(p)} className="plugin-card">
                   <PluginHead title={p.title} version={p.version} author={p.author} />
                   <p className="plugin-desc">{p.description || "没有描述"}</p>
                   <div className="plugin-foot">
-                    {!p.enabled ? (
+                    {p.panel_only ? (
+                      <Badge>只有页面</Badge>
+                    ) : !p.enabled ? (
                       <Badge>未下发</Badge>
                     ) : (
                       <>

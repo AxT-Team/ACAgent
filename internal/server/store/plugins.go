@@ -31,11 +31,6 @@ type Plugin struct {
 	Agents      []string `json:"agents"`
 	Config      string   `json:"config"` // JSON passed to the plugin
 	InstalledAt int64    `json:"installed_at"`
-	// Permissions is the panel data the plugin page asks to read. The
-	// console only serves it once Granted is set, which is per package: an
-	// update starts ungranted.
-	Permissions []string `json:"permissions"`
-	Granted     bool     `json:"granted"`
 	// PanelOnly plugins have nothing to run on hosts.
 	PanelOnly bool `json:"panel_only"`
 }
@@ -58,13 +53,13 @@ type PluginReport struct {
 	DurationMs uint32          `json:"duration_ms"`
 }
 
-const pluginCols = `id, name, title, version, description, author, homepage, mode, interval_s, has_page, size, source, enabled, all_agents, agents, config, installed_at, permissions, granted, panel_only`
+const pluginCols = `id, name, title, version, description, author, homepage, mode, interval_s, has_page, size, source, enabled, all_agents, agents, config, installed_at, panel_only`
 
 func scanPlugin(row interface{ Scan(...any) error }) (*Plugin, error) {
 	p := &Plugin{}
-	var agents, perms string
+	var agents string
 	err := row.Scan(&p.ID, &p.Name, &p.Title, &p.Version, &p.Description, &p.Author, &p.Homepage, &p.Mode, &p.IntervalS,
-		&p.HasPage, &p.Size, &p.Source, &p.Enabled, &p.AllAgents, &agents, &p.Config, &p.InstalledAt, &perms, &p.Granted, &p.PanelOnly)
+		&p.HasPage, &p.Size, &p.Source, &p.Enabled, &p.AllAgents, &agents, &p.Config, &p.InstalledAt, &p.PanelOnly)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -74,10 +69,6 @@ func scanPlugin(row interface{ Scan(...any) error }) (*Plugin, error) {
 	_ = json.Unmarshal([]byte(agents), &p.Agents)
 	if p.Agents == nil {
 		p.Agents = []string{}
-	}
-	_ = json.Unmarshal([]byte(perms), &p.Permissions)
-	if p.Permissions == nil {
-		p.Permissions = []string{}
 	}
 	return p, nil
 }
@@ -118,8 +109,6 @@ func (s *Store) InstallPlugin(ctx context.Context, p *Plugin) (replaced string, 
 		p.Enabled, p.AllAgents, p.Agents, p.Config = old.Enabled, old.AllAgents, old.Agents, old.Config
 		if old.ID != p.ID {
 			replaced = old.ID
-		} else {
-			p.Granted = old.Granted
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM plugins WHERE id = ?`, old.ID); err != nil {
 			return "", err
@@ -130,15 +119,11 @@ func (s *Store) InstallPlugin(ctx context.Context, p *Plugin) (replaced string, 
 	if p.Agents == nil {
 		p.Agents = []string{}
 	}
-	if p.Permissions == nil {
-		p.Permissions = []string{}
-	}
 	agents, _ := json.Marshal(p.Agents)
-	perms, _ := json.Marshal(p.Permissions)
 	p.InstalledAt = nowMs()
-	_, err = tx.ExecContext(ctx, `INSERT INTO plugins (`+pluginCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err = tx.ExecContext(ctx, `INSERT INTO plugins (`+pluginCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.Name, p.Title, p.Version, p.Description, p.Author, p.Homepage, p.Mode, p.IntervalS,
-		p.HasPage, p.Size, p.Source, p.Enabled, p.AllAgents, string(agents), p.Config, p.InstalledAt, string(perms), p.Granted, p.PanelOnly)
+		p.HasPage, p.Size, p.Source, p.Enabled, p.AllAgents, string(agents), p.Config, p.InstalledAt, p.PanelOnly)
 	if err != nil {
 		return "", err
 	}
@@ -148,8 +133,8 @@ func (s *Store) InstallPlugin(ctx context.Context, p *Plugin) (replaced string, 
 // UpdatePluginTargets saves where a plugin runs and its config.
 func (s *Store) UpdatePluginTargets(ctx context.Context, p *Plugin) error {
 	agents, _ := json.Marshal(p.Agents)
-	res, err := s.db.ExecContext(ctx, `UPDATE plugins SET enabled = ?, all_agents = ?, agents = ?, config = ?, granted = ? WHERE id = ?`,
-		p.Enabled, p.AllAgents, string(agents), p.Config, p.Granted, p.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE plugins SET enabled = ?, all_agents = ?, agents = ?, config = ? WHERE id = ?`,
+		p.Enabled, p.AllAgents, string(agents), p.Config, p.ID)
 	if err != nil {
 		return err
 	}

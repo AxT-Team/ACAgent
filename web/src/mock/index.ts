@@ -1105,9 +1105,8 @@ function pluginFrom(e: PluginIndexEntry): MockPlugin {
     agents: [],
     config: "{}",
     installed_at: now(),
-    permissions: e.name === "fleet-report" ? ["hosts", "metrics"] : [],
-    granted: false,
     panel_only: e.name === "fleet-report",
+    page_url: "",
   };
 }
 
@@ -1178,10 +1177,10 @@ function installMock(p: MockPlugin): Plugin {
 
 // A page-only plugin: it reads the host list through the console.
 const fleetPage = `<!doctype html><meta charset="utf-8">
-<style>body{margin:0;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
+<style>body{margin:0;padding:32px 40px;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.25)}th{font-weight:600;opacity:.65}</style>
-<div id="root">管理员还没有允许这个插件读取面板数据。</div><script>
-var seq=0,pending={},ok=false;
+<div id="root">读取中…</div><script>
+var seq=0,pending={};
 function api(path){return new Promise(function(res,rej){var id=++seq;pending[id]=[res,rej];parent.postMessage({type:"acagent:api",id:id,path:path},"*")})}
 function el(tag,text){var e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
 function load(){api("/api/agents").then(function(hosts){var tb=el("table"),hr=el("tr");["主机","状态","CPU 核","内存 GB"].forEach(function(x){hr.append(el("th",x))});tb.append(hr);
@@ -1189,14 +1188,13 @@ hosts.forEach(function(h){var r=el("tr");[h.name,h.state.online?"在线":"离线
 document.getElementById("root").replaceChildren(tb)},function(e){document.getElementById("root").textContent="读取失败："+e.message})}
 addEventListener("message",function(ev){var m=ev.data;if(!m)return;
 if(m.type==="acagent:api:result"){var p=pending[m.id];delete pending[m.id];if(p)m.ok?p[0](m.data):p[1](new Error(m.error))}
-if(m.type==="acagent:data"){document.body.classList.toggle("dark",m.theme==="dark");var g=m.permissions.indexOf("hosts")>=0;if(g&&!ok)load();ok=g}});
-new ResizeObserver(function(){parent.postMessage({type:"acagent:height",height:document.body.scrollHeight},"*")}).observe(document.body);
-parent.postMessage({type:"acagent:ready"},"*");
+if(m.type==="acagent:data")document.body.classList.toggle("dark",m.theme==="dark")});
+parent.postMessage({type:"acagent:ready"},"*");load();
 </script>`;
 
 const dockerPage = `<!doctype html><meta charset="utf-8">
 <style>
-body{margin:0;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
+body{margin:0;padding:32px 40px;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
 h3{margin:14px 0 6px;font-size:13px}h3:first-child{margin-top:0}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.25)}
 th{font-weight:600;opacity:.65}.off{opacity:.55}
@@ -1210,7 +1208,6 @@ if(!d)return;var tb=el("table"),hr=el("tr");["容器","状态","CPU %","内存 M
 d.containers.forEach(function(c){var r=el("tr");[c.name,c.state,c.cpu_pct,c.mem_mb,c.restarts].forEach(function(x){r.append(el("td",x))});tb.append(r)});
 root.append(tb)});
 });
-new ResizeObserver(function(){parent.postMessage({type:"acagent:height",height:document.body.scrollHeight},"*")}).observe(document.body);
 parent.postMessage({type:"acagent:ready"},"*");
 </script>`;
 

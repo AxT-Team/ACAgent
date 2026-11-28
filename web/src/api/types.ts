@@ -549,11 +549,10 @@ export interface Plugin {
   agents: string[];
   config: string;
   installed_at: number;
-  // panel data the plugin page asks to read, and whether an admin allowed it
-  permissions: string[];
-  granted: boolean;
   // nothing to run on hosts, only a page
   panel_only: boolean;
+  // where the page is served, "" without one
+  page_url: string;
   targets: PluginTarget[];
 }
 
