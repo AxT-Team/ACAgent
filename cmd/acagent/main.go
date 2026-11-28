@@ -17,6 +17,9 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "plugin" {
+		os.Exit(pluginCommand(os.Args[2:]))
+	}
 	configPath := flag.String("config", "/etc/acagent/config.yaml", "config file path")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()

@@ -19,6 +19,7 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
 	"github.com/AxT-Team/ACAgent/internal/server/notify"
+	"github.com/AxT-Team/ACAgent/internal/server/plugins"
 	"github.com/AxT-Team/ACAgent/internal/server/procmon"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 )
@@ -38,11 +39,15 @@ func newEnv(t *testing.T) *testEnv {
 	t.Cleanup(func() { _ = st.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := hub.New()
+	pluginSvc := plugins.New(st, t.TempDir(), log)
+	if err := pluginSvc.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	static := fstest.MapFS{
 		"index.html":    {Data: []byte("<!doctype html><html><head></head><body></body></html>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	}
-	srv := New(&config.Config{}, st, h, monitor.New(st, h, nil, log), files.New(st, log), procmon.New(st, log),
+	srv := New(&config.Config{}, st, h, monitor.New(st, h, nil, log), files.New(st, log), procmon.New(st, log), pluginSvc,
 		auth.NewManager(st, false, nil), notify.NewWorker(st, log), static, log)
 	ctx := context.Background()
 	for _, u := range []struct{ name, role string }{{"boss", store.RoleAdmin}, {"guest", store.RoleViewer}} {

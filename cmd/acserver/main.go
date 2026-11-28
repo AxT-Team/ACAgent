@@ -24,6 +24,7 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
 	"github.com/AxT-Team/ACAgent/internal/server/notify"
+	"github.com/AxT-Team/ACAgent/internal/server/plugins"
 	"github.com/AxT-Team/ACAgent/internal/server/procmon"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 	"github.com/AxT-Team/ACAgent/web"
@@ -115,7 +116,13 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	fileWatches := files.New(st, log.With("module", "files"))
 	processes := procmon.New(st, log.With("module", "processes"))
 	monitors.AddSource(fileWatches)
+	pluginSvc := plugins.New(st, cfg.DataDir, log.With("module", "plugins"))
 	monitors.AddSource(processes)
+	monitors.AddSource(pluginSvc)
+	pluginSvc.SetResync(monitors.Resync)
+	if err := pluginSvc.Start(ctx); err != nil {
+		return err
+	}
 	fileWatches.SetResync(monitors.Resync)
 	processes.SetResync(monitors.Resync)
 	if err := processes.Start(ctx); err != nil {
@@ -133,11 +140,12 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	go maintenance(ctx, cfg, st, log.With("module", "maintenance"))
 
 	secureCookie := strings.HasPrefix(cfg.PublicURL, "https://")
-	apiServer := api.New(cfg, st, h, monitors, fileWatches, processes, auth.NewManager(st, secureCookie, cfg.AllowedOrigins), notifier, web.Dist(), log.With("module", "api"))
-	gw := gateway.New(st, h, monitors, fileWatches, processes, cfg.Agent.ReportIntervalS, apiServer.ClientIP, log.With("module", "gateway"))
+	apiServer := api.New(cfg, st, h, monitors, fileWatches, processes, pluginSvc, auth.NewManager(st, secureCookie, cfg.AllowedOrigins), notifier, web.Dist(), log.With("module", "api"))
+	gw := gateway.New(st, h, monitors, fileWatches, processes, pluginSvc, cfg.Agent.ReportIntervalS, apiServer.ClientIP, log.With("module", "gateway"))
 
 	mux := http.NewServeMux()
 	mux.Handle("/agent/ws", gw)
+	mux.HandleFunc("GET /agent/plugins/{id}", gw.ServePackage)
 	mux.Handle("/", apiServer.Handler())
 
 	srv := &http.Server{

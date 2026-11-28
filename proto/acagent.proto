@@ -16,6 +16,8 @@ message Envelope {
     Ping ping = 5;
     FileReports file_reports = 6;
     ProcessSnapshot processes = 7;
+    PluginStatus plugin_status = 8;
+    PluginReport plugin_report = 9;
 
     // Server -> Agent
     HelloAck hello_ack = 16;
@@ -65,6 +67,7 @@ message AgentFeatures {
   repeated string file_roots = 2;  // 允许统计的目录（deep.files.allow_paths）
   bool processes = 3;
   bool process_cmdline = 4;        // 是否上报命令行
+  bool plugins = 5;                // 是否允许加载插件（plugins.enabled）
 }
 
 message MetricsReport {
@@ -176,6 +179,35 @@ message ProcessGroup {
   string cmdline = 12;               // 仅本地开启 include_cmdline 时上报，已脱敏并截断
 }
 
+// Agent 上每个被下发插件的状态。Server 每次下发 TaskSync、以及状态变化时上报。
+message PluginStatus {
+  uint64 seq = 1;
+  repeated PluginState plugins = 2;
+}
+
+message PluginState {
+  string id = 1;                     // 插件包的 sha256（十六进制）
+  // disabled   本地未开启 plugins.enabled
+  // rejected   超出本地数量 / 体积上限
+  // downloading 正在下载
+  // untrusted  已下载，等待在主机上执行 acagent plugin trust
+  // running    已信任并运行
+  // error      下载、校验、解包或启动失败
+  string state = 2;
+  string error = 3;                  // 截断到 256 字节
+}
+
+// 插件的一次输出。data 是插件自己定义的 JSON 文档，Agent 不解析。
+message PluginReport {
+  uint64 seq = 1;
+  string plugin_id = 2;
+  int64 ts_unix_ms = 3;
+  bool ok = 4;
+  bytes data = 5;                    // <= 256 KB
+  string error = 6;                  // 截断到 1 KB
+  uint32 duration_ms = 7;
+}
+
 // ---------- Server -> Agent ----------
 
 message HelloAck {
@@ -194,6 +226,17 @@ message TaskSync {
   repeated ProbeTask tasks = 2;
   repeated FileTask file_tasks = 3;
   ProcessWatch process_watch = 4;    // 为空表示 Server 不需要进程列表
+  repeated PluginTask plugins = 5;   // 希望该主机运行的插件；本地未信任的不会运行
+}
+
+// 插件只按内容寻址：Agent 下载后校验 sha256，并且只运行在主机上被
+// acagent plugin trust 信任过的 id。Server 无法让未信任的插件运行。
+message PluginTask {
+  string id = 1;                     // 插件包的 sha256（十六进制）
+  string name = 2;
+  string version = 3;
+  uint64 size = 4;                   // 插件包字节数
+  string config = 5;                 // 传给插件的 JSON 配置，<= 16 KB
 }
 
 // 统计一个文件或目录的大小和数量。只读取元数据，不打开文件内容，

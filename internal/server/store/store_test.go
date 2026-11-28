@@ -30,7 +30,7 @@ func TestChannelMigrationKeepsOldRulesNotifying(t *testing.T) {
 		}
 	}
 
-	if _, err := s.db.ExecContext(ctx, migrations[len(migrations)-1]); err != nil {
+	if _, err := s.db.ExecContext(ctx, migrations[len(migrations)-2]); err != nil { // the channel migration
 		t.Fatal(err)
 	}
 	rules, err := s.ListAlertRules(ctx)

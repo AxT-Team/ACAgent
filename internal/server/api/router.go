@@ -22,6 +22,7 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
 	"github.com/AxT-Team/ACAgent/internal/server/notify"
+	"github.com/AxT-Team/ACAgent/internal/server/plugins"
 	"github.com/AxT-Team/ACAgent/internal/server/procmon"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 )
@@ -35,6 +36,7 @@ type Server struct {
 	monitors *monitor.Service
 	files    *files.Service
 	procs    *procmon.Service
+	plugins  *plugins.Service
 	auth     *auth.Manager
 	notifier *notify.Worker
 	static   fs.FS
@@ -43,8 +45,8 @@ type Server struct {
 	throttle *auth.Throttle                    // password guessing
 }
 
-func New(cfg *config.Config, st *store.Store, h *hub.Hub, m *monitor.Service, f *files.Service, p *procmon.Service, a *auth.Manager, n *notify.Worker, static fs.FS, log *slog.Logger) *Server {
-	return &Server{cfg: cfg, store: st, hub: h, monitors: m, files: f, procs: p, auth: a, notifier: n, static: static, log: log, throttle: auth.NewThrottle()}
+func New(cfg *config.Config, st *store.Store, h *hub.Hub, m *monitor.Service, f *files.Service, p *procmon.Service, pl *plugins.Service, a *auth.Manager, n *notify.Worker, static fs.FS, log *slog.Logger) *Server {
+	return &Server{cfg: cfg, store: st, hub: h, monitors: m, files: f, procs: p, plugins: pl, auth: a, notifier: n, static: static, log: log, throttle: auth.NewThrottle()}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -100,6 +102,16 @@ func (s *Server) Handler() http.Handler {
 	route("GET /api/processes/events", s.listProcessEvents)
 	route("POST /api/processes/events/handle", s.handleProcessEvents)
 	route("POST /api/processes/events/{id}/allow", s.allowProcessEvent)
+
+	route("GET /api/plugins", s.listPlugins)
+	route("GET /api/plugins/store", s.pluginStore)
+	route("PUT /api/plugins/store", s.setPluginStore)
+	route("POST /api/plugins/install", s.installPlugin)
+	route("POST /api/plugins/upload", s.uploadPlugin)
+	route("PUT /api/plugins/{id}", s.updatePlugin)
+	route("DELETE /api/plugins/{id}", s.deletePlugin)
+	route("GET /api/plugins/{id}/reports", s.pluginReports)
+	route("GET /api/plugins/{id}/page", s.pluginPage)
 
 	route("GET /api/alert-rules", s.listRules)
 	route("POST /api/alert-rules", s.saveRule)
@@ -158,7 +170,8 @@ var (
 		"POST /api/agents/{id}/boost": true, // faster reporting while a host page is open
 	}
 	adminReads = map[string]bool{
-		"GET /api/users": true,
+		"GET /api/users":         true,
+		"GET /api/plugins/store": true, // makes the server fetch the index
 	}
 )
 

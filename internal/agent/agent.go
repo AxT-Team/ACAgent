@@ -11,6 +11,7 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/agent/collector"
 	"github.com/AxT-Team/ACAgent/internal/agent/config"
 	"github.com/AxT-Team/ACAgent/internal/agent/filewatch"
+	"github.com/AxT-Team/ACAgent/internal/agent/plugins"
 	"github.com/AxT-Team/ACAgent/internal/agent/prober"
 	"github.com/AxT-Team/ACAgent/internal/agent/procwatch"
 	"github.com/AxT-Team/ACAgent/internal/agent/transport"
@@ -32,6 +33,7 @@ type Agent struct {
 	prober    *prober.Scheduler
 	files     *filewatch.Scheduler
 	procs     *procwatch.Watcher
+	plugins   *plugins.Manager
 
 	mu            sync.Mutex
 	interval      time.Duration
@@ -65,6 +67,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.fileLoop(ctx)
 	go a.procs.Run(ctx)
 	go a.processLoop(ctx)
+	a.plugins = plugins.New(a.cfg.Plugins, a.cfg.Server, a.version, a.log.With("module", "plugins"))
+	go a.plugins.Run(ctx)
+	go a.pluginLoop(ctx)
 
 	client := transport.New(a.cfg.Server, a.buf, a, a.version, a.log.With("module", "transport"))
 	client.Run(ctx)
@@ -171,6 +176,21 @@ func (a *Agent) processLoop(ctx context.Context) {
 	}
 }
 
+func (a *Agent) pluginLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case st := <-a.plugins.Status():
+			st.Seq = a.buf.NextSeq()
+			a.buf.Push(st.Seq, &pb.Envelope{Body: &pb.Envelope_PluginStatus{PluginStatus: st}})
+		case rep := <-a.plugins.Reports():
+			rep.Seq = a.buf.NextSeq()
+			a.buf.Push(rep.Seq, &pb.Envelope{Body: &pb.Envelope_PluginReport{PluginReport: rep}})
+		}
+	}
+}
+
 // features tells the server which deep monitoring items are enabled
 // locally, so the panel can explain missing data.
 func (a *Agent) features() *pb.AgentFeatures {
@@ -179,6 +199,7 @@ func (a *Agent) features() *pb.AgentFeatures {
 		Files:          d.Files.Enabled,
 		Processes:      d.Processes.Enabled,
 		ProcessCmdline: d.Processes.Enabled && d.Processes.IncludeCmdline,
+		Plugins:        a.cfg.Plugins.Enabled,
 	}
 	if d.Files.Enabled {
 		f.FileRoots = d.Files.AllowPaths
@@ -217,6 +238,7 @@ func (a *Agent) OnTaskSync(sync *pb.TaskSync) {
 	a.prober.Sync(sync)
 	a.files.Sync(sync.GetFileTasks())
 	a.procs.SetWatch(sync.GetProcessWatch())
+	a.plugins.Sync(sync.GetPlugins())
 }
 
 func (a *Agent) OnSetReportInterval(m *pb.SetReportInterval) {

@@ -46,12 +46,21 @@ type ProcessReports interface {
 	Record(ctx context.Context, agentID string, memTotal uint64, snap *pb.ProcessSnapshot)
 }
 
+// Plugins serves plugin packages to the hosts they are sent to and consumes
+// what plugins report.
+type Plugins interface {
+	PackageFor(agentID, id string) (path string, ok bool)
+	RecordStatus(ctx context.Context, agentID string, st *pb.PluginStatus)
+	RecordReport(ctx context.Context, agentID string, r *pb.PluginReport)
+}
+
 type Gateway struct {
 	store          *store.Store
 	hub            *hub.Hub
 	tasks          Tasks
 	files          FileReports
 	procs          ProcessReports
+	plugins        Plugins
 	reportInterval uint32
 	clientIP       func(*http.Request) string
 	log            *slog.Logger
@@ -65,10 +74,10 @@ type Gateway struct {
 	sessions sync.WaitGroup
 }
 
-func New(st *store.Store, h *hub.Hub, tasks Tasks, files FileReports, procs ProcessReports, reportInterval uint32, clientIP func(*http.Request) string, log *slog.Logger) *Gateway {
+func New(st *store.Store, h *hub.Hub, tasks Tasks, files FileReports, procs ProcessReports, plugins Plugins, reportInterval uint32, clientIP func(*http.Request) string, log *slog.Logger) *Gateway {
 	base, stop := context.WithCancel(context.Background())
 	return &Gateway{
-		store: st, hub: h, tasks: tasks, files: files, procs: procs, reportInterval: reportInterval, clientIP: clientIP, log: log,
+		store: st, hub: h, tasks: tasks, files: files, procs: procs, plugins: plugins, reportInterval: reportInterval, clientIP: clientIP, log: log,
 		base: base, stop: stop,
 	}
 }
@@ -150,6 +159,29 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	log.Info("agent disconnected", "err", err)
 }
 
+// ServePackage lets an agent download a plugin package that is currently
+// sent to it. The agent checks the SHA-256 itself and runs nothing that
+// was not trusted on its host.
+func (g *Gateway) ServePackage(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	agent, err := g.store.AgentByTokenHash(r.Context(), HashToken(token))
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	path, ok := g.plugins.PackageFor(agent.ID, r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	http.ServeFile(w, r, path)
+}
+
 func (g *Gateway) serve(ctx context.Context, c *conn, agent *store.Agent, remoteIP string, log *slog.Logger) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -201,6 +233,14 @@ func (g *Gateway) serve(ctx context.Context, c *conn, agent *store.Agent, remote
 		case *pb.Envelope_Processes:
 			lastSeq = g.sequenced(ctx, agent.ID, lastSeq, body.Processes.GetSeq(), c, func() {
 				g.procs.Record(ctx, agent.ID, info.MemTotal, body.Processes)
+			})
+		case *pb.Envelope_PluginStatus:
+			lastSeq = g.sequenced(ctx, agent.ID, lastSeq, body.PluginStatus.GetSeq(), c, func() {
+				g.plugins.RecordStatus(ctx, agent.ID, body.PluginStatus)
+			})
+		case *pb.Envelope_PluginReport:
+			lastSeq = g.sequenced(ctx, agent.ID, lastSeq, body.PluginReport.GetSeq(), c, func() {
+				g.plugins.RecordReport(ctx, agent.ID, body.PluginReport)
 			})
 		case *pb.Envelope_Ping:
 			g.hub.Touch(agent.ID)
@@ -342,6 +382,7 @@ func hostInfoFromProto(h *pb.HostInfo) store.HostInfo {
 		DiskTotal: h.GetDiskTotal(), BootTime: h.GetBootTimeUnix(),
 		Features: store.AgentFeatures{
 			Files: f.GetFiles(), FileRoots: roots, Processes: f.GetProcesses(), ProcessCmdline: f.GetProcessCmdline(),
+			Plugins: f.GetPlugins(),
 		},
 	}
 }

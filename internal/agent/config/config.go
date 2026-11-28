@@ -19,6 +19,32 @@ type Config struct {
 	Probes  Probes  `yaml:"probes"`
 	Deep    Deep    `yaml:"deep"`
 	Buffer  Buffer  `yaml:"buffer"`
+	Plugins Plugins `yaml:"plugins"`
+}
+
+// Plugins controls whether this host runs plugins sent by the server. Off
+// by default. When on, a plugin still only runs after it has been trusted
+// on this host with "acagent plugin trust <id>".
+type Plugins struct {
+	Enabled bool `yaml:"enabled"`
+	// Dir holds downloaded packages, their unpacked copies and plugin data.
+	Dir string `yaml:"dir"`
+	// TrustFile lists the trusted package IDs. Keep it where the agent's
+	// own user cannot write.
+	TrustFile    string `yaml:"trust_file"`
+	MaxPlugins   int    `yaml:"max_plugins"`
+	MaxPackageMB int    `yaml:"max_package_mb"`
+}
+
+func defaultPluginPaths() (dir, trustFile string) {
+	if runtime.GOOS == "windows" {
+		base := os.Getenv("ProgramData")
+		if base == "" {
+			base = `C:\ProgramData`
+		}
+		return filepath.Join(base, "acagent", "plugins"), filepath.Join(base, "acagent", "trusted-plugins")
+	}
+	return "/var/lib/acagent/plugins", "/etc/acagent/trusted-plugins"
 }
 
 type Server struct {
@@ -129,6 +155,19 @@ func (c *Config) applyDefaults() {
 	if c.Deep.Processes.MinInterval <= 0 {
 		c.Deep.Processes.MinInterval = 30 * time.Second
 	}
+	dir, trustFile := defaultPluginPaths()
+	if c.Plugins.Dir == "" {
+		c.Plugins.Dir = dir
+	}
+	if c.Plugins.TrustFile == "" {
+		c.Plugins.TrustFile = trustFile
+	}
+	if c.Plugins.MaxPlugins <= 0 {
+		c.Plugins.MaxPlugins = 20
+	}
+	if c.Plugins.MaxPackageMB <= 0 || c.Plugins.MaxPackageMB > 64 {
+		c.Plugins.MaxPackageMB = 64
+	}
 	if c.Buffer.MaxAge <= 0 {
 		c.Buffer.MaxAge = 30 * time.Minute
 	}
@@ -149,6 +188,9 @@ func (c *Config) validate() error {
 	}
 	if c.Report.Interval < time.Second || c.Report.Interval > time.Minute {
 		return errors.New("report.interval must be between 1s and 60s")
+	}
+	if !filepath.IsAbs(c.Plugins.Dir) || !filepath.IsAbs(c.Plugins.TrustFile) {
+		return errors.New("plugins.dir and plugins.trust_file must be absolute paths")
 	}
 	return c.Deep.validate()
 }

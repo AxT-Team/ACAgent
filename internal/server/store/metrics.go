@@ -144,6 +144,7 @@ func (s *Store) Prune(ctx context.Context, raw, minute, results, files, events t
 		{`DELETE FROM metrics_1m WHERE ts < ?`, minute},
 		{`DELETE FROM monitor_results WHERE ts < ?`, results},
 		{`DELETE FROM file_results WHERE ts < ?`, files},
+		{`DELETE FROM plugin_reports WHERE ts < ?`, results},
 		{`DELETE FROM alert_events WHERE started_at < ? AND state = 'resolved'`, events},
 		{`DELETE FROM process_events WHERE last_seen < ? AND active = 0 AND handled_at != 0`, events},
 		{`DELETE FROM notifications WHERE created_at < ? AND status != 'pending'`, events},

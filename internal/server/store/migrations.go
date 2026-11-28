@@ -264,4 +264,48 @@ UPDATE alert_rules
 SET channel_ids = (SELECT COALESCE(json_group_array(id), '[]') FROM (SELECT id FROM channels ORDER BY id))
 WHERE channel_ids IN ('', '[]', 'null');
 `,
+	`
+-- id is the SHA-256 of the plugin package
+CREATE TABLE plugins (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	title TEXT NOT NULL,
+	version TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	author TEXT NOT NULL DEFAULT '',
+	homepage TEXT NOT NULL DEFAULT '',
+	mode TEXT NOT NULL,
+	interval_s INTEGER NOT NULL,
+	has_page INTEGER NOT NULL DEFAULT 0,
+	size INTEGER NOT NULL,
+	source TEXT NOT NULL DEFAULT '',
+	enabled INTEGER NOT NULL DEFAULT 0,
+	all_agents INTEGER NOT NULL DEFAULT 0,
+	agents TEXT NOT NULL DEFAULT '[]',
+	config TEXT NOT NULL DEFAULT '',
+	installed_at INTEGER NOT NULL
+);
+
+CREATE TABLE plugin_states (
+	plugin_id TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+	agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+	state TEXT NOT NULL,
+	error TEXT NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL,
+	PRIMARY KEY (plugin_id, agent_id)
+);
+
+CREATE TABLE plugin_reports (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	plugin_id TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+	agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+	ts INTEGER NOT NULL,
+	ok INTEGER NOT NULL,
+	data TEXT NOT NULL DEFAULT '',
+	error TEXT NOT NULL DEFAULT '',
+	duration_ms INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_plugin_reports ON plugin_reports (plugin_id, agent_id, id);
+CREATE INDEX idx_plugin_reports_ts ON plugin_reports (ts);
+`,
 }

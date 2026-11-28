@@ -30,6 +30,7 @@ type AgentFeatures struct {
 	FileRoots      []string `json:"file_roots"`
 	Processes      bool     `json:"processes"`
 	ProcessCmdline bool     `json:"process_cmdline"`
+	Plugins        bool     `json:"plugins"`
 }
 
 type Agent struct {

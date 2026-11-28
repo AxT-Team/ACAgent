@@ -29,6 +29,12 @@ type noProcs struct{}
 
 func (noProcs) Record(context.Context, string, uint64, *pb.ProcessSnapshot) {}
 
+type noPlugins struct{}
+
+func (noPlugins) PackageFor(string, string) (string, bool)               { return "", false }
+func (noPlugins) RecordStatus(context.Context, string, *pb.PluginStatus) {}
+func (noPlugins) RecordReport(context.Context, string, *pb.PluginReport) {}
+
 func TestShutdownClosesAgentSessions(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {
@@ -40,7 +46,7 @@ func TestShutdownClosesAgentSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	gw := New(st, hub.New(), noTasks{}, noTasks{}, noProcs{}, 5, func(*http.Request) string { return "127.0.0.1" }, log)
+	gw := New(st, hub.New(), noTasks{}, noTasks{}, noProcs{}, noPlugins{}, 5, func(*http.Request) string { return "127.0.0.1" }, log)
 	srv := httptest.NewServer(gw)
 	defer srv.Close()
 
