@@ -27,15 +27,21 @@
 | Agent → Server | `ProbeResults` | 探测结果（可批量） |
 | Agent → Server | `FileReports` | 文件统计结果（可批量，仅本地开启 `deep.files` 时） |
 | Agent → Server | `ProcessSnapshot` | 进程列表（仅本地开启 `deep.processes` 时） |
+| Agent → Server | `PluginStatus` | 每个下发插件在本机的状态（未开启、待信任、运行中等） |
+| Agent → Server | `PluginReport` | 已信任插件输出的一条 JSON 数据 |
 | Agent → Server | `Ping` | 心跳 |
 | Server → Agent | `HelloAck` | 返回服务器时间、上报间隔、任务版本、续传起点 |
 | Server → Agent | `Ack` | 确认已持久化到某个 seq |
-| Server → Agent | `TaskSync` | 全量下发该 Agent 需要执行的探测任务、文件统计任务和进程上报间隔 |
+| Server → Agent | `TaskSync` | 全量下发该 Agent 需要执行的探测任务、文件统计任务、进程上报间隔和插件列表 |
 | Server → Agent | `SetReportInterval` | 临时调整上报间隔 |
 | Server → Agent | `Pong` | 心跳响应 |
 
 **Server → Agent 方向只有上面 5 种消息**，都是固定结构的数据。协议中不存在、以后也不会加入
 "执行命令""打开终端""传输文件""升级程序"之类的消息类型。Agent 收到未知类型的消息直接丢弃并记录日志。
+
+插件不改变这一点：`TaskSync.plugins` 只列出插件包的 sha256、名称、大小和配置。插件包由 Agent 用自己的 token
+从 `GET /agent/plugins/{sha256}` 下载（Server 只向被分配了该插件的 Agent 提供），校验 sha256 后保存；
+是否运行由主机本地的信任文件决定，协议里没有能让它运行的消息。见 [PLUGINS.md](./PLUGINS.md)。
 
 ## 3. 可靠投递
 

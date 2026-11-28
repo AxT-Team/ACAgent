@@ -1,4 +1,17 @@
-import { Activity, BellRing, Boxes, FolderSearch, LayoutGrid, ScanEye, Send, Server, Settings } from "lucide-react";
+import {
+  Activity,
+  BellRing,
+  Boxes,
+  FolderSearch,
+  LayoutGrid,
+  Puzzle,
+  ScanEye,
+  Send,
+  Server,
+  Settings,
+  Store,
+} from "lucide-react";
+import type { Plugin } from "../../api/types";
 
 export interface NavEntry {
   to: string;
@@ -7,7 +20,12 @@ export interface NavEntry {
   end?: boolean;
 }
 
-export const navGroups: { label: string; items: NavEntry[] }[] = [
+export interface NavGroup {
+  label: string;
+  items: NavEntry[];
+}
+
+const groups: NavGroup[] = [
   {
     label: "Workspace",
     items: [
@@ -34,4 +52,19 @@ export const navGroups: { label: string; items: NavEntry[] }[] = [
   },
 ];
 
-export const navItems = navGroups.flatMap((g) => g.items);
+export const pluginPath = (p: Pick<Plugin, "name">) => `/plugins/${p.name}`;
+
+// navGroups adds the Plugins group: the store, then one page per installed
+// plugin.
+export function navGroups(plugins: Plugin[]): NavGroup[] {
+  const pluginGroup: NavGroup = {
+    label: "Plugins",
+    items: [
+      { to: "/plugins", label: "插件商店", icon: Store, end: true },
+      ...plugins.map((p) => ({ to: pluginPath(p), label: p.title, icon: Puzzle })),
+    ],
+  };
+  return [groups[0], pluginGroup, ...groups.slice(1)];
+}
+
+export const navItems = (plugins: Plugin[]) => navGroups(plugins).flatMap((g) => g.items);

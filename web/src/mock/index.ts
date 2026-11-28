@@ -24,6 +24,10 @@ import type {
   StatusGroup,
   StatusTheme,
   User,
+  Plugin,
+  PluginHostState,
+  PluginIndexEntry,
+  PluginTarget,
 } from "../api/types";
 
 const GB = 1024 ** 3;
@@ -315,6 +319,7 @@ function makeAgent(s: HostSeed, i: number): MockAgent {
       file_roots: s.os === "linux" && i % 4 !== 3 ? ["/var/log", "/var/cache"] : null,
       processes: s.os === "linux" && i % 5 !== 4,
       process_cmdline: i % 2 === 0,
+      plugins: s.os === "linux" && i % 3 !== 2,
     },
   };
   const lastSeen = s.online ? now() : now() - 3 * 3600_000;
@@ -523,14 +528,19 @@ function mockLatency(list: MockMonitor[], range: string): LatencyData {
   const [span, base] = latencyRanges[range] ?? latencyRanges["24h"];
   const step = Math.max(base, ...list.map((m) => m.seed.interval * 1000));
   const last = Math.floor(now() / step);
-  const times = Array.from({ length: Math.floor(span / step) }, (_, i) => (last - Math.floor(span / step) + 1 + i) * step);
+  const times = Array.from(
+    { length: Math.floor(span / step) },
+    (_, i) => (last - Math.floor(span / step) + 1 + i) * step,
+  );
   return {
     step,
     times,
     series: list.map((m) => {
       const s = m.seed;
       const checks = times.map(() => Math.max(1, Math.round(step / (s.interval * 1000))));
-      const failed = checks.map((c) => (rand() < (1 - s.okRate) * 3 ? Math.max(1, Math.round(c * between(0.1, 1))) : 0));
+      const failed = checks.map((c) =>
+        rand() < (1 - s.okRate) * 3 ? Math.max(1, Math.round(c * between(0.1, 1))) : 0,
+      );
       const avg = times.map((t, i) => {
         if (s.type === "push" || failed[i] === checks[i]) return null;
         const wave = 1 + 0.18 * Math.sin(t / (5 * 3600e3) + m.monitor.id);
@@ -1009,12 +1019,234 @@ let nextId = 100;
 const PREFS_KEY = "acagent.mock.prefs";
 const prefs: Record<string, unknown> = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
 
+// --- plugins ---------------------------------------------------------------
+
+const sha = (seed: string) =>
+  Array.from({ length: 64 }, (_, i) => ((seed.charCodeAt(i % seed.length) * (i + 7)) % 16).toString(16)).join("");
+
+const pluginIndex: PluginIndexEntry[] = [
+  {
+    name: "docker",
+    title: "Docker 容器",
+    version: "0.4.1",
+    description: "列出容器的状态、重启次数和 CPU / 内存占用。需要 Agent 能访问 docker.sock。",
+    author: "community/alice",
+  },
+  {
+    name: "openai-usage",
+    title: "OpenAI 接口用量",
+    version: "1.2.0",
+    description: "定期调用兼容 OpenAI 的接口，记录可用性、延迟和账户余额。",
+    author: "community/bob",
+  },
+  {
+    name: "nginx-status",
+    title: "Nginx 状态",
+    version: "0.9.0",
+    description: "读取 stub_status，上报活动连接数和每秒请求数。",
+    author: "community/carol",
+  },
+  {
+    name: "smart-disk",
+    title: "磁盘 SMART",
+    version: "0.2.3",
+    description: "通过 smartctl 读取磁盘健康状态、温度和已用寿命。",
+    author: "community/dave",
+  },
+].map((e) => ({
+  ...e,
+  homepage: `https://github.com/example/acagent-plugin-${e.name}`,
+  url: `https://plugins.example.com/${e.name}-${e.version}.zip`,
+  sha256: sha(e.name + e.version),
+  size: 20_000 + e.name.length * 9_000,
+}));
+
+let pluginIndexURL = "https://plugins.example.com/index.json";
+
+type MockPlugin = Omit<Plugin, "targets">;
+const hostStates: Record<string, PluginHostState> = {};
+
+const pluginList: MockPlugin[] = [
+  {
+    ...pluginFrom(pluginIndex[0]),
+    enabled: true,
+    agents: agents.slice(0, 4).map((a) => a.agent.id),
+    has_page: true,
+  },
+];
+pluginList[0].agents.forEach((id, i) => {
+  hostStates[`${pluginList[0].id}:${id}`] = i < 2 ? "running" : "untrusted";
+});
+
+function pluginFrom(e: PluginIndexEntry): MockPlugin {
+  return {
+    id: e.sha256,
+    name: e.name,
+    title: e.title,
+    version: e.version,
+    description: e.description,
+    author: e.author,
+    homepage: e.homepage,
+    mode: "interval",
+    interval_s: 60,
+    has_page: false,
+    size: e.size,
+    source: e.url,
+    enabled: false,
+    all_agents: false,
+    agents: [],
+    config: "{}",
+    installed_at: now(),
+  };
+}
+
+function pluginData(p: MockPlugin, agentId: string): unknown {
+  const n = agentId.charCodeAt(agentId.length - 1);
+  if (p.name === "docker") {
+    return {
+      running: 3 + (n % 5),
+      stopped: n % 2,
+      containers: ["nginx", "postgres", "redis"].map((name, i) => ({
+        name,
+        state: "running",
+        cpu_pct: Math.round(between(0.2, 14) * 10) / 10,
+        mem_mb: Math.round(between(30, 600)),
+        restarts: (n + i) % 3 === 0 ? 1 : 0,
+      })),
+    };
+  }
+  return { ok: true, latency_ms: Math.round(between(80, 900)), value: Math.round(between(1, 100)) };
+}
+
+function pluginView(p: MockPlugin): Plugin {
+  const ids = !p.enabled ? [] : p.all_agents ? agents.map((a) => a.agent.id) : p.agents;
+  const targets: PluginTarget[] = agents
+    .filter((a) => ids.includes(a.agent.id))
+    .map((a) => {
+      const enabled = a.agent.host_info.features?.plugins ?? false;
+      const state: PluginHostState = !a.agent.state.online
+        ? "pending"
+        : !enabled
+          ? "disabled"
+          : (hostStates[`${p.id}:${a.agent.id}`] ?? "untrusted");
+      return {
+        agent_id: a.agent.id,
+        agent_name: a.agent.name,
+        online: a.agent.state.online,
+        plugins_enabled: enabled,
+        state,
+        error: "",
+        updated_at: now() - 20_000,
+        report:
+          state === "running"
+            ? {
+                plugin_id: p.id,
+                agent_id: a.agent.id,
+                ts: now() - Math.round(between(2, 50)) * 1000,
+                ok: true,
+                data: pluginData(p, a.agent.id),
+                error: "",
+                duration_ms: Math.round(between(8, 240)),
+              }
+            : null,
+      };
+    });
+  return { ...p, targets };
+}
+
+function installMock(p: MockPlugin): Plugin {
+  const old = pluginList.findIndex((x) => x.name === p.name);
+  if (old >= 0) {
+    const prev = pluginList[old];
+    Object.assign(p, { enabled: prev.enabled, all_agents: prev.all_agents, agents: prev.agents, config: prev.config });
+    pluginList.splice(old, 1);
+  }
+  pluginList.push(p);
+  return pluginView(p);
+}
+
+// The page the mock "docker" plugin ships; a real one comes from the package.
+export const mockPluginPage = `<!doctype html><meta charset="utf-8">
+<style>
+body{margin:0;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
+h3{margin:14px 0 6px;font-size:13px}h3:first-child{margin-top:0}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.25)}
+th{font-weight:600;opacity:.65}.off{opacity:.55}
+</style><div id="root"></div><script>
+function el(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+addEventListener("message",function(ev){var m=ev.data;if(!m||m.type!=="acagent:data")return;
+document.body.classList.toggle("dark",m.theme==="dark");var root=document.getElementById("root");root.replaceChildren();
+m.hosts.forEach(function(h){var d=h.report&&h.report.ok?h.report.data:null;
+var t=el("h3",h.agent_name+(d?"  ·  "+d.running+" 个运行中":"  ·  "+h.state));if(!d)t.className="off";root.append(t);
+if(!d)return;var tb=el("table"),hr=el("tr");["容器","状态","CPU %","内存 MB","重启"].forEach(function(x){hr.append(el("th",x))});tb.append(hr);
+d.containers.forEach(function(c){var r=el("tr");[c.name,c.state,c.cpu_pct,c.mem_mb,c.restarts].forEach(function(x){r.append(el("td",x))});tb.append(r)});
+root.append(tb)});
+});
+new ResizeObserver(function(){parent.postMessage({type:"acagent:height",height:document.body.scrollHeight},"*")}).observe(document.body);
+parent.postMessage({type:"acagent:ready"},"*");
+</script>`;
+
+function pluginRoute(method: string, p: string, body: unknown): unknown {
+  if (p === "/api/plugins") return pluginList.map(pluginView);
+  if (p === "/api/plugins/store") {
+    if (method === "PUT") {
+      pluginIndexURL = (body as { index_url: string }).index_url;
+      return undefined;
+    }
+    return { index_url: pluginIndexURL, plugins: pluginIndexURL ? pluginIndex : [], error: "" };
+  }
+  if (p === "/api/plugins/install") {
+    const b = body as { sha256: string; accept_risk: boolean };
+    const e = pluginIndex.find((x) => x.sha256 === b.sha256);
+    if (!e || !b.accept_risk) throw new ApiError(400, "插件不在仓库里");
+    return installMock(pluginFrom(e));
+  }
+  if (p === "/api/plugins/upload") {
+    const file = body as File;
+    const name =
+      (file.name ?? "plugin")
+        .replace(/\.zip$/i, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40) || "plugin";
+    return installMock({
+      ...pluginFrom({ ...pluginIndex[0], name, title: name, version: "0.0.1", sha256: sha(name + file.size) }),
+      description: "手动上传的插件（mock 不解析插件包）。",
+      author: "",
+      homepage: "",
+      size: file.size,
+      source: "upload",
+    });
+  }
+  const r = p.match(/^\/api\/plugins\/([0-9a-f]{64})$/);
+  if (r) {
+    const i = pluginList.findIndex((x) => x.id === r[1]);
+    if (i < 0) throw new ApiError(404, "not found");
+    if (method === "DELETE") {
+      pluginList.splice(i, 1);
+      return undefined;
+    }
+    const b = body as Partial<MockPlugin> & { config?: unknown };
+    Object.assign(pluginList[i], { ...b, config: JSON.stringify(b.config ?? {}) });
+    // pretend the first targeted host gets trusted right away
+    const first = pluginView(pluginList[i]).targets.find((t) => t.plugins_enabled && t.online);
+    if (first) hostStates[`${r[1]}:${first.agent_id}`] = "running";
+    return pluginView(pluginList[i]);
+  }
+  return null;
+}
+
 function route(method: string, path: string, body: unknown): unknown {
   const url = new URL(path, window.location.origin);
   const p = url.pathname;
   const m = (re: RegExp) => p.match(re);
   let r: RegExpMatchArray | null;
 
+  if (p.startsWith("/api/plugins")) {
+    const out = pluginRoute(method, p, body);
+    if (out !== null) return out;
+  }
   if (p === "/api/auth/me" || p === "/api/auth/login") return { id: 1, username: "admin", role: mockRole };
   if (p === "/api/channel-types") return channelKinds;
   if (p === "/api/status-theme") return method === "PUT" ? setDefaultTheme(body as StatusTheme) : getDefaultTheme();

@@ -8,6 +8,7 @@ import { useScrollLock } from "../../hooks/useMediaQuery";
 import { monitorKind } from "../../lib/status";
 import { Kbd } from "../ui/Kbd";
 import { StatusIcon } from "../ui/StatusIcon";
+import { usePlugins } from "../../hooks/usePlugins";
 import { navItems } from "./nav";
 
 const OPEN_EVENT = "acagent:command-menu";
@@ -29,6 +30,7 @@ interface Command {
 export function CommandMenu() {
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
+  const { plugins } = usePlugins();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
@@ -79,7 +81,7 @@ export function CommandMenu() {
 
   const go = (to: string) => () => navigate(to);
   const commands: Command[] = [
-    ...navItems.map((n) => ({
+    ...navItems(plugins).map((n) => ({
       id: `page:${n.to}`,
       group: "跳转",
       label: n.label,

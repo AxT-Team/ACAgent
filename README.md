@@ -84,6 +84,14 @@ ACAgent 把 **主机探针**（CPU / 内存 / 磁盘 / 网络 / 负载实时监�
 
 **部署**
 
+**插件**
+
+- 用社区插件扩展监控项目（Docker、接口用量等）：面板里的插件商店安装，侧边栏每个插件一个页面
+- 默认关闭；面板只能把插件包发给主机，主机管理员在本机执行 `acagent plugin trust <sha256>` 后才会运行
+- 插件是第三方程序，官方不审核，详见 [docs/PLUGINS.md](docs/PLUGINS.md)
+
+**部署**
+
 - Server 单二进制（内嵌前端与 SQLite），也提供 Docker 镜像
 - Agent 一键安装脚本 + systemd，非 root 运行
 
@@ -92,14 +100,18 @@ ACAgent 把 **主机探针**（CPU / 内存 / 磁盘 / 网络 / 负载实时监�
 很多探针的 Agent 自带远程命令、Web 终端、文件管理和远程升级，面板一旦出现漏洞，
 所有服务器都会被一起控制。ACAgent 从设计上去掉这一整块能力：
 
-- Agent **不包含**任何命令执行、终端、文件管理、脚本、插件、自我更新代码，CI 用 lint 规则禁止 Agent 引入 `os/exec` 等包。
+- Agent **不包含**任何远程命令、终端、文件管理、自我更新代码，CI 用 lint 规则禁止 Agent 引入 `os/exec` 等包
+  （唯一的例外是下面的插件模块）。
 - Server → Agent 只有 5 种固定结构的消息（配置、确认、探测任务列表、上报间隔、心跳），没有"执行"类消息。
 - 探测任务只有固定的几种类型，参数严格校验；Agent 本地可以关闭探测或禁止探测某些网段，Server 无法覆盖。
 - 文件统计和进程监控默认关闭，只能在主机本地开启；文件统计限定在本地白名单目录内（`os.Root` 防止
   `..` 和符号链接逃逸），只读元数据；进程监控只读，命令行默认不上报。
+- 插件默认关闭。开启后 Server 只能下发插件包，插件 ID 是包内容的 sha256；主机管理员在本机执行
+  `acagent plugin trust <sha256>` 之前不会运行任何东西，Agent 自己也写不了信任记录。
 - Agent 以非 root 用户运行，并启用 systemd 沙箱加固。
 
-**目标：即使 Server 被完全攻破，也无法在任何一台 Agent 上执行代码。** 详见 [docs/SECURITY.md](docs/SECURITY.md)。
+**目标：即使 Server 被完全攻破，没有主机管理员在本机的操作，也无法在任何一台 Agent 上执行代码。**
+被信任的插件是例外：它是在主机上运行的第三方程序，风险由信任它的人承担。 详见 [docs/SECURITY.md](docs/SECURITY.md)。
 
 ## 不做什么
 
@@ -279,6 +291,9 @@ deep:                            # 深入监控，默认全部关闭，Server �
     enabled: true
     include_cmdline: false       # 上报命令行（自动脱敏）
     min_interval: 30s            # Server 请求的上报间隔不会低于该值
+
+plugins:                         # 插件，默认关闭，见 docs/PLUGINS.md
+  enabled: false                 # 开启后 Server 可以下发插件包；运行前仍需在本机 acagent plugin trust
 ```
 
 安装时也可以直接开启：`install.sh ... --deep-files /var/log,/var/cache --deep-processes`。
@@ -300,6 +315,7 @@ deep:                            # 深入监控，默认全部关闭，Server �
 - 通知凭据接口不回显，只读成员不可见
 - 尚未实现：TOTP 二次验证、审计日志、通知凭据加密存储（目前以明文保存在 SQLite 中，请保护好数据目录）
 - Agent 非 root + systemd 沙箱
+- 插件默认关闭，按内容 sha256 在主机本地信任后才运行；插件本身是不受官方审核的第三方程序，没有独立沙箱
 
 完整威胁模型与措施见 [docs/SECURITY.md](docs/SECURITY.md)。发现安全问题请通过 GitHub 私密漏洞报告联系维护者，不要提交公开 Issue。
 
@@ -314,6 +330,8 @@ internal/agent/     采集、探测执行、文件统计与进程监控调度、
 internal/server/    网关、实时 Hub、存储、监控调度、文件监控、进程监控、告警、通知、API、认证
 internal/probe/     Agent 与 Server 共用的探测实现与参数校验
 internal/filescan/  Agent 与 Server 共用的文件统计实现与参数校验
+internal/plugin/    Agent 与 Server 共用的插件包格式与校验
+examples/plugins/   示例插件
 proto/              Protobuf 协议定义
 web/                React 前端
 deploy/             systemd 单元、Dockerfile、安装脚本
@@ -360,6 +378,7 @@ go run ./cmd/acserver passwd -config ./dev/server.yaml admin   # 重置管理员
 | M4 告警通知 | 规则引擎、Telegram / 邮件、维护窗口、月流量 | 规则与通知完成，维护窗口 / 月流量未做 |
 | M5 打磨 | 状态页、多入口择优、备用 HTTPS 通道、备份、Docker、文档 | 状态页 / 多入口 / Docker 完成，其余未做 |
 | M6 深入监控 | 文件统计、进程白名单与可疑进程、高占用进程，Agent 本地逐项开启 | 完成 |
+| M7 插件 | 插件包与本地信任、插件商店、每插件页面 | 完成 |
 | v2 | 多地监控仲裁、更多平台、PostgreSQL 存储 | 待定 |
 
 ## 文档
@@ -369,6 +388,7 @@ go run ./cmd/acserver passwd -config ./dev/server.yaml admin   # 重置管理员
 | [docs/DESIGN.md](docs/DESIGN.md) | 整体设计：目标边界、架构、组件、传输、存储、监控、告警、前端、可靠性、部署、选型、里程碑 |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | Agent ↔ Server 通信协议与 Protobuf 定义 |
 | [docs/SECURITY.md](docs/SECURITY.md) | 威胁模型与安全措施 |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | 插件：使用、信任模型、插件包格式与开发 |
 
 ## 许可证
 

@@ -31,7 +31,9 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 - Agent 不实现任何命令执行、终端、文件内容读写（除自身配置与状态文件）、自我更新功能。
   可选的文件统计只调用 `readdir` / `lstat` 读取元数据，从不打开文件内容；进程监控只读取进程信息，
   没有发送信号或结束进程的代码。
-- Agent 相关包（`cmd/acagent`、`internal/agent/...`、`internal/probe`）禁止导入：
+- 唯一的例外是插件模块（`internal/agent/plugins`，见 3.6）：它可以启动子进程，默认关闭，
+  并且只运行主机管理员在本机信任过的插件包。
+- Agent 相关包（`cmd/acagent`、`internal/agent/...`、`internal/probe`）禁止导入（`os/exec` 只允许插件模块使用）：
   - `os/exec`
   - `syscall` 中的 `Exec` / `ForkExec`
   - `plugin`
@@ -47,6 +49,8 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 - 所有数值字段在 Agent 侧做范围校验（例如上报间隔 1～60 秒、超时 1～30 秒、ICMP 包数 1～10）。
 - 文件统计任务（`TaskSync.file_tasks`）和进程上报间隔（`TaskSync.process_watch`）同样是纯数据，
   没有新增下行消息类型。
+- 插件列表（`TaskSync.plugins`）也是纯数据：插件包的 sha256、名称、大小和一段配置。
+  它本身不会让 Agent 运行任何东西（见 3.6）。
 
 ### 3.3 探测任务
 
@@ -132,6 +136,45 @@ AmbientCapabilities=CAP_NET_RAW
 不需要 ICMP 探测时可以去掉 `CAP_NET_RAW`（或使用 Linux 的非特权 ping，配置 `net.ipv4.ping_group_range`）。
 深入监控不需要额外权限：文件统计只能看到该用户可读的目录，`PrivateTmp` 下 Agent 看到的是自己的空 `/tmp`。
 即使 Agent 自身存在内存安全以外的逻辑漏洞，攻击面也被限制在一个无特权、文件系统只读的进程内。
+
+### 3.6 插件
+
+插件是对"Agent 无执行面"的一个明确的、需要主机本地同意的例外。完整说明见 [PLUGINS.md](./PLUGINS.md)。
+
+**保证的是什么**
+
+- `plugins.enabled` 默认 `false`。关闭时 Agent 忽略下发的插件，不下载、不运行。
+- 插件 ID 是插件包（zip）全部字节的 sha256。Agent 下载后重新计算，不一致就丢弃；每次启动插件前
+  还会对磁盘上的包再算一次，并从包重新解出文件。
+- Server 只能让 Agent **下载**一个包。包处于"待信任"状态时不解包、不运行。
+- 只有 `acagent plugin trust <sha256>` 能写信任文件（默认 `/etc/acagent/trusted-plugins`）。
+  这条命令由主机管理员用 root 执行；Agent 进程里没有写这个文件的代码，在随附的 systemd 单元下
+  它也没有写权限（`ProtectSystem=strict`、非属主）。自行部署时请保持该文件归 root 所有、Agent 用户不可写。
+- 信任命令显示的名称、作者、要执行的命令和文件列表都读自**主机上的那个包**，不是面板传来的描述。
+- 信任针对内容：插件更新后是另一个 sha256，必须重新信任。
+
+所以 Server 被完全攻破后，攻击者能做的是：向开启了插件的主机投递任意包（占用磁盘，受数量和大小上限限制）、
+修改已信任插件的配置、停止插件。没有主机管理员在本机执行信任命令，仍然无法在 Agent 上执行代码。
+
+**不保证的是什么**
+
+- **sha256 只说明内容没变，不说明内容是好的。** 官方不审核插件，清单里的作者没有经过验证。
+  面板被攻破时，它可以把一个恶意包显示成任何名字；请以主机上信任命令打印的信息为准。
+- **被信任的插件没有独立沙箱。** 它是 Agent 的子进程，拥有 Agent 服务的全部权限：能读 Agent 能读的文件
+  （包括 Agent 的配置和 token）、访问网络、向 Server 上报任意数据。随附 systemd 单元的限制（非 root、
+  文件系统只读、无新权限等）对它同样有效，这是唯一的约束；管理员为某个插件放宽单元限制
+  （例如加入 `docker` 组）时，放宽的是整个 Agent 服务。
+- 插件的配置由 Server 下发，被信任的插件如果把配置当命令执行，Server 就能通过它执行命令。
+  这取决于插件怎么写，信任前请看清楚。
+
+**面板一侧**
+
+- 安装、上传、下发到主机都只有管理员可以操作，接口要求显式的 `accept_risk`，界面上每一步都会再次提示。
+- 新安装的插件不会发给任何主机；Agent 只能下载当前分配给它的包。
+- 插件自带的页面是第三方 HTML，在沙箱 iframe 里显示（`sandbox="allow-scripts"`，不含 `allow-same-origin`），
+  响应带 `Content-Security-Policy: sandbox allow-scripts; default-src 'none'`：页面没有后台的 Cookie，
+  不能调用 API，也不能发起任何网络请求。数据由后台通过 `postMessage` 传给它。
+- 插件上报的数据只当作 JSON 保存和显示，单条上限 256 KB。
 
 ## 4. Agent 鉴权
 

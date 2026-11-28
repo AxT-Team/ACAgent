@@ -39,7 +39,10 @@
       );
       rows.append(tr);
     }
-    parent.postMessage({ type: "acagent:height", height: document.documentElement.scrollHeight }, "*");
   });
+  // Tell the console how tall the page is whenever its content changes.
+  new ResizeObserver(() => {
+    parent.postMessage({ type: "acagent:height", height: document.body.scrollHeight }, "*");
+  }).observe(document.body);
   parent.postMessage({ type: "acagent:ready" }, "*");
 </script>

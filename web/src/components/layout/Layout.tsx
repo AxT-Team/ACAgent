@@ -2,12 +2,13 @@ import { BellRing, Eye, Menu, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
-import type { Overview } from "../../api/types";
+import type { Overview, Plugin } from "../../api/types";
 import { useAuth } from "../../hooks/useAuth";
 import { useLive } from "../../hooks/useLive";
 import { NARROW, useMediaQuery, useScrollLock } from "../../hooks/useMediaQuery";
 import { useToast } from "../feedback/Toast";
 import { CommandMenu, openCommandMenu } from "./CommandMenu";
+import { usePlugins } from "../../hooks/usePlugins";
 import { navItems } from "./nav";
 import { Sidebar } from "./Sidebar";
 
@@ -20,8 +21,10 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-function pageTitle(pathname: string): string {
-  const item = navItems.find((n) => (n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`)));
+function pageTitle(pathname: string, plugins: Plugin[]): string {
+  const item = navItems(plugins).find((n) =>
+    n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`),
+  );
   return item?.label ?? "ACAgent";
 }
 
@@ -30,6 +33,7 @@ export function Layout() {
   const location = useLocation();
   const toast = useToast();
   const { isAdmin } = useAuth();
+  const { plugins } = usePlugins();
   const narrow = useMediaQuery(NARROW);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
@@ -110,7 +114,7 @@ export function Layout() {
             <Menu size={19} />
             {problems > 0 && <i className="nav-dot" />}
           </button>
-          <span className="mbar-title">{pageTitle(location.pathname)}</span>
+          <span className="mbar-title">{pageTitle(location.pathname, plugins)}</span>
           {firing > 0 && (
             <Link to="/alerts" className="mbar-alert" aria-label={`${firing} 条告警`}>
               <BellRing size={14} />

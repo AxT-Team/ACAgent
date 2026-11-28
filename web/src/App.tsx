@@ -5,6 +5,7 @@ import { Layout } from "./components/layout/Layout";
 import { Logo } from "./components/ui/Logo";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { LiveProvider } from "./hooks/useLive";
+import { PluginsProvider } from "./hooks/usePlugins";
 import { AlertsPage } from "./pages/Alerts";
 import { ChannelsPage } from "./pages/Channels";
 import { FilesPage } from "./pages/Files";
@@ -14,6 +15,8 @@ import { HostsPage } from "./pages/Hosts";
 import { LoginPage } from "./pages/Login";
 import { MonitorsPage } from "./pages/Monitors";
 import { OverviewPage } from "./pages/Overview";
+import { PluginPage } from "./pages/Plugin";
+import { PluginsPage } from "./pages/Plugins";
 import { ProcessesPage } from "./pages/Processes";
 import { MonitorDetailPage } from "./pages/MonitorDetail";
 import { SettingsPage } from "./pages/Settings";
@@ -33,7 +36,9 @@ function Protected() {
   }
   return (
     <LiveProvider>
-      <Layout />
+      <PluginsProvider>
+        <Layout />
+      </PluginsProvider>
     </LiveProvider>
   );
 }
@@ -55,6 +60,8 @@ export function App() {
               <Route path="monitors/:id" element={<MonitorDetailPage />} />
               <Route path="files" element={<FilesPage />} />
               <Route path="processes" element={<ProcessesPage />} />
+              <Route path="plugins" element={<PluginsPage />} />
+              <Route path="plugins/:name" element={<PluginPage />} />
               <Route path="alerts" element={<AlertsPage />} />
               <Route path="channels" element={<ChannelsPage />} />
               <Route path="groups" element={<GroupsPage />} />

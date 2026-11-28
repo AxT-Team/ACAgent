@@ -1,11 +1,12 @@
 import { LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { roleMeta, useAuth } from "../../hooks/useAuth";
+import { usePlugins } from "../../hooks/usePlugins";
 import { setTheme, useTheme } from "../../lib/theme";
 import { Kbd } from "../ui/Kbd";
 import { LogoMark } from "../ui/Logo";
 import { openCommandMenu } from "./CommandMenu";
-import { navGroups } from "./nav";
+import { navGroups, pluginPath } from "./nav";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -45,6 +46,11 @@ export function Sidebar({
     "/files": fileBreaches,
     "/processes": processAlerts,
   };
+  const { plugins } = usePlugins();
+  // hosts waiting for the local trust command, or failing
+  for (const p of plugins) {
+    hot[pluginPath(p)] = p.enabled ? p.targets.filter((t) => t.state === "untrusted" || t.state === "error").length : 0;
+  }
   const tip = (label: string) => (collapsed ? { "data-tip": label, "data-tip-side": "right" } : {});
   const nextTheme = theme === "dark" ? "light" : "dark";
 
@@ -107,7 +113,7 @@ export function Sidebar({
         </span>
       </button>
 
-      {navGroups.map((g) => (
+      {navGroups(plugins).map((g) => (
         <nav className="nav-group" key={g.label}>
           <div className="nav-label">{g.label}</div>
           {g.items.map((item) => (

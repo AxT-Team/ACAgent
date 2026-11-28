@@ -17,8 +17,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
-    headers: method === "GET" ? undefined : { "Content-Type": "application/json", "X-Requested-With": "acserver" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers:
+      method === "GET"
+        ? undefined
+        : {
+            "Content-Type": body instanceof Blob ? "application/octet-stream" : "application/json",
+            "X-Requested-With": "acserver",
+          },
+    body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
   });
 
   if (res.status === 204) {
@@ -37,6 +43,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  // upload sends a file as the raw request body
+  upload: <T>(path: string, file: Blob) => request<T>("POST", path, file),
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
   del: (path: string) => request<void>("DELETE", path),

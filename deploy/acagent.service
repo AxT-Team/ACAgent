@@ -8,6 +8,9 @@ ExecStart=/usr/local/bin/acagent -config /etc/acagent/config.yaml
 Restart=always
 RestartSec=5
 DynamicUser=yes
+# /var/lib/acagent, writable by the agent: downloaded plugin packages and
+# plugin data. Only used when plugins are enabled in the config.
+StateDirectory=acagent
 AmbientCapabilities=CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_RAW
 NoNewPrivileges=yes
@@ -23,6 +26,10 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 MemoryMax=128M
+# Plugins run as child processes of the agent and inherit everything above.
+# A plugin that needs more (a JIT runtime such as Node or Java conflicts
+# with MemoryDenyWriteExecute; docker.sock needs a group) is granted it by
+# the host administrator with a drop-in: systemctl edit acagent
 
 [Install]
 WantedBy=multi-user.target

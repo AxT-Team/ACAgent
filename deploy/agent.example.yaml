@@ -34,3 +34,15 @@ deep:
     include_cmdline: false
     # Lower bound for the reporting interval the server asks for.
     min_interval: 30s
+# Plugins: third-party programs the server can send to this host. Off by
+# default. With it on, the server can only deliver packages; nothing runs
+# until an administrator of this host trusts the exact package with
+#   sudo acagent plugin trust <sha256>
+# A trusted plugin runs as a child process with the privileges of the agent
+# service and no sandbox of its own. See docs/PLUGINS.md.
+plugins:
+  enabled: false
+  # dir: /var/lib/acagent/plugins           # packages, unpacked files, plugin data
+  # trust_file: /etc/acagent/trusted-plugins # written by `acagent plugin trust`; keep it root-owned
+  # max_plugins: 20
+  # max_package_mb: 64

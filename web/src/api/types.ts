@@ -32,6 +32,7 @@ export interface AgentFeatures {
   file_roots: string[] | null;
   processes: boolean;
   process_cmdline: boolean;
+  plugins?: boolean;
 }
 
 export interface Latest {
@@ -504,4 +505,67 @@ export interface ProcessEvent {
   last_seen: number;
   active: boolean;
   handled_at: number;
+}
+
+export type PluginHostState = "pending" | "disabled" | "rejected" | "downloading" | "untrusted" | "running" | "error";
+
+export interface PluginReport {
+  plugin_id: string;
+  agent_id: string;
+  ts: number;
+  ok: boolean;
+  data: unknown;
+  error: string;
+  duration_ms: number;
+}
+
+export interface PluginTarget {
+  agent_id: string;
+  agent_name: string;
+  online: boolean;
+  plugins_enabled: boolean;
+  state: PluginHostState;
+  error: string;
+  updated_at: number;
+  report: PluginReport | null;
+}
+
+// Plugin is an installed plugin. id is the sha256 of its package.
+export interface Plugin {
+  id: string;
+  name: string;
+  title: string;
+  version: string;
+  description: string;
+  author: string;
+  homepage: string;
+  mode: "interval" | "daemon";
+  interval_s: number;
+  has_page: boolean;
+  size: number;
+  source: string;
+  enabled: boolean;
+  all_agents: boolean;
+  agents: string[];
+  config: string;
+  installed_at: number;
+  targets: PluginTarget[];
+}
+
+export interface PluginIndexEntry {
+  name: string;
+  title: string;
+  version: string;
+  description: string;
+  author: string;
+  homepage: string;
+  url: string;
+  sha256: string;
+  size: number;
+}
+
+export interface PluginStore {
+  index_url: string;
+  plugins: PluginIndexEntry[];
+  error: string;
 }
