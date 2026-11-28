@@ -35,7 +35,7 @@ func normalizeDomain(raw string) string {
 // requestHost is the host the visitor typed, without the port.
 func (s *Server) requestHost(r *http.Request) string {
 	h := r.Host
-	if s.cfg.TrustProxy {
+	if s.cfg.TrustedProxy(r.RemoteAddr) {
 		if v := r.Header.Get("X-Forwarded-Host"); v != "" {
 			h = strings.TrimSpace(strings.Split(v, ",")[0])
 		}

@@ -328,7 +328,10 @@ interface RuleModalProps {
 }
 
 function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: RuleModalProps) {
-  const [r, setR] = useState<Partial<AlertRule>>(rule);
+  // a new rule starts with every enabled channel selected
+  const [r, setR] = useState<Partial<AlertRule>>(() =>
+    rule.id ? rule : { ...rule, channel_ids: channels.filter((c) => c.enabled).map((c) => c.id) },
+  );
   const [error, setError] = useState("");
   const kind = kinds[r.kind ?? "offline"];
   const targets = targetLists[kind.target];
@@ -466,7 +469,7 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
                 </button>
               ))}
             </div>
-            <span className="field-hint">都不选时发送到全部启用的渠道</span>
+            <span className="field-hint">都不选时只记录告警，不发送通知</span>
           </div>
           <Switch checked={!!r.enabled} onChange={(v) => setR({ ...r, enabled: v })} label="启用规则" />
         </div>

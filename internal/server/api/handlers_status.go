@@ -227,7 +227,7 @@ func (s *Server) requestOrigin(r *http.Request) string {
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	if s.cfg.TrustProxy {
+	if s.cfg.TrustedProxy(r.RemoteAddr) {
 		if v := r.Header.Get("X-Forwarded-Proto"); v == "https" || v == "http" {
 			scheme = v
 		}

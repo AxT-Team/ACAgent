@@ -257,4 +257,11 @@ UPDATE users SET role = 'admin';
 
 ALTER TABLE status_groups ADD COLUMN theme TEXT NOT NULL DEFAULT '{}';
 `,
+	`
+-- a rule without channels used to notify every channel; it now notifies
+-- none, so existing rules keep the channels they were reaching
+UPDATE alert_rules
+SET channel_ids = (SELECT COALESCE(json_group_array(id), '[]') FROM (SELECT id FROM channels ORDER BY id))
+WHERE channel_ids IN ('', '[]', 'null');
+`,
 }

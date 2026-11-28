@@ -4,6 +4,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"time"
 
@@ -11,10 +13,16 @@ import (
 )
 
 type Config struct {
-	Listen     string `yaml:"listen"`
-	DataDir    string `yaml:"data_dir"`
-	PublicURL  string `yaml:"public_url"`
-	TrustProxy bool   `yaml:"trust_proxy"`
+	Listen    string `yaml:"listen"`
+	DataDir   string `yaml:"data_dir"`
+	PublicURL string `yaml:"public_url"`
+	// TrustedProxies are the addresses or networks of the reverse proxies
+	// and CDN edges in front of the server. Forwarding headers are only
+	// read on requests that arrive from one of them.
+	TrustedProxies []string `yaml:"trusted_proxies"`
+	// TrustProxy is the old switch. It now stands for LegacyTrustedProxies
+	// instead of trusting every caller.
+	TrustProxy bool `yaml:"trust_proxy"`
 	// Extra browser origins (host patterns, e.g. "*.example.com") allowed
 	// for write requests and the live WebSocket, for use behind proxies
 	// that rewrite the Host header.
@@ -23,6 +31,8 @@ type Config struct {
 	Agent          Agent     `yaml:"agent"`
 	Probes         Probes    `yaml:"probes"`
 	Retention      Retention `yaml:"retention"`
+
+	proxies []netip.Prefix
 }
 
 // Probes restricts monitors executed by the server itself.
@@ -41,6 +51,12 @@ type Probes struct {
 // stay usable.
 var DefaultProbeDeny = []string{
 	"169.254.169.254/32", "169.254.170.2/32", "169.254.0.23/32", "100.100.100.200/32", "fd00:ec2::254/128",
+}
+
+// LegacyTrustedProxies is what trust_proxy: true means when trusted_proxies
+// is not set: a proxy on the same host or on a private network.
+var LegacyTrustedProxies = []string{
+	"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
 }
 
 type Admin struct {
@@ -78,7 +94,57 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
 	cfg.applyDefaults()
+	if err := cfg.setTrustedProxies(); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+func (c *Config) setTrustedProxies() error {
+	list := c.TrustedProxies
+	if len(list) == 0 && c.TrustProxy {
+		list = LegacyTrustedProxies
+	}
+	c.proxies = nil
+	for _, raw := range list {
+		p, err := netip.ParsePrefix(raw)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(raw)
+			if addrErr != nil {
+				return fmt.Errorf("trusted_proxies: %q is not an address or CIDR", raw)
+			}
+			p = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		c.proxies = append(c.proxies, p.Masked())
+	}
+	return nil
+}
+
+// HasTrustedProxies reports whether any proxy is trusted.
+func (c *Config) HasTrustedProxies() bool {
+	return len(c.proxies) > 0
+}
+
+// TrustedProxy reports whether addr, an IP with or without a port, belongs
+// to a trusted proxy.
+func (c *Config) TrustedProxy(addr string) bool {
+	if len(c.proxies) == 0 {
+		return false
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		addr = host
+	}
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap().WithZone("")
+	for _, p := range c.proxies {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Config) applyDefaults() {

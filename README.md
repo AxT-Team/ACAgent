@@ -104,7 +104,7 @@ ACAgent 把 **主机探针**（CPU / 内存 / 磁盘 / 网络 / 负载实时监�
 ## 不做什么
 
 - 远程命令 / Web 终端 / 文件管理 / 面板远程升级 Agent
-- SSO / OAuth / LDAP（只有本地账号 + 可选 TOTP）
+- SSO / OAuth / LDAP（只有本地账号）
 - 兼容其他探针的私有协议、多租户
 - 细粒度 RBAC（只有管理员 / 只读两级）
 
@@ -203,6 +203,7 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 ### 3. 配置通知
 
 在 **通知渠道** 中添加 Telegram Bot 或 SMTP 邮箱，点击"发送测试消息"确认可用，然后在 **告警规则** 中关联渠道。
+没有关联渠道的规则只记录告警，不发送通知。
 
 ## 配置示例
 
@@ -213,28 +214,35 @@ listen: 127.0.0.1:8080          # 前置反代时监听本地
 data_dir: /var/lib/acserver
 public_url: https://probe.example.com
 
-tls:                             # 不使用反代时可直接配置证书
-  enabled: false
-  cert_file: ""
-  key_file: ""
+# allowed_origins:              # 反代改写 Host 头时，额外允许的浏览器来源
+#   - panel.example.com
 
-trusted_proxies:                 # 只有来自这些地址的请求才信任 X-Forwarded-For / CF-Connecting-IP
-  - 127.0.0.1/32
+trusted_proxies:                 # 反代 / CDN 回源地址；只有来自这些地址的请求才读取
+  - 127.0.0.1/32                 # X-Forwarded-* / CF-Connecting-IP / X-Real-IP
+
+admin:
+  username: admin
+  password: change-me            # 只在数据库为空、创建第一个管理员时使用
+
+agent:
+  report_interval_s: 5
+  offline_after: 30s             # 超过该时间没有数据视为离线
+
+probes:                          # Server 自己执行的监控不能访问的网段
+  deny_cidrs:                    # 不写时默认屏蔽云厂商元数据地址，[] 表示不限制
+    - 169.254.169.254/32
 
 retention:
-  metrics_raw: 24h
-  metrics_1m: 336h               # 14 天
-  metrics_1h: 8760h              # 365 天
-  monitor_results: 2160h         # 90 天（公开状态页 90 天可用率）
-
-backup:
-  enabled: true
-  interval: 24h
-  keep: 7
-
-status_page:
-  enabled: false
+  raw: 24h                       # 原始精度指标
+  minute: 336h                   # 1 分钟聚合，14 天
+  results: 2160h                 # 监控结果，90 天（公开状态页 90 天可用率）
+  files: 720h                    # 文件统计结果，30 天
+  events: 4320h                  # 告警与进程事件，180 天
 ```
+
+Server 本身不处理 TLS，请用 Caddy / Nginx 或 CDN 提供 HTTPS。旧配置里的 `trust_proxy: true` 仍然有效，
+等同于信任本机和内网地址（`127.0.0.0/8`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`::1`、`fc00::/7`），
+建议改成明确的 `trusted_proxies`。
 
 ### Agent：`/etc/acagent/config.yaml`
 
@@ -260,7 +268,7 @@ probes:
 
 buffer:
   max_age: 30m
-  max_size: 8MB
+  max_items: 4000                # 断线期间最多缓存的上报条数
 
 deep:                            # 深入监控，默认全部关闭，Server 无法开启或扩大范围
   files:
@@ -281,15 +289,16 @@ deep:                            # 深入监控，默认全部关闭，Server �
 - CDN 需开启 WebSocket（Cloudflare 默认开启）。
 - Agent 每 25 秒发送应用层心跳，可以穿过 CDN 的空闲连接超时（如 Cloudflare 约 100 秒）。
 - 建议给 Agent 同时配置一个直连入口和一个 CDN 入口，`selection: auto` 会自动选择更快的那条，并在故障时切换。
-- 在 `trusted_proxies` 中配置 CDN 回源 IP 段，面板才能正确显示 Agent 的真实 IP。
+- 在 `trusted_proxies` 中配置 CDN 回源 IP 段，面板才能正确显示 Agent 的真实 IP，登录限速也才能按访客 IP 计数。
 - 可以把管理后台和 Agent 入口拆成不同域名，管理后台额外加 IP 白名单。
 
 ## 安全
 
 - Agent 无执行面，Server → Agent 消息白名单，探测任务参数校验 + Agent 本地开关
 - 每台主机独立 token，Server 只存哈希，可一键重置
-- 管理后台：argon2id 密码、可选 TOTP、登录限速、安全 Cookie、CSRF 防护、CSP、审计日志
-- 通知凭据加密存储、接口不回显
+- 管理后台：argon2id 密码、登录限速、安全 Cookie、CSRF 防护、CSP
+- 通知凭据接口不回显，只读成员不可见
+- 尚未实现：TOTP 二次验证、审计日志、通知凭据加密存储（目前以明文保存在 SQLite 中，请保护好数据目录）
 - Agent 非 root + systemd 沙箱
 
 完整威胁模型与措施见 [docs/SECURITY.md](docs/SECURITY.md)。发现安全问题请通过 GitHub 私密漏洞报告联系维护者，不要提交公开 Issue。

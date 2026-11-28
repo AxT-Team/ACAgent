@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -189,21 +190,44 @@ func publicCORS(next http.Handler) http.Handler {
 	})
 }
 
-// ClientIP returns the caller address, honoring proxy headers when the
-// server is configured to sit behind a trusted proxy or CDN.
+// ClientIP returns the caller address. Forwarding headers are only read
+// when the request arrives from a trusted proxy, so a direct caller cannot
+// pick its own address.
 func (s *Server) ClientIP(r *http.Request) string {
-	if s.cfg.TrustProxy {
-		for _, h := range []string{"CF-Connecting-IP", "X-Real-IP", "X-Forwarded-For"} {
-			if v := r.Header.Get(h); v != "" {
-				return strings.TrimSpace(strings.Split(v, ",")[0])
-			}
-		}
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if !s.cfg.TrustedProxy(host) {
+		return host
+	}
+	// set by the proxy itself, replacing whatever the client sent
+	for _, h := range []string{"CF-Connecting-IP", "X-Real-IP"} {
+		if ip := parseIP(r.Header.Get(h)); ip != "" {
+			return ip
+		}
+	}
+	// proxies append to X-Forwarded-For, so the first entries are whatever
+	// the client sent: take the last address that is not a proxy
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		ip := parseIP(hops[i])
+		if ip == "" {
+			break
+		}
+		if !s.cfg.TrustedProxy(ip) {
+			return ip
+		}
 	}
 	return host
+}
+
+func parseIP(raw string) string {
+	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	return addr.Unmap().WithZone("").String()
 }
 
 func (s *Server) spa() http.Handler {

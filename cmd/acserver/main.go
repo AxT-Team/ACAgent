@@ -53,6 +53,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	if cfg.TrustProxy && len(cfg.TrustedProxies) == 0 {
+		log.Warn("trust_proxy is deprecated and now only trusts loopback and private addresses, set trusted_proxies instead")
+	}
+
 	switch flag.Arg(0) {
 	case "":
 		err = serve(cfg, log)

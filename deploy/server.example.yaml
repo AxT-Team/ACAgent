@@ -5,6 +5,11 @@ public_url: "https://probe.example.com"
 # Extra browser origins allowed when a proxy rewrites the Host header.
 # allowed_origins:
 #   - "panel.example.com"
+# Reverse proxies and CDN edges in front of the server. Forwarding headers
+# (X-Forwarded-For, CF-Connecting-IP, ...) are only read on requests from
+# these addresses; without it the TCP peer address is used.
+# trusted_proxies:
+#   - "127.0.0.1/32"
 admin:
   username: admin
   # Only used to create the first admin when the database is empty.

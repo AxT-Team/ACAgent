@@ -339,7 +339,12 @@ func (e *Engine) transition(ctx context.Context, rule *store.AlertRule, k key, c
 	e.hub.Publish("alert", map[string]any{"rule_id": rule.ID, "target": k.target, "state": "firing"})
 }
 
+// notify queues a message for the channels the rule names. A rule without
+// channels is only recorded in the alert history.
 func (e *Engine) notify(ctx context.Context, rule *store.AlertRule, title, body string) {
+	if len(rule.ChannelIDs) == 0 {
+		return
+	}
 	channels, err := e.store.ListChannels(ctx)
 	if err != nil {
 		return
@@ -349,7 +354,7 @@ func (e *Engine) notify(ctx context.Context, rule *store.AlertRule, title, body 
 		wanted[id] = true
 	}
 	for _, ch := range channels {
-		if !ch.Enabled || (len(wanted) > 0 && !wanted[ch.ID]) {
+		if !ch.Enabled || !wanted[ch.ID] {
 			continue
 		}
 		if err := e.store.EnqueueNotification(ctx, ch.ID, title, body); err != nil {

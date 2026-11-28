@@ -15,9 +15,9 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 | 资产 | 威胁 | 应对 |
 | --- | --- | --- |
 | 被监控服务器 | 通过面板 / Agent 在主机上执行命令 | Agent 不具备执行能力（§3） |
-| 管理后台 | 弱口令、撞库、会话劫持、CSRF | argon2id、TOTP、登录限速、安全 Cookie、CSRF 防护（§5） |
+| 管理后台 | 弱口令、撞库、会话劫持、CSRF | argon2id、登录限速、安全 Cookie、CSRF 防护（§5） |
 | Agent token | 泄露后冒充主机上报假数据 | 每主机独立 token、仅存哈希、可一键重置（§4） |
-| 通知凭据 | Bot Token / SMTP 密码泄露 | 加密存储、接口不回显（§6） |
+| 通知凭据 | Bot Token / SMTP 密码泄露 | 接口不回显、只读成员不可见；加密存储尚未实现（§6） |
 | 监控数据 | 状态页泄露内网信息 | 状态页只读、显式勾选公开、脱敏（§7） |
 | 内网 | 利用 Agent 做 SSRF 探测内网 | Agent 本地开关和网段黑名单（§3.3） |
 | 主机文件 / 进程信息 | 通过深入监控枚举文件、窥探进程参数 | 默认关闭、本地逐项开启、目录白名单、只读元数据、命令行默认不上报并脱敏（§3.4） |
@@ -140,28 +140,28 @@ AmbientCapabilities=CAP_NET_RAW
 - token 通过 HTTPS / WSS 的 `Authorization` 头传输，不出现在 URL 中，避免被 CDN / 代理日志记录。
 - Agent 本地配置文件权限 `0600`，属主 `acagent`。
 - 面板支持重置 token（旧 token 立即失效并断开连接）和禁用主机。
-- 同一 token 同时只允许一个连接，新连接会踢掉旧连接并记录审计日志（可用于发现 token 被盗用）。
+- 同一 token 同时只允许一个连接，新连接会踢掉旧连接并写入服务日志（可用于发现 token 被盗用）。
 
 ## 5. 管理后台
 
 | 项 | 措施 |
 | --- | --- |
-| 账号 | 本地账号，无 SSO；首次通过命令行 `acserver admin create` 创建，Web 端不存在"初始化"接口 |
-| 密码 | argon2id 哈希，最小长度 10 |
-| 二次验证 | 可选 TOTP（RFC 6238），建议开启 |
+| 账号 | 本地账号，无 SSO；第一个管理员在数据库为空时按配置文件的 `admin` 段创建（未设置密码则随机生成并打印到日志），之后可用 `acserver passwd <user> <password>` 重置，Web 端不存在"初始化"接口 |
+| 密码 | argon2id 哈希，最小长度 8 |
+| 二次验证 | 计划中：可选 TOTP（RFC 6238）。**尚未实现** |
 | 登录保护 | 按 IP 和用户名双维度计数：同一 IP 前 5 次、同一账户前 10 次失败不受限，之后每次失败都要等待一段时间才能再试，等待时间从 1 秒起逐次翻倍，IP 最长 15 分钟、账户最长 5 分钟（账户上限较低，避免他人借此长时间锁住管理员）；登录成功或 1 小时内没有新的失败后清零。等待期间的请求直接返回 429，不做密码校验。修改密码时校验当前密码也计入同一限制。不存在的账户同样执行一次 argon2 校验，响应时间与密码错误一致 |
 | 会话 | 随机 session token，Cookie 设置 `HttpOnly`、`Secure`、`SameSite=Strict`，服务端存哈希，可在设置页查看和注销所有会话 |
 | CSRF | `SameSite=Strict` + 所有写请求必须带 `X-Requested-With` 自定义头并校验 `Origin` |
 | 权限组 | 管理员 / 只读成员两级。路由统一注册：GET 对所有登录账户开放，其余方法默认只允许管理员，只读成员只能改自己的密码、偏好和自己的 API Key；新增的写接口不显式放行就只有管理员能用。只读成员看不到通知渠道设置、推送 Token 和 HTTP 请求头 / 请求体。API Key 继承创建者的权限组；不能修改自己的权限组，因此始终至少有一位管理员 |
 | XSS | React 默认转义；控制台不渲染任何自定义 HTML；设置 CSP `default-src 'self'`。状态页自定义代码见 §7 |
 | 安全响应头 | `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin`、`X-Frame-Options: DENY` |
-| 审计 | 登录、配置变更、token 重置、通知渠道修改等写入审计日志 |
-| 来源 IP | 仅在请求来自 `trusted_proxies` 时才信任 `X-Forwarded-For` / `CF-Connecting-IP` |
+| 审计 | 计划中：登录、配置变更、token 重置、通知渠道修改等写入审计日志。**尚未实现** |
+| 来源 IP | 仅在请求的 TCP 对端属于 `trusted_proxies` 时才读取 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` / `X-Forwarded-Host`；`X-Forwarded-For` 从右向左取第一个不是可信代理的地址，客户端自己填写的前缀不会被采用 |
 
 ## 6. 敏感配置
 
-- Telegram Bot Token、SMTP 密码等使用 Server 主密钥（AES-256-GCM）加密后存入数据库；
-  主密钥首次启动时生成，保存在数据目录下的 `master.key`（权限 `0600`），也可以通过环境变量提供。
+- **尚未实现**：Telegram Bot Token、SMTP 密码等计划使用 Server 主密钥（AES-256-GCM）加密后存入数据库。
+  目前这些字段以明文保存在 SQLite 中，数据目录和备份需要按机密对待。
 - API 返回这些字段时只返回是否已设置，不回显明文；修改时留空表示不变。
 - 日志中不打印 token、密码、Cookie。
 

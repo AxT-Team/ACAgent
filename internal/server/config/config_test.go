@@ -31,3 +31,39 @@ func TestProbeDenyDefaults(t *testing.T) {
 		t.Errorf("custom: %v", got)
 	}
 }
+
+func TestTrustedProxies(t *testing.T) {
+	dir := t.TempDir()
+	load := func(body string) (*Config, error) {
+		path := filepath.Join(dir, "c.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return Load(path)
+	}
+	cfg, err := load("trusted_proxies: [10.1.0.0/16, 203.0.113.7, '2001:db8::/32']\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for addr, want := range map[string]bool{
+		"10.1.2.3": true, "10.1.2.3:4567": true, "::ffff:10.1.2.3": true, "203.0.113.7": true,
+		"[2001:db8::1]:80": true, "10.2.0.1": false, "203.0.113.8": false, "127.0.0.1": false, "bogus": false,
+	} {
+		if got := cfg.TrustedProxy(addr); got != want {
+			t.Errorf("TrustedProxy(%q) = %v, want %v", addr, got, want)
+		}
+	}
+
+	if cfg, _ = load("listen: :1\n"); cfg.HasTrustedProxies() || cfg.TrustedProxy("127.0.0.1") {
+		t.Error("no proxy may be trusted by default")
+	}
+	// the old switch keeps working for a proxy on the same host or LAN,
+	// but no longer trusts callers from the internet
+	cfg, _ = load("trust_proxy: true\n")
+	if !cfg.TrustedProxy("127.0.0.1") || !cfg.TrustedProxy("172.17.0.1") || cfg.TrustedProxy("8.8.8.8") {
+		t.Error("trust_proxy must mean loopback and private networks only")
+	}
+	if _, err := load("trusted_proxies: [not-an-ip]\n"); err == nil {
+		t.Error("an invalid entry must be rejected")
+	}
+}
