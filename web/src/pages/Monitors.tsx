@@ -12,7 +12,7 @@ import {
   Webhook,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { Agent, Monitor, MonitorSpec, MonitorStatus, MonitorType } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
@@ -73,6 +73,7 @@ const blank: Partial<Monitor> = {
 
 export function MonitorsPage() {
   const live = useLive();
+  const navigate = useNavigate();
   const confirm = useConfirm();
   const toast = useToast();
   const monitors = useApi<Monitor[]>("/api/monitors", 15000);
@@ -188,7 +189,7 @@ export function MonitorsPage() {
                   const status = statusOf(m);
                   const TypeIcon = types[m.type].icon;
                   return (
-                    <div key={m.id} className="lrow mon-row clickable" onClick={() => setEditing(m)}>
+                    <div key={m.id} className="lrow mon-row clickable" onClick={() => navigate(`/monitors/${m.id}`)}>
                       <div style={{ minWidth: 0 }}>
                         <div className="lrow-title">
                           <StatusIcon state={kindOf(m)} />
@@ -215,6 +216,10 @@ export function MonitorsPage() {
                         <div className="muted">7d {uptimePct(m.uptime_7d)}</div>
                       </div>
                       <div className="lrow-meta hide-sm">{status.last ? `${status.last.latency_ms} ms` : "-"}</div>
+                      <div className="lrow-meta show-sm">
+                        <div>{uptimePct(m.uptime_24h)}</div>
+                        <div className="muted">{status.last ? `${status.last.latency_ms} ms` : "-"}</div>
+                      </div>
                       <div className="hide-sm">
                         <span className="chip">
                           <Server size={11} />
@@ -223,10 +228,13 @@ export function MonitorsPage() {
                           </span>
                         </span>
                       </div>
+                      <div className="show-sm mon-beats-sm">
+                        <Beats items={beatsOf(m.recent)} size={30} fill />
+                      </div>
                       <div className="lrow-actions" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-icon btn-sm"
+                          className="btn btn-ghost btn-icon btn-sm mon-edit"
                           onClick={() => setEditing(m)}
                           title="编辑"
                         >
@@ -272,7 +280,7 @@ interface MonitorModalProps {
   onSaved: (name: string) => void;
 }
 
-function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) {
+export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModalProps) {
   const [m, setM] = useState<Partial<Monitor>>(monitor);
   const [error, setError] = useState("");
   const spec = m.spec ?? {};

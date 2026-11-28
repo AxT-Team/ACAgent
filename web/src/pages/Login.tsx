@@ -1,6 +1,7 @@
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
+import { LogoMark } from "../components/ui/Logo";
 import { useAuth } from "../hooks/useAuth";
 
 export function LoginPage() {
@@ -33,6 +34,7 @@ export function LoginPage() {
   return (
     <div className="auth-wrap">
       <aside className="auth-side">
+        <LogoMark size={40} className="auth-side-mark" />
         <h2>
           服务器的一举一动，
           <br />
@@ -43,6 +45,7 @@ export function LoginPage() {
       <main className="auth-main">
         <form className="auth-card" onSubmit={submit}>
           <div className="auth-head">
+            <LogoMark size={26} className="auth-mark" />
             <h1>登录 ACAgent</h1>
             <p>使用管理员账号继续</p>
           </div>

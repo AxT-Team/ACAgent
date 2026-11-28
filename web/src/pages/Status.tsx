@@ -1,4 +1,4 @@
-import { ArrowUpRight, Megaphone, Moon, Sun } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Megaphone, Moon, Sun } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import type { DayUptime, PublicStatus, StatusSection, StatusTheme } from "../api/types";
@@ -28,6 +28,98 @@ function UptimeBars({ days, compact }: { days: DayUptime[]; compact?: boolean })
         const tip = r < 0 ? `${shortDate(d.day)}\n无数据` : `${shortDate(d.day)}\n${pctText(r)} · ${d.total} 次检查`;
         return <span key={d.day} className={cls} data-tip={tip} />;
       })}
+    </div>
+  );
+}
+
+type PublicMonitor = PublicStatus["monitors"][number];
+
+type ServiceBlock = { kind: "group"; name: string; monitors: PublicMonitor[] } | { kind: "monitor"; monitor: PublicMonitor };
+
+// serviceBlocks lays out the services: on the default page, monitors that
+// belong to a public group are folded into that group, the rest stand alone.
+function serviceBlocks(s: PublicStatus): ServiceBlock[] {
+  const grouped = new Set<number>();
+  const blocks: ServiceBlock[] = [];
+  for (const g of s.service_groups ?? []) {
+    const monitors = g.monitors.map((i) => s.monitors[i]).filter(Boolean);
+    if (monitors.length === 0) {
+      continue;
+    }
+    g.monitors.forEach((i) => grouped.add(i));
+    blocks.push({ kind: "group", name: g.name, monitors });
+  }
+  s.monitors.forEach((m, i) => {
+    if (!grouped.has(i)) {
+      blocks.push({ kind: "monitor", monitor: m });
+    }
+  });
+  return blocks;
+}
+
+function sumDays(list: DayUptime[][]): DayUptime[] {
+  const out = (list[0] ?? []).map((d) => ({ day: d.day, total: 0, ok: 0 }));
+  for (const days of list) {
+    days.forEach((d, i) => {
+      if (out[i]) {
+        out[i].total += d.total;
+        out[i].ok += d.ok;
+      }
+    });
+  }
+  return out;
+}
+
+function monitorState(state: string) {
+  return state === "down" ? "down" : state === "up" ? "up" : "pending";
+}
+
+function ServiceRow({ monitor: m, n, nested }: { monitor: PublicMonitor; n: number; nested?: boolean }) {
+  const md = m.days.slice(-n);
+  return (
+    <div className={`svc sp-service ${nested ? "nested" : ""}`} data-state={m.state}>
+      <div className="svc-line">
+        <div className="svc-name">
+          <StatusIcon state={monitorState(m.state)} />
+          <span className="ellipsis">{m.name}</span>
+          {m.state === "down" && <span className="svc-flag">故障</span>}
+        </div>
+        <span className="svc-pct">{pctText(ratio(md))} 可用</span>
+      </div>
+      <UptimeBars days={md} compact />
+    </div>
+  );
+}
+
+function ServiceGroup({ name, monitors, n }: { name: string; monitors: PublicMonitor[]; n: number }) {
+  const [open, setOpen] = useState(false);
+  const days = sumDays(monitors.map((m) => m.days.slice(-n)));
+  const down = monitors.filter((m) => m.state === "down").length;
+  const state = down > 0 ? "down" : monitors.every((m) => m.state === "up") ? "up" : "pending";
+  return (
+    <div className={`svc-group ${open ? "open" : ""}`} data-state={state}>
+      <div className="svc sp-service">
+        <div className="svc-line">
+          <div className="svc-name">
+            <StatusIcon state={state} />
+            <span className="ellipsis">{name}</span>
+            <button type="button" className="svc-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+              {monitors.length} 项服务
+              <ChevronRight size={13} />
+            </button>
+            {down > 0 && <span className="svc-flag">{down} 项故障</span>}
+          </div>
+          <span className="svc-pct">{pctText(ratio(days))} 可用</span>
+        </div>
+        <UptimeBars days={days} compact />
+      </div>
+      {open && (
+        <div className="svc-children">
+          {monitors.map((m) => (
+            <ServiceRow key={m.name} monitor={m} n={n} nested />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -262,27 +354,21 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
             服务
             <span className="muted">{s.monitors.length}</span>
           </div>
+          {days.length > 0 && (
+            <span className="mono muted small">
+              {shortDate(days[0].day)} – 今天
+            </span>
+          )}
         </div>
-        {s.monitors.map((m) => {
-          const md = m.days.slice(-n);
-          return (
-            <div className="svc sp-service" key={m.name} data-state={m.state}>
-              <div style={{ minWidth: 0 }}>
-                <div className="svc-name">
-                  <StatusIcon state={m.state === "down" ? "down" : m.state === "up" ? "up" : "pending"} />
-                  <span className="ellipsis">{m.name}</span>
-                </div>
-                <div className="lrow-sub mono">
-                  {m.type.toUpperCase()} · {pctText(ratio(md))}
-                </div>
-              </div>
-              <UptimeBars days={md} compact />
-              <div className={`svc-state ${m.state === "down" ? "bad" : ""}`}>
-                {m.state === "down" ? "故障" : m.state === "up" ? "正常" : "等待"}
-              </div>
-            </div>
-          );
-        })}
+        <div className="svc-list">
+          {serviceBlocks(s).map((b) =>
+            b.kind === "group" ? (
+              <ServiceGroup key={`g-${b.name}`} name={b.name} monitors={b.monitors} n={n} />
+            ) : (
+              <ServiceRow key={`m-${b.monitor.name}`} monitor={b.monitor} n={n} />
+            ),
+          )}
+        </div>
       </>
     ),
     nodes: nodeGroups.size > 0 && (

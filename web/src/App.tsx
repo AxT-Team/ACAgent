@@ -15,6 +15,7 @@ import { LoginPage } from "./pages/Login";
 import { MonitorsPage } from "./pages/Monitors";
 import { OverviewPage } from "./pages/Overview";
 import { ProcessesPage } from "./pages/Processes";
+import { MonitorDetailPage } from "./pages/MonitorDetail";
 import { SettingsPage } from "./pages/Settings";
 import { StatusPage } from "./pages/Status";
 
@@ -51,6 +52,7 @@ export function App() {
               <Route path="hosts" element={<HostsPage />} />
               <Route path="hosts/:id" element={<HostDetailPage />} />
               <Route path="monitors" element={<MonitorsPage />} />
+              <Route path="monitors/:id" element={<MonitorDetailPage />} />
               <Route path="files" element={<FilesPage />} />
               <Route path="processes" element={<ProcessesPage />} />
               <Route path="alerts" element={<AlertsPage />} />

@@ -43,6 +43,7 @@ type TaskSource interface {
 type Service struct {
 	store *store.Store
 	hub   *hub.Hub
+	guard *probe.Guard // limits monitors run by the server
 	log   *slog.Logger
 
 	mu       sync.Mutex
@@ -53,10 +54,11 @@ type Service struct {
 	sources  []TaskSource
 }
 
-func New(st *store.Store, h *hub.Hub, log *slog.Logger) *Service {
+func New(st *store.Store, h *hub.Hub, guard *probe.Guard, log *slog.Logger) *Service {
 	return &Service{
 		store:    st,
 		hub:      h,
+		guard:    guard,
 		log:      log,
 		monitors: map[int64]*store.Monitor{},
 		status:   map[int64]*Status{},
@@ -208,7 +210,7 @@ func (s *Service) serverLoop(ctx context.Context, m *store.Monitor) {
 	defer ticker.Stop()
 	for {
 		started := time.Now()
-		r := probe.Run(ctx, task, nil)
+		r := probe.Run(ctx, task, s.guard)
 		if ctx.Err() != nil {
 			return
 		}

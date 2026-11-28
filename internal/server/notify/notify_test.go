@@ -1,12 +1,15 @@
 package notify
 
 import (
+	"bufio"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -58,6 +61,8 @@ func TestNormalize(t *testing.T) {
 		{"email", map[string]string{"host": "h", "from": "a@b.c\r\nBcc: x@evil.com", "to": "b@c.d"}},
 		{"email", map[string]string{"host": "h", "from": "a@b.c", "to": "b@c.d", "security": "ssl3"}},
 		{"email", map[string]string{"host": "h", "from": "a@b.c", "to": "b@c.d", "port": "-1"}},
+		{"email", map[string]string{"host": "h", "from": "ACAgent", "to": "b@c.d"}},
+		{"email", map[string]string{"host": "h", "from": "a@b.c", "to": "ops, b@c.d"}},
 		{"telegram", map[string]string{"bot_token": "x", "chat_id": "1", "api_base": "file:///etc/passwd"}},
 		{"webhook", map[string]string{"url": "javascript:alert(1)"}},
 		{"webhook", map[string]string{"url": strings.Repeat("a", maxValueLen+1)}},
@@ -66,6 +71,81 @@ func TestNormalize(t *testing.T) {
 	for i, c := range bad {
 		if _, err := Normalize(c.typ, c.cfg); err == nil {
 			t.Errorf("case %d: expected error for %s %v", i, c.typ, c.cfg)
+		}
+	}
+}
+
+// fakeSMTP accepts one session and returns the commands and message lines
+// it received.
+func fakeSMTP(t *testing.T) (addr string, got <-chan []string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	out := make(chan []string, 1)
+	go func() {
+		var lines []string
+		defer func() { out <- lines }()
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		r := bufio.NewReader(c)
+		fmt.Fprint(c, "220 test\r\n")
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			line = strings.TrimRight(line, "\r\n")
+			lines = append(lines, line)
+			switch {
+			case line == "DATA":
+				fmt.Fprint(c, "354 go\r\n")
+				for {
+					l, err := r.ReadString('\n')
+					if err != nil || l == ".\r\n" {
+						break
+					}
+					lines = append(lines, "> "+strings.TrimRight(l, "\r\n"))
+				}
+				fmt.Fprint(c, "250 queued\r\n")
+			case line == "QUIT":
+				fmt.Fprint(c, "221 bye\r\n")
+				return
+			default:
+				fmt.Fprint(c, "250 ok\r\n")
+			}
+		}
+	}()
+	return ln.Addr().String(), out
+}
+
+func TestEmailEnvelope(t *testing.T) {
+	addr, got := fakeSMTP(t)
+	host, port, _ := net.SplitHostPort(addr)
+	cfg, err := Normalize("email", map[string]string{
+		"host": host, "port": port, "security": "none",
+		"from": "ACAgent <alert@example.com>", "to": "ops@example.com， 值班 <duty@example.com>",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sendEmail(context.Background(), cfg, "告警", "内容"); err != nil {
+		t.Fatal(err)
+	}
+	lines := <-got
+	for _, want := range []string{
+		"MAIL FROM:<alert@example.com>",
+		"RCPT TO:<ops@example.com>",
+		"RCPT TO:<duty@example.com>",
+		`> From: "ACAgent" <alert@example.com>`,
+	} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("missing %q in %q", want, lines)
 		}
 	}
 }

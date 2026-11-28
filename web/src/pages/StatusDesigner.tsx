@@ -3,6 +3,7 @@ import {
   ChevronUp,
   Code,
   ExternalLink,
+  Eye,
   LayoutTemplate,
   Monitor,
   Paintbrush,
@@ -22,6 +23,7 @@ import { useToast } from "../components/feedback/Toast";
 import { Badge } from "../components/ui/Badge";
 import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { Switch } from "../components/ui/Switch";
+import { useScrollLock } from "../hooks/useMediaQuery";
 import { defaultSections, presets, resolveTheme, sectionMeta, themeExamples } from "../lib/statusTheme";
 
 export type DesignTarget = { kind: "group"; group: StatusGroup } | { kind: "default" };
@@ -70,6 +72,8 @@ export function StatusDesigner({
   const [draft, setDraft] = useState<StatusTheme>(group?.theme ?? {});
   const [tab, setTab] = useState<Tab>("theme");
   const [device, setDevice] = useState<Device>("desktop");
+  const [view, setView] = useState<"edit" | "preview">("edit");
+  useScrollLock(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [data, setData] = useState<PublicStatus | null>(null);
@@ -200,33 +204,46 @@ export function StatusDesigner({
   };
 
   return (
-    <div className="designer" role="dialog" aria-label="状态页设计">
+    <div className="designer" role="dialog" aria-label="状态页设计" data-view={view}>
       <header className="designer-top">
         <div className="designer-title">
-          <span className="muted">状态页设计</span>
-          <span className="muted">/</span>
+          <span className="muted designer-crumb">状态页设计</span>
+          <span className="muted designer-crumb">/</span>
           <b className="ellipsis">{name}</b>
           {dirty && <Badge tone="amber">未保存</Badge>}
         </div>
-        <Segmented
-          value={device}
-          onChange={setDevice}
-          options={[
-            { value: "desktop", icon: <Monitor size={14} />, title: "桌面" },
-            { value: "tablet", icon: <Tablet size={14} />, title: "平板" },
-            { value: "mobile", icon: <Smartphone size={14} />, title: "手机" },
-          ]}
-        />
-        <div className="row" style={{ gap: 8 }}>
+        <div className="designer-device">
+          <Segmented
+            value={device}
+            onChange={setDevice}
+            options={[
+              { value: "desktop", icon: <Monitor size={14} />, title: "桌面" },
+              { value: "tablet", icon: <Tablet size={14} />, title: "平板" },
+              { value: "mobile", icon: <Smartphone size={14} />, title: "手机" },
+            ]}
+          />
+        </div>
+        {/* narrow screens have room for either the settings or the preview */}
+        <div className="designer-view">
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "edit", label: "编辑", icon: <Paintbrush size={13} /> },
+              { value: "preview", label: "预览", icon: <Eye size={13} /> },
+            ]}
+          />
+        </div>
+        <div className="row designer-actions" style={{ gap: 8 }}>
           {publicURL && (
-            <a className="btn btn-ghost" href={publicURL} target="_blank" rel="noreferrer">
+            <a className="btn btn-ghost" href={publicURL} target="_blank" rel="noreferrer" aria-label="打开">
               <ExternalLink size={13} />
-              打开
+              <span className="btn-label">打开</span>
             </a>
           )}
-          <button type="button" className="btn btn-ghost" onClick={reset}>
+          <button type="button" className="btn btn-ghost" onClick={reset} aria-label="恢复默认">
             <RotateCcw size={13} />
-            恢复默认
+            <span className="btn-label">恢复默认</span>
           </button>
           <button type="button" className="btn" onClick={() => void close()}>
             关闭

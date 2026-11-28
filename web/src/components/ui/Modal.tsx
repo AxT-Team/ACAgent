@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
+import { useScrollLock } from "../../hooks/useMediaQuery";
 import { Kbd } from "./Kbd";
 
 interface ModalProps {
@@ -14,6 +15,7 @@ interface ModalProps {
 }
 
 export function Modal({ open, title, crumb, onClose, onSubmit, footer, size, children }: ModalProps) {
+  useScrollLock(open);
   useEffect(() => {
     if (!open) {
       return;

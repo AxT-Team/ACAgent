@@ -1,14 +1,19 @@
-import { LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from "lucide-react";
+import { LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { roleMeta, useAuth } from "../../hooks/useAuth";
 import { setTheme, useTheme } from "../../lib/theme";
 import { Kbd } from "../ui/Kbd";
+import { LogoMark } from "../ui/Logo";
 import { openCommandMenu } from "./CommandMenu";
 import { navGroups } from "./nav";
 
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
+  // on narrow screens the sidebar is an off-canvas drawer
+  drawer: boolean;
+  open: boolean;
+  onClose: () => void;
   firing: number;
   hosts: number;
   monitors: number;
@@ -16,7 +21,18 @@ interface SidebarProps {
   processAlerts: number;
 }
 
-export function Sidebar({ collapsed, onToggle, firing, hosts, monitors, fileBreaches, processAlerts }: SidebarProps) {
+export function Sidebar({
+  collapsed,
+  onToggle,
+  drawer,
+  open,
+  onClose,
+  firing,
+  hosts,
+  monitors,
+  fileBreaches,
+  processAlerts,
+}: SidebarProps) {
   const { user, logout } = useAuth();
   const theme = useTheme();
   const counts: Record<string, number> = {
@@ -33,22 +49,56 @@ export function Sidebar({ collapsed, onToggle, firing, hosts, monitors, fileBrea
   const nextTheme = theme === "dark" ? "light" : "dark";
 
   return (
-    <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
+    <aside
+      className={`sidebar ${collapsed ? "collapsed" : ""} ${drawer ? "drawer" : ""} ${open ? "open" : ""}`}
+      inert={drawer && !open}
+      aria-label="导航"
+    >
       <div className="sb-brand">
-        <span className="sb-title sb-text">ACAgent</span>
-        <button
-          type="button"
-          className="sb-icon-btn"
-          onClick={onToggle}
-          data-tip={collapsed ? "展开侧边栏  [" : "收起侧边栏  ["}
-          data-tip-side={collapsed ? "right" : "bottom"}
-          aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
-        >
-          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </button>
+        <span className="sb-logo sb-text">
+          <LogoMark size={16} />
+          <span className="sb-title">ACAgent</span>
+        </span>
+        {collapsed && !drawer ? (
+          // the rail shows the mark; hovering it reveals the expand control
+          <button
+            type="button"
+            className="sb-icon-btn sb-rail-logo"
+            onClick={onToggle}
+            data-tip="展开侧边栏  ["
+            data-tip-side="right"
+            aria-label="展开侧边栏"
+          >
+            <LogoMark size={16} />
+            <PanelLeftOpen size={16} className="sb-rail-open" />
+          </button>
+        ) : drawer ? (
+          <button type="button" className="sb-icon-btn" onClick={onClose} aria-label="关闭导航">
+            <X size={17} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="sb-icon-btn"
+            onClick={onToggle}
+            data-tip="收起侧边栏  ["
+            data-tip-side="bottom"
+            aria-label="收起侧边栏"
+          >
+            <PanelLeftClose size={16} />
+          </button>
+        )}
       </div>
 
-      <button type="button" className="sb-search" onClick={openCommandMenu} {...tip("搜索 Ctrl K")}>
+      <button
+        type="button"
+        className="sb-search"
+        onClick={() => {
+          onClose();
+          openCommandMenu();
+        }}
+        {...tip("搜索 Ctrl K")}
+      >
         <Search size={15} />
         <span className="sb-text">搜索或跳转</span>
         <span className="sb-text sb-kbd">
@@ -66,6 +116,7 @@ export function Sidebar({ collapsed, onToggle, firing, hosts, monitors, fileBrea
               to={item.to}
               end={item.end}
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+              onClick={drawer ? onClose : undefined}
               {...tip(item.label)}
             >
               <span className="nav-icon">

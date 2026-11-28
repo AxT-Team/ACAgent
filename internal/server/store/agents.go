@@ -152,13 +152,19 @@ func (s *Store) DeleteAgent(ctx context.Context, id string) error {
 	for _, q := range []string{
 		`DELETE FROM metrics_raw WHERE agent_id = ?`,
 		`DELETE FROM metrics_1m WHERE agent_id = ?`,
-		`UPDATE monitors SET executor = 'server' WHERE executor = ?`,
 		`DELETE FROM process_whitelist WHERE agent_id = ?`,
 		`DELETE FROM agents WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err
 		}
+	}
+	// Monitors the host ran are paused rather than handed to the server:
+	// their targets are often only reachable from that host's network, and
+	// the server silently probing them instead would change their meaning.
+	if _, err := tx.ExecContext(ctx, `UPDATE monitors SET executor = 'server', enabled = 0, updated_at = ? WHERE executor = ?`,
+		nowMs(), id); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

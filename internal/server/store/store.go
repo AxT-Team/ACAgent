@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -14,6 +15,11 @@ import (
 
 type Store struct {
 	db *sql.DB
+
+	// rollMu orders metric inserts against the minute rollup; rolledUntil
+	// is the end of the time range the rollup has aggregated so far.
+	rollMu      sync.Mutex
+	rolledUntil int64
 }
 
 func Open(dataDir string) (*Store, error) {
@@ -32,6 +38,10 @@ func Open(dataDir string) (*Store, error) {
 	if err := s.migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	if err := db.QueryRow(`SELECT COALESCE(MAX(ts) + 60000, 0) FROM metrics_1m`).Scan(&s.rolledUntil); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	return s, nil
 }

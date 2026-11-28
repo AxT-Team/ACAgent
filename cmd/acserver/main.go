@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/AxT-Team/ACAgent/internal/probe"
 	"github.com/AxT-Team/ACAgent/internal/server/alert"
 	"github.com/AxT-Team/ACAgent/internal/server/api"
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
@@ -101,8 +102,12 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 		return err
 	}
 
+	guard, err := probe.NewGuard(cfg.Probes.DenyCIDRs)
+	if err != nil {
+		return fmt.Errorf("probes.deny_cidrs: %w", err)
+	}
 	h := hub.New()
-	monitors := monitor.New(st, h, log.With("module", "monitor"))
+	monitors := monitor.New(st, h, guard, log.With("module", "monitor"))
 	fileWatches := files.New(st, log.With("module", "files"))
 	processes := procmon.New(st, log.With("module", "processes"))
 	monitors.AddSource(fileWatches)
@@ -138,17 +143,25 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 	}
+	// wait for requests and agent sessions to finish before the deferred
+	// store.Close, so nothing writes to a closed database
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
+		if err := gw.Shutdown(shutdownCtx); err != nil {
+			log.Warn("agent connections did not close in time", "err", err)
+		}
 	}()
 
 	log.Info("acserver listening", "addr", cfg.Listen, "version", version, "data_dir", cfg.DataDir)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	<-stopped
 	return nil
 }
 

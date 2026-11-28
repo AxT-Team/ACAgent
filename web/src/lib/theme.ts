@@ -29,17 +29,41 @@ export function setTheme(theme: Theme) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+// ThemePref is what the user chose; "system" follows the OS preference.
+export type ThemePref = Theme | "system";
+
+const systemLight = () => window.matchMedia("(prefers-color-scheme: light)");
+
+export function getThemePref(): ThemePref {
+  const saved = readSaved();
+  return saved === "light" || saved === "dark" ? saved : "system";
+}
+
+export function setThemePref(pref: ThemePref) {
+  if (pref !== "system") {
+    setTheme(pref);
+    return;
+  }
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // nothing saved
+  }
+  document.documentElement.dataset.theme = systemLight().matches ? "light" : "dark";
+  window.dispatchEvent(new Event(EVENT));
+}
+
 // initTheme applies the saved theme before the first render; without a saved
-// choice it follows the OS preference.
+// choice it follows the OS preference, including later changes.
 export function initTheme() {
   const saved = readSaved();
-  const theme: Theme =
-    saved === "light" || saved === "dark"
-      ? saved
-      : window.matchMedia("(prefers-color-scheme: light)").matches
-        ? "light"
-        : "dark";
+  const theme: Theme = saved === "light" || saved === "dark" ? saved : systemLight().matches ? "light" : "dark";
   document.documentElement.dataset.theme = theme;
+  systemLight().addEventListener("change", () => {
+    if (getThemePref() === "system") {
+      setThemePref("system");
+    }
+  });
 }
 
 function subscribe(cb: () => void) {
@@ -49,6 +73,10 @@ function subscribe(cb: () => void) {
 
 export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, getTheme);
+}
+
+export function useThemePref(): ThemePref {
+  return useSyncExternalStore(subscribe, getThemePref);
 }
 
 // cssVar resolves "var(--name)" to its current computed value, for canvas

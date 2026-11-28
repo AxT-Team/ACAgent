@@ -137,7 +137,48 @@ func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	payload["theme"] = s.defaultTheme(r)
+	sections, err := s.publicSections(r, views)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	payload["service_groups"] = sections
 	writeJSON(w, http.StatusOK, payload)
+}
+
+type serviceGroup struct {
+	Name     string `json:"name"`
+	Monitors []int  `json:"monitors"` // positions in the payload's monitors
+}
+
+// publicSections folds the default page's monitors into the public groups
+// they belong to. It only references monitors already on the page, so it
+// reveals nothing beyond which public page lists them.
+func (s *Server) publicSections(r *http.Request, views []monitorView) ([]serviceGroup, error) {
+	groups, err := s.store.ListGroups(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	pos := make(map[int64]int, len(views))
+	for i, v := range views {
+		pos[v.ID] = i
+	}
+	out := []serviceGroup{}
+	for _, g := range groups {
+		if !g.Public {
+			continue
+		}
+		sg := serviceGroup{Name: g.Name, Monitors: []int{}}
+		for _, id := range g.Monitors {
+			if i, ok := pos[id]; ok {
+				sg.Monitors = append(sg.Monitors, i)
+			}
+		}
+		if len(sg.Monitors) > 0 {
+			out = append(out, sg)
+		}
+	}
+	return out, nil
 }
 
 // statusPayload renders the redacted status document for the given hosts

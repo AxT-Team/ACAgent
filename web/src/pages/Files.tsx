@@ -427,7 +427,8 @@ function StatusRow({ pair, onOpen }: { pair: Pair; onOpen: () => void }) {
         <div className="muted">增长</div>
       </div>
       <div className="lrow-meta">
-        <div>{ago(last?.ts)}</div>
+        <div className="show-sm">{last?.ok ? bytes(last.total_bytes) : "—"}</div>
+        <div className="sm-muted">{ago(last?.ts)}</div>
         {last?.truncated && <div style={{ color: "var(--amber)" }}>不完整</div>}
       </div>
     </div>

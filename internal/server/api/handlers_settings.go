@@ -40,8 +40,14 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "新密码至少 8 位")
 		return
 	}
-	err := s.auth.ChangePassword(r.Context(), r, auth.UserFrom(r.Context()), req.Current, req.Password)
+	// a stolen session must not be a way around the login throttle
+	ip, me := s.ClientIP(r), auth.UserFrom(r.Context())
+	if s.throttled(w, ip, me.Username) {
+		return
+	}
+	err := s.auth.ChangePassword(r.Context(), r, me, req.Current, req.Password)
 	if errors.Is(err, auth.ErrBadPassword) {
+		s.throttle.Fail(ip, me.Username)
 		writeError(w, http.StatusBadRequest, "当前密码不正确")
 		return
 	}

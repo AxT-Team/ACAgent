@@ -55,10 +55,42 @@ type Gateway struct {
 	reportInterval uint32
 	clientIP       func(*http.Request) string
 	log            *slog.Logger
+
+	// agent sessions outlive their HTTP request once the connection is
+	// hijacked, so Shutdown ends them through this context instead
+	base     context.Context
+	stop     context.CancelFunc
+	mu       sync.Mutex
+	closing  bool
+	sessions sync.WaitGroup
 }
 
 func New(st *store.Store, h *hub.Hub, tasks Tasks, files FileReports, procs ProcessReports, reportInterval uint32, clientIP func(*http.Request) string, log *slog.Logger) *Gateway {
-	return &Gateway{store: st, hub: h, tasks: tasks, files: files, procs: procs, reportInterval: reportInterval, clientIP: clientIP, log: log}
+	base, stop := context.WithCancel(context.Background())
+	return &Gateway{
+		store: st, hub: h, tasks: tasks, files: files, procs: procs, reportInterval: reportInterval, clientIP: clientIP, log: log,
+		base: base, stop: stop,
+	}
+}
+
+// Shutdown closes every agent connection and waits until their handlers
+// have finished writing, or until ctx expires. Agents reconnect on their own.
+func (g *Gateway) Shutdown(ctx context.Context) error {
+	g.mu.Lock()
+	g.closing = true
+	g.mu.Unlock()
+	g.stop()
+	done := make(chan struct{})
+	go func() {
+		g.sessions.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func HashToken(token string) string {
@@ -67,6 +99,16 @@ func HashToken(token string) string {
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	if g.closing {
+		g.mu.Unlock()
+		http.Error(w, "shutting down", http.StatusServiceUnavailable)
+		return
+	}
+	g.sessions.Add(1)
+	g.mu.Unlock()
+	defer g.sessions.Done()
+
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -90,7 +132,19 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		closed: make(chan struct{}),
 	}
 	log := g.log.With("agent", agent.ID, "name", agent.Name)
-	err = g.serve(context.WithoutCancel(r.Context()), c, agent, g.clientIP(r), log)
+	// Cancelling a pending read makes the websocket library drop the
+	// connection without a close frame, so shutdown closes the connection
+	// with a handshake instead and the session's own context stays live.
+	session, end := context.WithCancel(context.Background())
+	go func() {
+		select {
+		case <-g.base.Done():
+			c.closeWith(websocket.StatusGoingAway, "server shutting down")
+		case <-session.Done():
+		}
+	}()
+	err = g.serve(session, c, agent, g.clientIP(r), log)
+	end()
 	c.Close()
 	g.hub.Disconnect(agent.ID, c)
 	log.Info("agent disconnected", "err", err)
@@ -221,9 +275,14 @@ func (c *conn) Send(env *pb.Envelope) bool {
 }
 
 func (c *conn) Close() {
+	c.closeWith(websocket.StatusNormalClosure, "")
+}
+
+// closeWith runs the close handshake once; later calls are no-ops.
+func (c *conn) closeWith(code websocket.StatusCode, reason string) {
 	c.closeOnce.Do(func() {
 		close(c.closed)
-		_ = c.ws.Close(websocket.StatusNormalClosure, "")
+		_ = c.ws.Close(code, reason)
 	})
 }
 

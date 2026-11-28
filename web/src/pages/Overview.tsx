@@ -26,6 +26,7 @@ import { StatusIcon } from "../components/ui/StatusIcon";
 import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { mergeAgents, useLive } from "../hooks/useLive";
+import { PHONE, useMediaQuery } from "../hooks/useMediaQuery";
 import { usePref } from "../hooks/usePref";
 import { ago, bytes, greeting, pct, rate, splitRate, uptimePct } from "../lib/format";
 import { monitorTypeMeta } from "../lib/monitorTypes";
@@ -418,9 +419,14 @@ export function OverviewPage() {
           </p>
         </div>
         <div className="page-actions">
-          <button type="button" className="btn btn-ghost" onClick={() => setCustomize("tiles")}>
+          <button
+            type="button"
+            className="btn btn-ghost ov-customize"
+            onClick={() => setCustomize("tiles")}
+            aria-label="自定义"
+          >
             <SlidersHorizontal size={14} />
-            自定义
+            <span>自定义</span>
           </button>
           <Link to="/hosts?new=1" className="btn">
             <Server size={14} />
@@ -546,8 +552,15 @@ function Heatmap({
   prefs: OverviewPrefs["load"];
 }) {
   const navigate = useNavigate();
-  const cols = prefs.columns;
-  const template = { gridTemplateColumns: ["minmax(150px, 1.6fr)", ...cols.map((c) => loadTrack[c])].join(" ") };
+  const phone = useMediaQuery(PHONE);
+  // a phone has room for the host name and three compact heat cells
+  const phoneCols = prefs.columns.filter((c) => heatColumns.includes(c)).slice(0, 3);
+  const cols = phone ? (phoneCols.length ? phoneCols : (["cpu", "mem", "disk"] as LoadColumn[])) : prefs.columns;
+  const template = {
+    gridTemplateColumns: phone
+      ? ["minmax(0, 1fr)", ...cols.map(() => "44px")].join(" ")
+      : ["minmax(150px, 1.6fr)", ...cols.map((c) => loadTrack[c])].join(" "),
+  };
   const net = (a: Agent) => (a.state.latest ? a.state.latest.net_in + a.state.latest.net_out : 0);
   const sortValue = (a: Agent): number => {
     const l = a.state.latest;
@@ -694,7 +707,10 @@ const svcTrack = { beats: "minmax(140px, 1.4fr)", uptime: "72px", uptime7d: "72p
 const stateOrder = { down: 0, pending: 1, up: 2, paused: 3 } as Record<string, number>;
 
 function ServiceList({ monitors, prefs }: { monitors: Monitor[]; prefs: OverviewPrefs["services"] }) {
-  const cols = prefs.columns;
+  const phone = useMediaQuery(PHONE);
+  // the beat strip needs width a phone does not have; keep two numbers
+  const phoneCols = prefs.columns.filter((c) => c !== "beats").slice(0, 2);
+  const cols = phone ? (phoneCols.length ? phoneCols : (["uptime"] as typeof prefs.columns)) : prefs.columns;
   const template = { gridTemplateColumns: ["30px minmax(0, 1fr)", ...cols.map((c) => svcTrack[c])].join(" ") };
   const picked = prefs.monitors.length ? monitors.filter((m) => prefs.monitors.includes(m.id)) : monitors;
   const latency = (m: Monitor) => (m.status.last?.ok && m.type !== "push" ? m.status.last.latency_ms : -1);

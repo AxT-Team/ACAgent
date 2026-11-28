@@ -1,93 +1,185 @@
-import { Check, Eye, KeyRound, LogOut, Minus, Plus, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { Check, Eye, KeyRound, LogOut, Minus, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { ApiKey, CreatedApiKey, Role, User } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
-import { Badge } from "../components/ui/Badge";
 import { CopyBox } from "../components/ui/CopyBox";
+import { Empty } from "../components/ui/Empty";
 import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
 import { useApi } from "../hooks/useApi";
 import { roleMeta, useAuth } from "../hooks/useAuth";
 import { ago, dateTime } from "../lib/format";
+import { setThemePref, useThemePref, type ThemePref } from "../lib/theme";
 
 const roles: Role[] = ["admin", "viewer"];
 
-// what each permission group may do, shown next to the account list
-const permissions: { label: string; admin: boolean; viewer: boolean | string }[] = [
-  { label: "查看主机、监控、文件与进程、告警和分组", admin: true, viewer: true },
-  { label: "新建、修改、删除任何配置", admin: true, viewer: false },
-  { label: "编辑状态页外观与自定义代码", admin: true, viewer: false },
-  { label: "查看通知渠道设置、推送 Token、请求头", admin: true, viewer: false },
-  { label: "管理账户与权限组", admin: true, viewer: false },
-  { label: "修改自己的密码", admin: true, viewer: true },
-  { label: "创建 API Key", admin: true, viewer: "仅只读 Key" },
+// what each permission group may do; a string is a partial grant
+const capabilities: { label: string; viewer: boolean | string }[] = [
+  { label: "查看主机、监控、文件与进程、告警和分组", viewer: true },
+  { label: "修改自己的密码和界面偏好", viewer: true },
+  { label: "创建 API Key", viewer: "仅只读" },
+  { label: "新建、修改、删除配置", viewer: false },
+  { label: "编辑状态页外观与自定义代码", viewer: false },
+  { label: "查看通知渠道设置、推送 Token 和请求头", viewer: false },
+  { label: "管理账户与权限组", viewer: false },
 ];
 
-function RoleBadge({ role }: { role: Role }) {
-  return <Badge tone={role === "admin" ? "accent" : "gray"}>{roleMeta[role]?.label ?? role}</Badge>;
+type Tab = "account" | "members" | "keys";
+
+function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
+  return <span className={`st-avatar ${size}`}>{name.slice(0, 1)}</span>;
 }
 
-function Section({ title, desc, children }: { title: string; desc: ReactNode; children: ReactNode }) {
+// Row is one setting: what it is on the left, its control on the right.
+function Row({ label, hint, children }: { label: string; hint?: ReactNode; children?: ReactNode }) {
   return (
-    <section className="set-section">
-      <div className="set-aside">
-        <h2 className="set-title">{title}</h2>
-        <p className="set-desc">{desc}</p>
+    <div className="st-row">
+      <div className="st-row-text">
+        <div className="st-row-label">{label}</div>
+        {hint && <div className="st-row-hint">{hint}</div>}
       </div>
-      <div className="set-body">{children}</div>
+      {children && <div className="st-row-control">{children}</div>}
+    </div>
+  );
+}
+
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="st-section">
+      <div className="st-section-head">
+        <h2 className="st-section-title">{title}</h2>
+        {aside}
+      </div>
+      {children}
     </section>
   );
 }
 
 export function SettingsPage() {
   const { isAdmin } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tabs: { value: Tab; label: string }[] = [
+    { value: "account", label: "账户" },
+    ...(isAdmin ? [{ value: "members" as Tab, label: "成员与权限" }] : []),
+    { value: "keys", label: "API Key" },
+  ];
+  const requested = params.get("tab") as Tab | null;
+  const tab = tabs.some((t) => t.value === requested) ? requested! : "account";
+
   return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">设置</h1>
-          <p className="page-sub">管理登录密码、控制台账户与权限组，以及 REST API 访问密钥。</p>
-        </div>
+    <div className="page st-page">
+      <h1 className="page-title">设置</h1>
+      <nav className="st-tabs" aria-label="设置分类">
+        {tabs.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            className={`st-tab ${tab === t.value ? "on" : ""}`}
+            aria-current={tab === t.value ? "page" : undefined}
+            onClick={() => setParams(t.value === "account" ? {} : { tab: t.value }, { replace: true })}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <div className="st-body" key={tab}>
+        {tab === "account" && <AccountTab />}
+        {tab === "members" && isAdmin && <MembersTab />}
+        {tab === "keys" && <KeysTab />}
       </div>
-      <AccountSection />
-      <PasswordSection />
-      {isAdmin && <UsersSection />}
-      <KeysSection />
     </div>
   );
 }
 
-function AccountSection() {
-  const { user } = useAuth();
+function AccountTab() {
+  const { user, logout } = useAuth();
   if (!user) {
     return null;
   }
   return (
-    <Section title="我的账户" desc="当前登录的账户和它所在的权限组。权限组由管理员在“账户与权限”中设置。">
-      <div className="set-list">
-        <div className="set-row">
-          <span className="set-icon">{user.role === "admin" ? <ShieldCheck size={15} /> : <Eye size={15} />}</span>
-          <div className="set-main">
-            <div className="set-name">
-              {user.username}
-              <RoleBadge role={user.role} />
-            </div>
-            <div className="set-sub">{roleMeta[user.role]?.desc}</div>
+    <>
+      <div className="st-identity">
+        <Avatar name={user.username} size="lg" />
+        <div className="st-identity-main">
+          <div className="st-identity-name">{user.username}</div>
+          <div className="st-identity-role">
+            {roleMeta[user.role]?.label}
+            <span className="st-dot" />
+            {user.role === "admin" ? "可以修改所有配置" : "可以查看，不能修改配置"}
           </div>
         </div>
+        <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
+          <LogOut size={14} />
+          退出登录
+        </button>
       </div>
-    </Section>
+
+      <Section title="安全">
+        <PasswordRow />
+      </Section>
+
+      <Section title="外观">
+        <Row label="配色" hint="只对这个浏览器生效。公开状态页使用它自己的主题。">
+          <ThemePicker />
+        </Row>
+      </Section>
+    </>
   );
 }
 
-function PasswordSection() {
+function ThemePicker() {
+  const pref = useThemePref();
+  const options: { value: ThemePref; label: string }[] = [
+    { value: "system", label: "跟随系统" },
+    { value: "dark", label: "深色" },
+    { value: "light", label: "浅色" },
+  ];
+  return (
+    <div className="st-themes" role="radiogroup" aria-label="配色">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={pref === o.value}
+          className={`st-theme ${pref === o.value ? "on" : ""}`}
+          onClick={() => setThemePref(o.value)}
+        >
+          <span className={`st-swatch ${o.value}`} aria-hidden>
+            <span className="st-swatch-half dark">
+              <i />
+              <b />
+              <b />
+            </span>
+            <span className="st-swatch-half light">
+              <i />
+              <b />
+              <b />
+            </span>
+          </span>
+          <span className="st-theme-label">{o.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PasswordRow() {
   const toast = useToast();
+  const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ current: "", password: "", confirm: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const mismatch = form.confirm !== "" && form.confirm !== form.password;
+
+  const close = () => {
+    setOpen(false);
+    setForm({ current: "", password: "", confirm: "" });
+    setError("");
+  };
 
   const submit = async () => {
     setError("");
@@ -102,7 +194,7 @@ function PasswordSection() {
     setSaving(true);
     try {
       await api.post("/api/auth/password", { current: form.current, password: form.password });
-      setForm({ current: "", password: "", confirm: "" });
+      close();
       toast("密码已更新，其他设备上的登录已退出");
     } catch (err) {
       setError((err as Error).message);
@@ -111,25 +203,40 @@ function PasswordSection() {
     }
   };
 
+  if (!open) {
+    return (
+      <Row label="密码" hint="修改后，除这个浏览器外的所有登录都会退出。">
+        <button type="button" className="btn" onClick={() => setOpen(true)}>
+          修改密码
+        </button>
+      </Row>
+    );
+  }
+
   return (
-    <Section title="修改密码" desc="更新当前账户的登录密码。保存后，除当前浏览器外的所有登录都会被退出。">
-      <form
-        className="set-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
+    <form
+      className="st-row st-row-open"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="st-row-text">
+        <div className="st-row-label">修改密码</div>
+        <div className="st-row-hint">新密码至少 8 位。</div>
+      </div>
+      <div className="st-pw">
         <Field label="当前密码">
           <input
             className="input"
             type="password"
             autoComplete="current-password"
+            autoFocus
             value={form.current}
             onChange={(e) => setForm({ ...form, current: e.target.value })}
           />
         </Field>
-        <Field label="新密码" hint="至少 8 位">
+        <Field label="新密码">
           <input
             className="input"
             type="password"
@@ -151,21 +258,24 @@ function PasswordSection() {
           />
         </Field>
         {error && <div className="error-text">{error}</div>}
-        <div>
+        <div className="st-pw-actions">
+          <button type="button" className="btn btn-ghost" onClick={close}>
+            取消
+          </button>
           <button
             type="submit"
             className="btn btn-primary"
             disabled={saving || !form.current || !form.password || !form.confirm}
           >
-            更新密码
+            {saving ? "保存中…" : "更新密码"}
           </button>
         </div>
-      </form>
-    </Section>
+      </div>
+    </form>
   );
 }
 
-function UsersSection() {
+function MembersTab() {
   const { user: me } = useAuth();
   const confirm = useConfirm();
   const toast = useToast();
@@ -173,7 +283,7 @@ function UsersSection() {
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<User | null>(null);
   const list = users.data ?? [];
-  const admins = list.filter((u) => u.role === "admin").length;
+  const count = (r: Role) => list.filter((u) => u.role === r).length;
 
   const remove = async (u: User) => {
     const ok = await confirm({
@@ -223,108 +333,131 @@ function UsersSection() {
   };
 
   return (
-    <Section
-      title="账户与权限"
-      desc={
-        <>
-          可以登录控制台的账户，分为“管理员”和“只读成员”两个权限组。调整权限组立即生效，不需要重新登录。
-          不能修改自己的权限组，所以始终至少保留一位管理员。
-        </>
-      }
-    >
-      <div className="perm-table">
-        <div className="perm-row perm-head">
-          <span>权限</span>
-          <span>{roleMeta.admin.label}</span>
-          <span>{roleMeta.viewer.label}</span>
-        </div>
-        {permissions.map((p) => (
-          <div key={p.label} className="perm-row">
-            <span>{p.label}</span>
-            <span>{p.admin ? <Check size={14} className="perm-yes" /> : <Minus size={14} className="perm-no" />}</span>
-            <span>
-              {typeof p.viewer === "string" ? (
-                <span className="small text-2">{p.viewer}</span>
-              ) : p.viewer ? (
-                <Check size={14} className="perm-yes" />
-              ) : (
-                <Minus size={14} className="perm-no" />
-              )}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <div className="set-list">
-        {list.map((u) => {
-          const self = u.id === me?.id;
-          const activity = [
-            u.last_login_at ? `${ago(u.last_login_at)}登录` : "从未登录",
-            u.sessions ? `${u.sessions} 个活跃会话` : "",
-            u.created_at ? `创建于 ${dateTime(u.created_at)}` : "",
-          ].filter(Boolean);
-          return (
-            <div key={u.id} className="set-row">
-              <span className="set-icon">
-                {u.role === "admin" ? <ShieldCheck size={15} /> : <UserRound size={15} />}
-              </span>
-              <div className="set-main">
-                <div className="set-name">
-                  {u.username}
-                  <RoleBadge role={u.role} />
-                  {self && <Badge tone="blue">当前账户</Badge>}
+    <>
+      <Section
+        title="成员"
+        aside={
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
+            <Plus size={13} />
+            添加成员
+          </button>
+        }
+      >
+        <div className="st-list">
+          {list.map((u) => {
+            const self = u.id === me?.id;
+            return (
+              <div key={u.id} className="st-item st-member">
+                <Avatar name={u.username} />
+                <div className="st-item-main">
+                  <div className="st-item-title">
+                    <span className="ellipsis">{u.username}</span>
+                    {self && <span className="st-you">你</span>}
+                  </div>
+                  <div className="st-item-sub">
+                    {u.last_login_at ? `${ago(u.last_login_at)}登录` : "从未登录"}
+                    {u.sessions ? (
+                      <>
+                        <span className="st-dot" />
+                        {u.sessions} 个会话
+                      </>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="set-sub">{activity.join(" · ")}</div>
+                <div className="st-member-role">
+                  {self ? (
+                    <span className="st-role-fixed" data-tip="不能修改自己的权限组">
+                      {roleMeta[u.role]?.label}
+                    </span>
+                  ) : (
+                    <select
+                      className="select select-sm"
+                      value={u.role}
+                      onChange={(e) => void setRole(u, e.target.value as Role)}
+                      aria-label={`${u.username} 的权限组`}
+                    >
+                      {roles.map((r) => (
+                        <option key={r} value={r}>
+                          {roleMeta[r].label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div className="st-item-actions">
+                  {!self && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon btn-sm"
+                        onClick={() => setResetting(u)}
+                        data-tip="重置密码"
+                        aria-label="重置密码"
+                      >
+                        <KeyRound size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon btn-sm"
+                        onClick={() => signOut(u)}
+                        disabled={!u.sessions}
+                        data-tip="退出所有登录"
+                        aria-label="退出所有登录"
+                      >
+                        <LogOut size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon btn-sm"
+                        onClick={() => remove(u)}
+                        data-tip="删除"
+                        aria-label="删除账户"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-              {!self && (
-                <div className="set-actions">
-                  <select
-                    className="select select-sm"
-                    value={u.role}
-                    onChange={(e) => void setRole(u, e.target.value as Role)}
-                    aria-label="权限组"
-                  >
-                    {roles.map((r) => (
-                      <option key={r} value={r}>
-                        {roleMeta[r].label}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="button" className="btn btn-sm" onClick={() => setResetting(u)}>
-                    重置密码
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-icon btn-sm"
-                    onClick={() => signOut(u)}
-                    disabled={!u.sessions}
-                    data-tip="退出所有登录"
-                  >
-                    <LogOut size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-icon btn-sm"
-                    onClick={() => remove(u)}
-                    data-tip="删除"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              )}
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="权限组">
+        <p className="st-note">只有两个固定的权限组，新成员默认是只读成员。调整立即生效；你不能修改自己的权限组，所以始终至少有一位管理员。</p>
+        <div className="st-matrix" role="table">
+          <div className="st-matrix-row head" role="row">
+            <span role="columnheader" />
+            {roles.map((r) => (
+              <span key={r} role="columnheader">
+                {r === "admin" ? <ShieldCheck size={13} /> : <Eye size={13} />}
+                {roleMeta[r].label}
+                <em>{count(r)}</em>
+              </span>
+            ))}
+          </div>
+          {capabilities.map((c) => (
+            <div key={c.label} className="st-matrix-row" role="row">
+              <span role="cell">{c.label}</span>
+              {roles.map((r) => {
+                const grant = r === "admin" ? true : c.viewer;
+                return (
+                  <span key={r} role="cell" className={grant ? "yes" : "no"}>
+                    {typeof grant === "string" ? (
+                      <small>{grant}</small>
+                    ) : grant ? (
+                      <Check size={14} aria-label="可以" />
+                    ) : (
+                      <Minus size={14} aria-label="不可以" />
+                    )}
+                  </span>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
-      <div className="row" style={{ gap: 12 }}>
-        <button type="button" className="btn" onClick={() => setCreating(true)}>
-          <Plus size={14} />
-          添加账户
-        </button>
-        <span className="muted small">
-          {list.length} 个账户 · {admins} 位管理员 · {list.length - admins} 位只读成员
-        </span>
-      </div>
+          ))}
+        </div>
+      </Section>
 
       {creating && (
         <UserModal
@@ -345,7 +478,7 @@ function UsersSection() {
           }}
         />
       )}
-    </Section>
+    </>
   );
 }
 
@@ -374,8 +507,8 @@ function UserModal({ user, onClose, onSaved }: { user?: User; onClose: () => voi
     <Modal
       open
       size={user ? "small" : undefined}
-      crumb="账户"
-      title={user ? `重置 ${user.username} 的密码` : "添加账户"}
+      crumb="成员"
+      title={user ? `重置 ${user.username} 的密码` : "添加成员"}
       onClose={onClose}
       onSubmit={save}
       footer={
@@ -431,7 +564,17 @@ function UserModal({ user, onClose, onSaved }: { user?: User; onClose: () => voi
   );
 }
 
-function KeysSection() {
+function expiry(k: ApiKey): ReactNode {
+  if (!k.expires_at) {
+    return <span className="muted">永不过期</span>;
+  }
+  if (k.expires_at < Date.now()) {
+    return <span className="st-expired">已过期</span>;
+  }
+  return `${dateTime(k.expires_at)} 到期`;
+}
+
+function KeysTab() {
   const confirm = useConfirm();
   const toast = useToast();
   const { isAdmin } = useAuth();
@@ -453,57 +596,66 @@ function KeysSection() {
     }
   };
 
+  const createButton = (
+    <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
+      <Plus size={13} />
+      创建 Key
+    </button>
+  );
+
   return (
-    <Section
-      title="API Key"
-      desc={
-        <>
-          用于脚本和第三方集成访问 REST API，请求时带上 <span className="mono">Authorization: Bearer &lt;key&gt;</span>
-          。Key 继承创建者的权限组，只读成员创建的 Key 也是只读的；API Key 不能管理账户和其他 Key。
-          {isAdmin ? "这里列出所有账户的 Key。" : "这里只列出你自己的 Key。"}
-        </>
-      }
-    >
-      {list.length > 0 && (
-        <div className="set-list">
-          {list.map((k) => {
-            const expired = k.expires_at > 0 && k.expires_at < Date.now();
-            return (
-              <div key={k.id} className="set-row">
-                <span className="set-icon">
-                  <KeyRound size={15} />
-                </span>
-                <div className="set-main">
-                  <div className="set-name">
-                    {k.name}
-                    <span className="mono muted small">{k.prefix}…</span>
-                    {expired && <Badge tone="red">已过期</Badge>}
+    <>
+      <p className="st-lead">
+        脚本和第三方集成用 Key 调用 REST API，请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>。Key
+        继承创建者的权限组，不能用来管理账户或其他 Key。
+      </p>
+      <Section
+        title={isAdmin ? "所有 Key" : "我的 Key"}
+        aside={list.length > 0 ? createButton : undefined}
+      >
+        {list.length === 0 ? (
+          <div className="st-empty">
+            <Empty
+              icon={<KeyRound size={16} />}
+              title="还没有 API Key"
+              hint="建议每个用途单独建一个，例如 Grafana、部署脚本，方便单独吊销。"
+              action={createButton}
+            />
+          </div>
+        ) : (
+          <div className="st-list">
+            {list.map((k) => (
+              <div key={k.id} className="st-item st-key">
+                <div className="st-item-main">
+                  <div className="st-item-title">
+                    <span className="ellipsis">{k.name}</span>
+                    <code className="st-prefix">{k.prefix}…</code>
                   </div>
-                  <div className="set-sub">
-                    {k.username} 创建于 {dateTime(k.created_at)} ·{" "}
+                  <div className="st-item-sub">
+                    {isAdmin && (
+                      <>
+                        {k.username}
+                        <span className="st-dot" />
+                      </>
+                    )}
+                    {dateTime(k.created_at)} 创建
+                    <span className="st-dot" />
                     {k.last_used_at ? `${ago(k.last_used_at)}使用` : "从未使用"}
-                    {" · "}
-                    {k.expires_at ? (expired ? "已过期" : `${dateTime(k.expires_at)} 过期`) : "永不过期"}
                   </div>
                 </div>
-                <div className="set-actions">
-                  <button type="button" className="btn btn-sm" onClick={() => revoke(k)}>
+                <div className="st-key-expiry">{expiry(k)}</div>
+                <div className="st-item-actions">
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => revoke(k)}>
                     吊销
                   </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
-      <div>
-        <button type="button" className="btn" onClick={() => setCreating(true)}>
-          <Plus size={14} />
-          创建 API Key
-        </button>
-      </div>
+            ))}
+          </div>
+        )}
+      </Section>
       {creating && <KeyModal onClose={() => setCreating(false)} onCreated={() => void keys.reload()} />}
-    </Section>
+    </>
   );
 }
 

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Agent, Monitor } from "../../api/types";
 import { useAuth } from "../../hooks/useAuth";
+import { useScrollLock } from "../../hooks/useMediaQuery";
 import { monitorKind } from "../../lib/status";
 import { Kbd } from "../ui/Kbd";
 import { StatusIcon } from "../ui/StatusIcon";
@@ -34,6 +35,7 @@ export function CommandMenu() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const selectedRef = useRef<HTMLButtonElement>(null);
+  useScrollLock(open);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -141,7 +143,7 @@ export function CommandMenu() {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={() => setOpen(false)}>
+    <div className="modal-backdrop cmdk-backdrop" onMouseDown={() => setOpen(false)}>
       <div className="cmdk" onMouseDown={(e) => e.stopPropagation()}>
         <div className="cmdk-input">
           <Search size={16} />

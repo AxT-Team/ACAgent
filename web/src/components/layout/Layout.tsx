@@ -1,12 +1,14 @@
-import { Eye } from "lucide-react";
+import { BellRing, Eye, Menu, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { Overview } from "../../api/types";
 import { useAuth } from "../../hooks/useAuth";
 import { useLive } from "../../hooks/useLive";
+import { NARROW, useMediaQuery, useScrollLock } from "../../hooks/useMediaQuery";
 import { useToast } from "../feedback/Toast";
-import { CommandMenu } from "./CommandMenu";
+import { CommandMenu, openCommandMenu } from "./CommandMenu";
+import { navItems } from "./nav";
 import { Sidebar } from "./Sidebar";
 
 const COLLAPSE_KEY = "acagent.sidebar.collapsed";
@@ -18,13 +20,22 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+function pageTitle(pathname: string): string {
+  const item = navItems.find((n) => (n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`)));
+  return item?.label ?? "ACAgent";
+}
+
 export function Layout() {
   const live = useLive();
   const location = useLocation();
   const toast = useToast();
   const { isAdmin } = useAuth();
+  const narrow = useMediaQuery(NARROW);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
+  const [drawer, setDrawer] = useState(false);
+  const drawerOpen = narrow && drawer;
+  useScrollLock(drawerOpen);
 
   const toggle = useCallback(() => {
     setCollapsed((c) => {
@@ -39,10 +50,21 @@ export function Layout() {
         e.preventDefault();
         toggle();
       }
+      if (e.key === "Escape") {
+        setDrawer(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle]);
+
+  // close the drawer after navigating, and start each page at the top
+  useEffect(() => {
+    setDrawer(false);
+    if (narrow) {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname, narrow]);
 
   // actions that call the API without their own error handling (toggles,
   // deletes) report failures here instead of failing silently
@@ -64,18 +86,41 @@ export function Layout() {
       .catch(() => undefined);
   }, [live.alertTick, location.pathname]);
 
+  const firing = overview?.alerts_firing ?? 0;
+  const problems = firing + (overview?.files_breach ?? 0) + (overview?.process_alerts ?? 0);
+
   return (
     <div className={`shell ${isAdmin ? "" : "readonly"}`}>
       <Sidebar
-        collapsed={collapsed}
+        collapsed={collapsed && !narrow}
         onToggle={toggle}
-        firing={overview?.alerts_firing ?? 0}
+        drawer={narrow}
+        open={drawerOpen}
+        onClose={() => setDrawer(false)}
+        firing={firing}
         hosts={overview?.agents_total ?? 0}
         monitors={overview?.monitors_total ?? 0}
         fileBreaches={overview?.files_breach ?? 0}
         processAlerts={overview?.process_alerts ?? 0}
       />
+      {drawerOpen && <div className="sb-scrim" onClick={() => setDrawer(false)} aria-hidden />}
       <main className="main">
+        <header className="mbar">
+          <button type="button" className="mbar-btn" onClick={() => setDrawer(true)} aria-label="打开导航">
+            <Menu size={19} />
+            {problems > 0 && <i className="nav-dot" />}
+          </button>
+          <span className="mbar-title">{pageTitle(location.pathname)}</span>
+          {firing > 0 && (
+            <Link to="/alerts" className="mbar-alert" aria-label={`${firing} 条告警`}>
+              <BellRing size={14} />
+              {firing}
+            </Link>
+          )}
+          <button type="button" className="mbar-btn" onClick={openCommandMenu} aria-label="搜索">
+            <Search size={18} />
+          </button>
+        </header>
         {!isAdmin && (
           <div className="readonly-bar">
             <Eye size={14} />

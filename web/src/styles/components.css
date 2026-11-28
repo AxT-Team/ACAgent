@@ -1287,16 +1287,8 @@ button.chip.on {
 }
 
 .logo-mark {
+  display: block;
   flex-shrink: 0;
-}
-
-.logo-mark .ring {
-  fill: none;
-  stroke: currentColor;
-}
-
-.logo-mark .core {
-  fill: var(--accent);
 }
 
 .list-card .list-group + .list-group {

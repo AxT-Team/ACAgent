@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/argon2"
@@ -90,14 +91,24 @@ func NewManager(st *store.Store, secureCookie bool, allowedOrigins []string) *Ma
 	return &Manager{store: st, secure: secureCookie, origins: allowedOrigins}
 }
 
+// ErrInvalidCredentials is returned for an unknown user or a wrong password.
+var ErrInvalidCredentials = errors.New("invalid credentials")
+
+// dummyHash is checked for unknown users, so a failed login takes as long
+// whether or not the account exists.
+var dummyHash = sync.OnceValue(func() string { return HashPassword(RandomToken(16)) })
+
 func (m *Manager) Login(ctx context.Context, w http.ResponseWriter, username, password string) (*store.User, error) {
 	u, err := m.store.UserByName(ctx, username)
+	if errors.Is(err, store.ErrNotFound) {
+		VerifyPassword(dummyHash(), password)
+		return nil, ErrInvalidCredentials
+	}
 	if err != nil {
-		VerifyPassword(HashPassword("dummy"), password) // keep timing similar
-		return nil, errors.New("invalid credentials")
+		return nil, err
 	}
 	if !VerifyPassword(u.PasswordHash, password) {
-		return nil, errors.New("invalid credentials")
+		return nil, ErrInvalidCredentials
 	}
 
 	token := RandomToken(32)

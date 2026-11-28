@@ -1,5 +1,4 @@
 import {
-  Activity,
   Boxes,
   Check,
   Copy,
@@ -9,15 +8,14 @@ import {
   Palette,
   Pencil,
   Plus,
-  Server,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api/client";
-import type { Agent, Monitor, StatusGroup } from "../api/types";
+import type { Agent, LatencyData, Monitor, StatusGroup } from "../api/types";
+import { MetricChart, chartColors } from "../components/charts/MetricChart";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
-import { Badge } from "../components/ui/Badge";
 import { CheckList } from "../components/ui/CheckList";
 import { Empty } from "../components/ui/Empty";
 import { Field, FieldBlock } from "../components/ui/Field";
@@ -27,6 +25,7 @@ import { Modal } from "../components/ui/Modal";
 import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
 import { mergeAgents, useLive } from "../hooks/useLive";
+import { latencyRanges, meanLatency, ms, summarize, timed, type LatencyRange } from "../lib/latency";
 import { monitorTypeMeta } from "../lib/monitorTypes";
 import { monitorKind } from "../lib/status";
 import { presets } from "../lib/statusTheme";
@@ -158,16 +157,13 @@ export function GroupsPage() {
               <article key={g.id} className="grp-card">
                 <header className="grp-head">
                   <div className="grp-title">
+                    <span className={`grp-dot ${problems ? "bad" : ""}`} />
                     <span className="ellipsis">{g.name}</span>
-                    {g.public ? (
-                      <Badge tone={problems ? "amber" : "green"} dot>
-                        {problems ? `${problems} 项异常` : "全部正常"}
-                      </Badge>
-                    ) : (
-                      <Badge tone="gray">
+                    {!g.public && (
+                      <span className="grp-private">
                         <Lock size={11} />
                         未公开
-                      </Badge>
+                      </span>
                     )}
                   </div>
                   <div className="grp-actions">
@@ -198,64 +194,53 @@ export function GroupsPage() {
                   </div>
                 </header>
                 {g.description && <p className="grp-desc">{g.description}</p>}
-                <ThemeChip group={g} />
-
-                <div className="grp-stats">
-                  <div className="grp-stat">
-                    <Server size={14} />
-                    <b>{gh.length}</b> 台主机
-                    {offline > 0 && <span className="grp-bad">{offline} 离线</span>}
-                  </div>
-                  <div className="grp-stat">
-                    <Activity size={14} />
-                    <b>{gm.length}</b> 项服务
-                    {down > 0 && <span className="grp-bad">{down} 故障</span>}
-                  </div>
-                </div>
-
-                <div className="grp-members">
-                  {gh.map((a) => (
-                    <span key={a.id} className={`grp-member ${a.state.online ? "" : "off"}`} data-tip={a.name}>
-                      <OsIcon os={a.host_info.os} platform={a.host_info.platform} size={14} />
-                    </span>
-                  ))}
-                  {gm.map((m) => {
-                    const T = monitorTypeMeta[m.type];
-                    return (
-                      <span key={m.id} className={`grp-member svc ${monitorKind(m, m.status)}`} data-tip={m.name}>
-                        <T.icon size={13} />
-                      </span>
-                    );
-                  })}
-                  {gh.length + gm.length === 0 && <span className="muted small">还没有成员</span>}
-                </div>
-
-                <footer className="grp-links">
-                  {g.public ? (
-                    <>
-                      <div className="grp-link">
-                        <ExternalLink size={13} />
-                        <a className="mono ellipsis" href={`/status/${g.slug}`} target="_blank" rel="noreferrer">
-                          /status/{g.slug}
+                {g.public && (
+                  <div className="grp-links">
+                    <a className="mono ellipsis" href={`/status/${g.slug}`} target="_blank" rel="noreferrer">
+                      /status/{g.slug}
+                    </a>
+                    <CopyLink text={statusURL(g.slug)} />
+                    {g.domain && (
+                      <>
+                        <span className="grp-sep" />
+                        <a className="mono ellipsis" href={`https://${g.domain}`} target="_blank" rel="noreferrer">
+                          {g.domain}
                         </a>
-                        <CopyLink text={statusURL(g.slug)} />
-                      </div>
-                      {g.domain && (
-                        <div className="grp-link">
-                          <Globe size={13} />
-                          <a className="mono ellipsis" href={`https://${g.domain}`} target="_blank" rel="noreferrer">
-                            {g.domain}
-                          </a>
-                          <CopyLink text={`https://${g.domain}`} />
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="grp-link muted">
-                      <Lock size={13} />
-                      状态页未公开，仅在控制台内可见
-                    </div>
-                  )}
+                        <CopyLink text={`https://${g.domain}`} />
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <GroupBody
+                  groupId={g.id}
+                  hosts={gh.length}
+                  offline={offline}
+                  services={gm.length}
+                  down={down}
+                  timed={gm.some((m) => m.type !== "push")}
+                />
+
+                <footer className="grp-foot">
+                  <div className="grp-members">
+                    {gh.map((a) => (
+                      <span key={a.id} className={`grp-member ${a.state.online ? "" : "off"}`}>
+                        <OsIcon os={a.host_info.os} platform={a.host_info.platform} size={12} />
+                        <span className="ellipsis">{a.name}</span>
+                      </span>
+                    ))}
+                    {gm.map((m) => {
+                      const T = monitorTypeMeta[m.type];
+                      return (
+                        <span key={m.id} className={`grp-member svc ${monitorKind(m, m.status)}`}>
+                          <T.icon size={12} />
+                          <span className="ellipsis">{m.name}</span>
+                        </span>
+                      );
+                    })}
+                    {gh.length + gm.length === 0 && <span className="muted small">还没有成员</span>}
+                  </div>
+                  <ThemeChip group={g} />
                 </footer>
               </article>
             );
@@ -282,6 +267,74 @@ export function GroupsPage() {
   );
 }
 
+interface GroupBodyProps {
+  groupId: number;
+  hosts: number;
+  offline: number;
+  services: number;
+  down: number;
+  timed: boolean;
+}
+
+// GroupBody is the numbers row and the mean response time chart of a group.
+function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }: GroupBodyProps) {
+  const [range, setRange] = useState<LatencyRange>("24h");
+  const data = useApi<LatencyData>(hasTimed ? `/api/groups/${groupId}/latency?range=${range}` : null, 60000);
+  const values = useMemo(() => meanLatency(data.data), [data.data]);
+  const series = useMemo(() => [{ label: "平均响应", color: chartColors.accent, values }], [values]);
+  const stats = summarize(values);
+
+  return (
+    <div className="grp-body">
+      <div className="grp-nums">
+        <div className="grp-num">
+          <span className="grp-num-value">{hosts}</span>
+          <span className="grp-num-label">
+            主机{offline > 0 && <em className="bad"> · {offline} 离线</em>}
+          </span>
+        </div>
+        <div className="grp-num">
+          <span className="grp-num-value">{services}</span>
+          <span className="grp-num-label">
+            服务{down > 0 && <em className="bad"> · {down} 故障</em>}
+          </span>
+        </div>
+        {hasTimed && (
+          <div className="grp-num">
+            <span className="grp-num-value">
+              {stats.avg < 0 ? "—" : Math.round(stats.avg)}
+              {stats.avg >= 0 && <small>ms</small>}
+            </span>
+            <span className="grp-num-label">
+              平均响应 · 最高 {ms(stats.max)}
+              <span className="muted"> · {timed(data.data).length} 项</span>
+            </span>
+          </div>
+        )}
+        {hasTimed && (
+          <select
+            className="select select-sm grp-range"
+            value={range}
+            onChange={(e) => setRange(e.target.value as LatencyRange)}
+            aria-label="时间范围"
+          >
+            {latencyRanges.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {hasTimed && data.data && (
+        <div className="grp-chart">
+          <MetricChart times={data.data.times} series={series} height={110} format={(v) => ms(v)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ThemeChip summarizes a group's status page look on its card.
 function ThemeChip({ group }: { group: StatusGroup }) {
   const t = group.theme ?? {};
@@ -290,14 +343,13 @@ function ThemeChip({ group }: { group: StatusGroup }) {
     Boolean,
   );
   return (
-    <div className="grp-theme">
+    <div className="grp-theme" data-tip={extras.length ? `已自定义：${extras.join("、")}` : undefined}>
       <span className="preset-swatch mini">
         {preset.swatch.map((c) => (
           <span key={c} style={{ background: t.accent && c === preset.swatch[2] ? t.accent : c }} />
         ))}
       </span>
-      <span>{preset.label}主题</span>
-      {extras.length > 0 && <span className="muted">· {extras.join(" · ")}</span>}
+      <span>{preset.label}</span>
     </div>
   );
 }

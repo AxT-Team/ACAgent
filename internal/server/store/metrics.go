@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -25,6 +26,8 @@ type MetricPoint struct {
 const metricColumns = `ts, cpu, load1, mem_used, swap_used, disk_used, net_in, net_out, disk_read, disk_write, tcp, udp, procs`
 
 func (s *Store) InsertMetrics(ctx context.Context, agentID string, points []MetricPoint) error {
+	s.rollMu.Lock()
+	defer s.rollMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -37,14 +40,45 @@ func (s *Store) InsertMetrics(ctx context.Context, agentID string, points []Metr
 		return err
 	}
 	defer stmt.Close()
+	var late []int64
 	for _, p := range points {
 		if _, err := stmt.ExecContext(ctx, agentID, p.TS, p.CPU, p.Load1, p.MemUsed, p.SwapUsed, p.DiskUsed,
 			p.NetIn, p.NetOut, p.DiskRead, p.DiskWrite, p.TCP, p.UDP, p.Procs); err != nil {
 			return err
 		}
+		if p.TS < s.rolledUntil {
+			late = append(late, p.TS/minuteMs*minuteMs)
+		}
+	}
+	// Samples for minutes the rollup has already passed (reports buffered
+	// while the agent was offline, late arrivals) are aggregated now, or
+	// those minutes would stay missing from the long-range history.
+	slices.Sort(late)
+	late = slices.Compact(late)
+	for i := 0; i < len(late); {
+		j := i + 1
+		for j < len(late) && late[j] == late[j-1]+minuteMs {
+			j++
+		}
+		if _, err := tx.ExecContext(ctx, rollupSQL+` AND agent_id = ? GROUP BY agent_id, ts / 60000`,
+			late[i], late[j-1]+minuteMs, agentID); err != nil {
+			return err
+		}
+		i = j
 	}
 	return tx.Commit()
 }
+
+const minuteMs = 60_000
+
+// rollupSQL averages raw samples in [?, ?) into minute rows; callers add
+// the remaining conditions and the GROUP BY.
+const rollupSQL = `
+	INSERT OR REPLACE INTO metrics_1m (agent_id, ` + metricColumns + `)
+	SELECT agent_id, (ts / 60000) * 60000,
+		AVG(cpu), AVG(load1), AVG(mem_used), AVG(swap_used), AVG(disk_used),
+		AVG(net_in), AVG(net_out), AVG(disk_read), AVG(disk_write), AVG(tcp), AVG(udp), AVG(procs)
+	FROM metrics_raw WHERE ts >= ? AND ts < ?`
 
 // QueryMetrics returns averaged points in buckets of the given width. Raw
 // data is used for short ranges, minute rollups for longer ones.
@@ -82,22 +116,21 @@ func (s *Store) QueryMetrics(ctx context.Context, agentID string, since time.Dur
 	return out, rows.Err()
 }
 
-// RollupMinutes aggregates complete minutes of raw data into metrics_1m.
+// RollupMinutes aggregates the complete minutes of raw data received since
+// the previous run into metrics_1m. Samples that arrive later for minutes
+// already aggregated are handled by InsertMetrics.
 func (s *Store) RollupMinutes(ctx context.Context) error {
+	s.rollMu.Lock()
+	defer s.rollMu.Unlock()
 	end := time.Now().Truncate(time.Minute).UnixMilli()
-	var start int64
-	_ = s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(ts), 0) + 60000 FROM metrics_1m`).Scan(&start)
-	if start == 60000 {
-		start = 0
+	if end <= s.rolledUntil {
+		return nil
 	}
-	_, err := s.db.ExecContext(ctx, `
-		INSERT OR REPLACE INTO metrics_1m (agent_id, `+metricColumns+`)
-		SELECT agent_id, (ts / 60000) * 60000,
-			AVG(cpu), AVG(load1), AVG(mem_used), AVG(swap_used), AVG(disk_used),
-			AVG(net_in), AVG(net_out), AVG(disk_read), AVG(disk_write), AVG(tcp), AVG(udp), AVG(procs)
-		FROM metrics_raw WHERE ts >= ? AND ts < ?
-		GROUP BY agent_id, ts / 60000`, start, end)
-	return err
+	if _, err := s.db.ExecContext(ctx, rollupSQL+` GROUP BY agent_id, ts / 60000`, s.rolledUntil, end); err != nil {
+		return err
+	}
+	s.rolledUntil = end
+	return nil
 }
 
 // Prune deletes data older than the configured retention.

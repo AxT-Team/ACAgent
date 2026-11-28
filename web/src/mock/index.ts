@@ -13,6 +13,7 @@ import type {
   Channel,
   DayUptime,
   HostInfo,
+  LatencyData,
   Latest,
   MetricPoint,
   Monitor,
@@ -508,6 +509,48 @@ function makeMonitor(s: MonitorSeed, i: number): MockMonitor {
 
 const monitors: MockMonitor[] = monitorSeeds.map(makeMonitor);
 
+const latencyRanges: Record<string, [number, number]> = {
+  "1h": [3600e3, 60e3],
+  "6h": [6 * 3600e3, 180e3],
+  "24h": [DAY, 600e3],
+  "7d": [7 * DAY, 3600e3],
+  "30d": [30 * DAY, 4 * 3600e3],
+};
+
+// mockLatency mirrors /api/monitors/{id}/latency: buckets no narrower than
+// the slowest interval, with a slow wave, noise and the odd spike or outage.
+function mockLatency(list: MockMonitor[], range: string): LatencyData {
+  const [span, base] = latencyRanges[range] ?? latencyRanges["24h"];
+  const step = Math.max(base, ...list.map((m) => m.seed.interval * 1000));
+  const last = Math.floor(now() / step);
+  const times = Array.from({ length: Math.floor(span / step) }, (_, i) => (last - Math.floor(span / step) + 1 + i) * step);
+  return {
+    step,
+    times,
+    series: list.map((m) => {
+      const s = m.seed;
+      const checks = times.map(() => Math.max(1, Math.round(step / (s.interval * 1000))));
+      const failed = checks.map((c) => (rand() < (1 - s.okRate) * 3 ? Math.max(1, Math.round(c * between(0.1, 1))) : 0));
+      const avg = times.map((t, i) => {
+        if (s.type === "push" || failed[i] === checks[i]) return null;
+        const wave = 1 + 0.18 * Math.sin(t / (5 * 3600e3) + m.monitor.id);
+        const spike = rand() < 0.03 ? between(1.8, 3.5) : 1;
+        return Math.round(s.latency * wave * between(0.85, 1.15) * spike * 10) / 10;
+      });
+      return {
+        id: m.monitor.id,
+        name: s.name,
+        type: s.type,
+        avg,
+        min: avg.map((v) => (v == null ? null : Math.round(v * 0.7))),
+        max: avg.map((v) => (v == null ? null : Math.round(v * 1.6))),
+        checks,
+        failed,
+      };
+    }),
+  };
+}
+
 const channels: Channel[] = [
   {
     id: 1,
@@ -982,7 +1025,15 @@ function route(method: string, path: string, body: unknown): unknown {
   }
   if (p === "/api/auth/logout") return undefined;
   if (p === "/api/overview") return overview();
-  if (p === "/api/public/status") return publicStatus();
+  if (p === "/api/public/status") {
+    const doc = publicStatus();
+    const ids = monitors.filter((x) => x.monitor.public).map((x) => x.monitor.id);
+    doc.service_groups = groups
+      .filter((g) => g.public)
+      .map((g) => ({ name: g.name, monitors: g.monitors.map((id) => ids.indexOf(id)).filter((i) => i >= 0) }))
+      .filter((g) => g.monitors.length > 0);
+    return doc;
+  }
   if ((r = m(/^\/api\/public\/status\/([^/]+)$/))) {
     const g = groups.find((x) => x.slug === r![1] && x.public);
     if (!g) throw new ApiError(404, "status page not found");
@@ -1001,6 +1052,11 @@ function route(method: string, path: string, body: unknown): unknown {
       return g;
     }
     return groups;
+  }
+  if ((r = m(/^\/api\/groups\/(\d+)\/latency$/))) {
+    const g = groups.find((x) => x.id === Number(r![1]));
+    const list = (g?.monitors ?? []).map((id) => monitors.find((x) => x.monitor.id === id)).filter((x) => !!x);
+    return mockLatency(list, url.searchParams.get("range") ?? "24h");
   }
   if ((r = m(/^\/api\/groups\/(\d+)$/))) {
     const i = groups.findIndex((x) => x.id === Number(r![1]));
@@ -1116,6 +1172,10 @@ function route(method: string, path: string, body: unknown): unknown {
       return mon.monitor;
     }
     return monitors.map((x) => x.monitor);
+  }
+  if ((r = m(/^\/api\/monitors\/(\d+)\/latency$/))) {
+    const found = monitors.find((x) => x.monitor.id === Number(r![1]));
+    return mockLatency(found ? [found] : [], url.searchParams.get("range") ?? "24h");
   }
   if ((r = m(/^\/api\/monitors\/(\d+)\/results$/))) {
     return monitors.find((x) => x.monitor.id === Number(r![1]))?.monitor.recent ?? [];

@@ -272,7 +272,26 @@ export interface PublicStatus {
     days: DayUptime[];
   }[];
   days: DayUptime[];
+  // default page only: public groups and the positions of their monitors
+  service_groups?: { name: string; monitors: number[] }[];
   server_time: number;
+}
+
+// LatencyData is a bucketed latency history from /api/monitors/{id}/latency
+// or /api/groups/{id}/latency; every array lines up with times.
+export interface LatencyData {
+  step: number;
+  times: number[];
+  series: {
+    id: number;
+    name: string;
+    type: string;
+    avg: (number | null)[];
+    min: (number | null)[];
+    max: (number | null)[];
+    checks: number[];
+    failed: number[];
+  }[];
 }
 
 export interface DayUptime {

@@ -60,6 +60,13 @@
   line-height: 1.35;
 }
 
+.sb-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
 .sb-title {
   font-size: 16px;
   font-weight: 600;
@@ -225,6 +232,38 @@
 .sidebar.collapsed .nav-item {
   justify-content: center;
   padding: 0;
+}
+
+/* on the rail search is just another icon */
+.sidebar.collapsed .sb-search {
+  border-color: transparent;
+  background: transparent;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.sidebar.collapsed .sb-search:hover {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--text);
+}
+
+.sb-rail-logo {
+  width: 40px;
+  height: 32px;
+  color: var(--text);
+}
+
+.sb-rail-open,
+.sb-rail-logo:hover .logo-mark,
+.sb-rail-logo:focus-visible .logo-mark {
+  display: none;
+}
+
+.sb-rail-logo:hover .sb-rail-open,
+.sb-rail-logo:focus-visible .sb-rail-open {
+  display: block;
 }
 
 .sidebar.collapsed .nav-label {

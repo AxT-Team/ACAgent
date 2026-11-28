@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"time"
@@ -153,6 +155,135 @@ func (s *Server) monitorResults(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.Reverse(results)
 	writeJSON(w, http.StatusOK, results)
+}
+
+// latencyRanges are the chart ranges and their default bucket widths, chosen
+// for roughly 60-180 points per series.
+var latencyRanges = map[string]struct{ span, step time.Duration }{
+	"1h":  {time.Hour, time.Minute},
+	"6h":  {6 * time.Hour, 3 * time.Minute},
+	"24h": {24 * time.Hour, 10 * time.Minute},
+	"7d":  {7 * 24 * time.Hour, time.Hour},
+	"30d": {30 * 24 * time.Hour, 4 * time.Hour},
+}
+
+type latencySeries struct {
+	ID     int64      `json:"id"`
+	Name   string     `json:"name"`
+	Type   string     `json:"type"`
+	Avg    []*float64 `json:"avg"`
+	Min    []*int64   `json:"min"`
+	Max    []*int64   `json:"max"`
+	Checks []int64    `json:"checks"`
+	Failed []int64    `json:"failed"`
+}
+
+// latencyPayload buckets the latency of the given monitors over the range
+// named by ?range= (24h by default). Buckets are never narrower than the
+// longest check interval, so a slow monitor does not draw a broken line.
+func (s *Server) latencyPayload(r *http.Request, monitors []*store.Monitor) (map[string]any, error) {
+	rng, ok := latencyRanges[r.URL.Query().Get("range")]
+	if !ok {
+		rng = latencyRanges["24h"]
+	}
+	step := rng.step
+	ids := make([]int64, 0, len(monitors))
+	for _, m := range monitors {
+		ids = append(ids, m.ID)
+		if iv := time.Duration(m.IntervalS) * time.Second; iv > step {
+			step = iv.Round(time.Minute)
+		}
+	}
+	stepMs := step.Milliseconds()
+	last := time.Now().UnixMilli() / stepMs
+	first := last - int64(rng.span/step) + 1
+	times := make([]int64, 0, last-first+1)
+	for b := first; b <= last; b++ {
+		times = append(times, b*stepMs)
+	}
+
+	buckets, err := s.store.MonitorLatency(r.Context(), ids, first*stepMs, step)
+	if err != nil {
+		return nil, err
+	}
+	series := make([]latencySeries, 0, len(monitors))
+	for _, m := range monitors {
+		ls := latencySeries{
+			ID: m.ID, Name: m.Name, Type: m.Type,
+			Avg: make([]*float64, len(times)), Min: make([]*int64, len(times)), Max: make([]*int64, len(times)),
+			Checks: make([]int64, len(times)), Failed: make([]int64, len(times)),
+		}
+		for i, ts := range times {
+			b, ok := buckets[m.ID][ts]
+			if !ok {
+				continue
+			}
+			ls.Checks[i], ls.Failed[i] = b.Checks, b.Failed
+			if b.Avg >= 0 {
+				avg := math.Round(b.Avg*10) / 10
+				lo, hi := b.Min, b.Max
+				ls.Avg[i], ls.Min[i], ls.Max[i] = &avg, &lo, &hi
+			}
+		}
+		series = append(series, ls)
+	}
+	return map[string]any{"step": stepMs, "times": times, "series": series}, nil
+}
+
+func (s *Server) monitorLatency(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	m, err := s.store.GetMonitor(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "monitor not found")
+		return
+	} else if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	payload, err := s.latencyPayload(r, []*store.Monitor{m})
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+// groupLatency charts the monitors of one group, in the group's order.
+func (s *Server) groupLatency(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	g, err := s.store.GetGroup(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "group not found")
+		return
+	} else if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	list, err := s.store.ListMonitors(r.Context())
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	members := make([]*store.Monitor, 0, len(g.Monitors))
+	for _, mid := range g.Monitors {
+		if i := slices.IndexFunc(list, func(m *store.Monitor) bool { return m.ID == mid }); i >= 0 {
+			members = append(members, list[i])
+		}
+	}
+	payload, err := s.latencyPayload(r, members)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 // push records a heartbeat for push monitors: /api/push/{token}?status=down&msg=...

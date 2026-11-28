@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -188,6 +189,65 @@ func (s *Store) MonitorResults(ctx context.Context, id int64, since time.Duratio
 		}
 		r.OK = ok == 1
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// LatencyBucket summarizes the checks of one monitor in one time bucket.
+// Latency statistics only count successful checks; Avg is -1 when none were.
+type LatencyBucket struct {
+	TS     int64
+	Avg    float64
+	Min    int64
+	Max    int64
+	Checks int64
+	Failed int64
+}
+
+// MonitorLatency buckets the results of the given monitors from `from`
+// (unix ms) on into `step` wide buckets, keyed by monitor and bucket start.
+func (s *Store) MonitorLatency(ctx context.Context, ids []int64, from int64, step time.Duration) (map[int64]map[int64]LatencyBucket, error) {
+	out := make(map[int64]map[int64]LatencyBucket, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	stepMs := step.Milliseconds()
+	args := []any{stepMs}
+	marks := make([]string, len(ids))
+	for i, id := range ids {
+		marks[i] = "?"
+		args = append(args, id)
+	}
+	args = append(args, from)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT monitor_id, ts / ? AS b, COUNT(*), COUNT(*) - SUM(ok),
+			AVG(CASE WHEN ok = 1 THEN latency_ms END),
+			MIN(CASE WHEN ok = 1 THEN latency_ms END),
+			MAX(CASE WHEN ok = 1 THEN latency_ms END)
+		FROM monitor_results
+		WHERE monitor_id IN (`+strings.Join(marks, ",")+`) AND ts >= ?
+		GROUP BY monitor_id, b`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, b int64
+		var lb LatencyBucket
+		var avg sql.NullFloat64
+		var lo, hi sql.NullInt64
+		if err := rows.Scan(&id, &b, &lb.Checks, &lb.Failed, &avg, &lo, &hi); err != nil {
+			return nil, err
+		}
+		lb.TS = b * stepMs
+		lb.Avg = -1
+		if avg.Valid {
+			lb.Avg, lb.Min, lb.Max = avg.Float64, lo.Int64, hi.Int64
+		}
+		if out[id] == nil {
+			out[id] = map[int64]LatencyBucket{}
+		}
+		out[id][lb.TS] = lb
 	}
 	return out, rows.Err()
 }

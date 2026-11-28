@@ -18,7 +18,7 @@ const (
 
 var (
 	errUnknownType = errors.New("unknown probe type")
-	errRejected    = errors.New("rejected_by_agent")
+	errDenied      = errors.New("address blocked by deny_cidrs")
 )
 
 var allowedMethods = map[string]bool{"GET": true, "HEAD": true, "POST": true}
@@ -72,6 +72,9 @@ func validateHTTP(s *pb.HttpSpec) error {
 	}
 	if len(s.GetBody()) > maxHTTPBody {
 		return errors.New("request body too large")
+	}
+	if lo, hi := s.GetExpectStatusMin(), s.GetExpectStatusMax(); lo > 599 || hi > 599 || (hi != 0 && lo > hi) {
+		return errors.New("expected status must be a range within 100..599")
 	}
 	headerSize := 0
 	for k, v := range s.GetHeaders() {

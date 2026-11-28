@@ -92,12 +92,17 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
     tip.className = "chart-tip";
     tip.style.display = "none";
 
+    // uPlot scales the font for dense screens only when the size is a whole
+    // number: "10.5px" would turn into "10.15px" on a 3x phone display.
     const axis = {
       stroke: cssVar("var(--chart-muted)"),
       grid: { stroke: cssVar("var(--chart-grid)"), width: 1 },
       ticks: { show: false },
-      font: "10.5px 'Geist Mono', monospace",
+      font: "11px 'Geist Mono', monospace",
     };
+    // the value axis is as wide as its longest label (Geist Mono is ~6.6px a glyph at 11px)
+    const ySize = (_u: uPlot, values: string[] | null) =>
+      values ? Math.ceil(Math.max(...values.map((v) => v.length), 1) * 6.7) + 14 : 40;
     const opts: uPlot.Options = {
       width: el.clientWidth,
       height,
@@ -114,7 +119,7 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
       },
       axes: [
         { ...axis, size: 30, values: xValues },
-        { ...axis, size: 62, values: (_u, vals) => vals.map((v) => format(v)) },
+        { ...axis, size: ySize, values: (_u, vals) => vals.map((v) => format(v)) },
       ],
       series: [
         {},

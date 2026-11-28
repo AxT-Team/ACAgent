@@ -70,10 +70,7 @@ func runHTTP(ctx context.Context, s *pb.HttpSpec, guard *Guard) Result {
 	defer resp.Body.Close()
 
 	result := Result{StatusCode: uint32(resp.StatusCode)}
-	minStatus, maxStatus := s.GetExpectStatusMin(), s.GetExpectStatusMax()
-	if minStatus == 0 && maxStatus == 0 {
-		minStatus, maxStatus = 200, 399
-	}
+	minStatus, maxStatus := statusRange(s.GetExpectStatusMin(), s.GetExpectStatusMax())
 	statusOK := result.StatusCode >= minStatus && result.StatusCode <= maxStatus
 
 	keywordOK := true
@@ -93,6 +90,21 @@ func runHTTP(ctx context.Context, s *pb.HttpSpec, guard *Guard) Result {
 		result.OK = true
 	}
 	return result
+}
+
+// statusRange fills in an unset bound of the accepted status codes. The
+// default is 200–399; with only a minimum, the range ends at 399, or is the
+// single code when the minimum is above that (e.g. expecting a 401).
+func statusRange(minStatus, maxStatus uint32) (uint32, uint32) {
+	switch {
+	case minStatus == 0 && maxStatus == 0:
+		return 200, 399
+	case maxStatus == 0:
+		return minStatus, max(minStatus, 399)
+	case minStatus == 0:
+		return min(maxStatus, 200), maxStatus
+	}
+	return minStatus, maxStatus
 }
 
 func runTCP(ctx context.Context, s *pb.TcpSpec, guard *Guard) Result {

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/acagent-white.svg">
+    <img src="docs/assets/acagent-black.svg" alt="ACAgent" width="96">
+  </picture>
+</p>
+
 # ACAgent
 
 轻量、自托管的服务器探针与可用性监控系统。

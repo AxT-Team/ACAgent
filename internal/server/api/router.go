@@ -39,10 +39,11 @@ type Server struct {
 	static   fs.FS
 	log      *slog.Logger
 	domains  atomic.Pointer[map[string]string] // status domain -> group slug
+	throttle *auth.Throttle                    // password guessing
 }
 
 func New(cfg *config.Config, st *store.Store, h *hub.Hub, m *monitor.Service, f *files.Service, p *procmon.Service, a *auth.Manager, n *notify.Worker, static fs.FS, log *slog.Logger) *Server {
-	return &Server{cfg: cfg, store: st, hub: h, monitors: m, files: f, procs: p, auth: a, notifier: n, static: static, log: log}
+	return &Server{cfg: cfg, store: st, hub: h, monitors: m, files: f, procs: p, auth: a, notifier: n, static: static, log: log, throttle: auth.NewThrottle()}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -79,6 +80,7 @@ func (s *Server) Handler() http.Handler {
 	route("PUT /api/monitors/{id}", s.saveMonitor)
 	route("DELETE /api/monitors/{id}", s.deleteMonitor)
 	route("GET /api/monitors/{id}/results", s.monitorResults)
+	route("GET /api/monitors/{id}/latency", s.monitorLatency)
 
 	route("GET /api/files", s.listFileWatches)
 	route("POST /api/files", s.saveFileWatch)
@@ -116,6 +118,7 @@ func (s *Server) Handler() http.Handler {
 	route("PUT /api/groups/{id}", s.saveGroup)
 	route("DELETE /api/groups/{id}", s.deleteGroup)
 	route("GET /api/groups/{id}/status", s.groupPreview)
+	route("GET /api/groups/{id}/latency", s.groupLatency)
 	route("GET /api/status-theme", s.getStatusTheme)
 	route("PUT /api/status-theme", s.putStatusTheme)
 

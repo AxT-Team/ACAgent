@@ -21,7 +21,26 @@ type Config struct {
 	AllowedOrigins []string  `yaml:"allowed_origins"`
 	Admin          Admin     `yaml:"admin"`
 	Agent          Agent     `yaml:"agent"`
+	Probes         Probes    `yaml:"probes"`
 	Retention      Retention `yaml:"retention"`
+}
+
+// Probes restricts monitors executed by the server itself.
+type Probes struct {
+	// DenyCIDRs are networks server-run monitors may not reach. When unset
+	// it blocks cloud metadata services, whose credentials a hijacked
+	// administrator account could otherwise probe for; an explicit empty
+	// list allows everything.
+	DenyCIDRs []string `yaml:"deny_cidrs"`
+}
+
+// DefaultProbeDeny covers the instance metadata services of the common
+// clouds: 169.254.169.254 (AWS, GCP, Azure, Huawei, Oracle), 169.254.170.2
+// (AWS ECS), 169.254.0.23 (Tencent), 100.100.100.200 (Alibaba) and AWS's
+// IPv6 endpoint. Other link-local addresses, such as the AWS VPC resolver,
+// stay usable.
+var DefaultProbeDeny = []string{
+	"169.254.169.254/32", "169.254.170.2/32", "169.254.0.23/32", "100.100.100.200/32", "fd00:ec2::254/128",
 }
 
 type Admin struct {
@@ -77,6 +96,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Agent.OfflineAfter <= 0 {
 		c.Agent.OfflineAfter = 30 * time.Second
+	}
+	if c.Probes.DenyCIDRs == nil {
+		c.Probes.DenyCIDRs = DefaultProbeDeny
 	}
 	if c.Retention.Raw <= 0 {
 		c.Retention.Raw = 24 * time.Hour

@@ -7,9 +7,11 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
 	"github.com/AxT-Team/ACAgent/internal/server/config"
@@ -40,7 +42,7 @@ func newEnv(t *testing.T) *testEnv {
 		"index.html":    {Data: []byte("<!doctype html><html><head></head><body></body></html>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	}
-	srv := New(&config.Config{}, st, h, monitor.New(st, h, log), files.New(st, log), procmon.New(st, log),
+	srv := New(&config.Config{}, st, h, monitor.New(st, h, nil, log), files.New(st, log), procmon.New(st, log),
 		auth.NewManager(st, false, nil), notify.NewWorker(st, log), static, log)
 	ctx := context.Background()
 	for _, u := range []struct{ name, role string }{{"boss", store.RoleAdmin}, {"guest", store.RoleViewer}} {
@@ -177,6 +179,109 @@ func TestAdminManagesRoles(t *testing.T) {
 	}
 }
 
+func TestLoginThrottle(t *testing.T) {
+	e := newEnv(t)
+	attempt := func(password string) *httptest.ResponseRecorder {
+		return e.do("", "POST", "/api/auth/login", `{"username":"boss","password":"`+password+`"}`)
+	}
+	for i := 0; i < 6; i++ {
+		if res := attempt("wrong"); res.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: %d", i, res.Code)
+		}
+	}
+	res := attempt("password1")
+	if res.Code != http.StatusTooManyRequests || res.Header().Get("Retry-After") == "" {
+		t.Fatalf("blocked attempt: %d %v", res.Code, res.Header())
+	}
+	if strings.Contains(res.Header().Get("Set-Cookie"), auth.CookieName) {
+		t.Fatal("a blocked attempt must not sign in")
+	}
+	// unknown accounts are throttled the same way
+	if res := e.do("", "POST", "/api/auth/login", `{"username":"nobody","password":"x"}`); res.Code != http.StatusTooManyRequests {
+		t.Fatalf("unknown user from a blocked address: %d", res.Code)
+	}
+}
+
+func TestAPIKeyBoundaries(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	guest := e.login("guest")
+
+	var adminKey, guestKey struct {
+		Key    string       `json:"key"`
+		APIKey store.APIKey `json:"api_key"`
+	}
+	_ = json.Unmarshal(e.do(boss, "POST", "/api/keys", `{"name":"ops"}`).Body.Bytes(), &adminKey)
+	_ = json.Unmarshal(e.do(guest, "POST", "/api/keys", `{"name":"mine"}`).Body.Bytes(), &guestKey)
+	if adminKey.Key == "" || guestKey.Key == "" {
+		t.Fatal("keys not created")
+	}
+
+	var listed []store.APIKey
+	_ = json.Unmarshal(e.do(guest, "GET", "/api/keys", "").Body.Bytes(), &listed)
+	if len(listed) != 1 || listed[0].ID != guestKey.APIKey.ID {
+		t.Fatalf("viewer must only see own keys: %+v", listed)
+	}
+	if res := e.do(guest, "DELETE", "/api/keys/"+strconv.FormatInt(adminKey.APIKey.ID, 10), ""); res.Code != http.StatusNotFound {
+		t.Fatalf("viewer deleting another account's key: %d", res.Code)
+	}
+	if res := e.do(adminKey.Key, "GET", "/api/agents", ""); res.Code != http.StatusOK {
+		t.Fatalf("admin key must still work: %d", res.Code)
+	}
+
+	// keys cannot manage accounts or mint more keys
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/api/keys", ""},
+		{"POST", "/api/keys", `{"name":"more"}`},
+		{"DELETE", "/api/keys/" + strconv.FormatInt(guestKey.APIKey.ID, 10), ""},
+		{"GET", "/api/users", ""},
+		{"POST", "/api/users", `{"username":"x","password":"password1"}`},
+		{"POST", "/api/auth/password", `{"current":"password1","password":"password2"}`},
+	} {
+		if res := e.do(adminKey.Key, c.method, c.path, c.body); res.Code != http.StatusForbidden {
+			t.Errorf("api key %s %s: got %d, want 403", c.method, c.path, res.Code)
+		}
+	}
+
+	if res := e.do(guest, "DELETE", "/api/keys/"+strconv.FormatInt(guestKey.APIKey.ID, 10), ""); res.Code != http.StatusNoContent {
+		t.Fatalf("viewer deleting own key: %d", res.Code)
+	}
+	if res := e.do(guestKey.Key, "GET", "/api/agents", ""); res.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked key still works: %d", res.Code)
+	}
+}
+
+func TestDeleteAgentPausesItsMonitors(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	var created struct {
+		Agent struct {
+			ID string `json:"id"`
+		} `json:"agent"`
+	}
+	_ = json.Unmarshal(e.do(boss, "POST", "/api/agents", `{"name":"edge"}`).Body.Bytes(), &created)
+	id := created.Agent.ID
+	if id == "" {
+		t.Fatal("agent not created")
+	}
+	res := e.do(boss, "POST", "/api/monitors", `{"name":"db","type":"tcp","executor":"`+id+`","interval_s":60,"spec":{"host":"10.0.0.5","port":5432}}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("create monitor: %d %s", res.Code, res.Body)
+	}
+	if res := e.do(boss, "DELETE", "/api/agents/"+id, ""); res.Code != http.StatusNoContent {
+		t.Fatalf("delete agent: %d", res.Code)
+	}
+	m, err := e.store.GetMonitor(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// probing an internal target from the server instead would change
+	// what the monitor means, so it is paused rather than moved
+	if m.Enabled || m.Executor != "server" {
+		t.Fatalf("monitor after deleting its agent: enabled=%v executor=%q", m.Enabled, m.Executor)
+	}
+}
+
 func TestChannelsHideSecrets(t *testing.T) {
 	e := newEnv(t)
 	boss := e.login("boss")
@@ -274,5 +379,77 @@ func TestNormalizeTheme(t *testing.T) {
 	}
 	if len(good.Links) != 2 || good.Links[0].Label != "官网" || len(good.Sections) != 2 || good.CSS != "" {
 		t.Fatalf("normalized: %+v", good)
+	}
+}
+
+func TestLatencyEndpoints(t *testing.T) {
+	e := newEnv(t)
+	boss, guest := e.login("boss"), e.login("guest")
+	ctx := context.Background()
+	// stored directly: the test server does not run probes
+	for _, m := range []*store.Monitor{
+		{Name: "web", Type: "http", Executor: "server", IntervalS: 60, Enabled: true},
+		{Name: "slow", Type: "tcp", Executor: "server", IntervalS: 3600, Enabled: true},
+	} {
+		if err := e.store.SaveMonitor(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// both results must land in the current minute bucket
+	now := time.Now().UnixMilli()
+	start := now - now%time.Minute.Milliseconds()
+	if err := e.store.InsertMonitorResults(ctx, []store.MonitorResult{
+		{MonitorID: 1, TS: now, OK: true, LatencyMs: 40},
+		{MonitorID: 1, TS: start, OK: false},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.do(boss, "POST", "/api/groups", `{"name":"G","slug":"g","monitors":[2,1]}`); res.Code != http.StatusCreated {
+		t.Fatalf("create group: %d %s", res.Code, res.Body)
+	}
+
+	type doc struct {
+		Step   int64   `json:"step"`
+		Times  []int64 `json:"times"`
+		Series []struct {
+			ID     int64      `json:"id"`
+			Avg    []*float64 `json:"avg"`
+			Checks []int64    `json:"checks"`
+			Failed []int64    `json:"failed"`
+		} `json:"series"`
+	}
+	// viewers can read latency like any other monitoring data
+	res := e.do(guest, "GET", "/api/monitors/1/latency?range=1h", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("monitor latency: %d %s", res.Code, res.Body)
+	}
+	var one doc
+	_ = json.Unmarshal(res.Body.Bytes(), &one)
+	if one.Step != time.Minute.Milliseconds() || len(one.Times) != 60 || len(one.Series) != 1 {
+		t.Fatalf("1h range: step=%d times=%d series=%d", one.Step, len(one.Times), len(one.Series))
+	}
+	last := len(one.Times) - 1
+	if s := one.Series[0]; s.Checks[last] != 2 || s.Failed[last] != 1 || s.Avg[last] == nil || *s.Avg[last] != 40 {
+		t.Fatalf("latest bucket: checks=%v failed=%v avg=%v", s.Checks[last], s.Failed[last], s.Avg[last])
+	}
+
+	res = e.do(guest, "GET", "/api/groups/1/latency?range=24h", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("group latency: %d %s", res.Code, res.Body)
+	}
+	var group doc
+	_ = json.Unmarshal(res.Body.Bytes(), &group)
+	// the hourly monitor widens the buckets, and the group order is kept
+	if group.Step != time.Hour.Milliseconds() || len(group.Times) != 24 {
+		t.Fatalf("group buckets: step=%d times=%d", group.Step, len(group.Times))
+	}
+	if len(group.Series) != 2 || group.Series[0].ID != 2 || group.Series[1].ID != 1 {
+		t.Fatalf("group series order: %+v", group.Series)
+	}
+
+	for _, path := range []string{"/api/monitors/9/latency", "/api/groups/9/latency"} {
+		if res := e.do(boss, "GET", path, ""); res.Code != http.StatusNotFound {
+			t.Fatalf("%s: %d", path, res.Code)
+		}
 	}
 }

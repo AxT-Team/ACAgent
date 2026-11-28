@@ -50,7 +50,7 @@ func (g *Guard) dialer() *net.Dialer {
 				return err
 			}
 			if !g.allowed(ap.Addr()) {
-				return errRejected
+				return errDenied
 			}
 			return nil
 		},
@@ -66,7 +66,7 @@ func (g *Guard) resolve(ctx context.Context, host string) (netip.Addr, error) {
 		return netip.Addr{}, fmt.Errorf("no address for %s", host)
 	}
 	if !g.allowed(addrs[0]) {
-		return netip.Addr{}, errRejected
+		return netip.Addr{}, errDenied
 	}
 	return addrs[0], nil
 }

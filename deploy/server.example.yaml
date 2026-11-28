@@ -9,3 +9,9 @@ admin:
   username: admin
   # Only used to create the first admin when the database is empty.
   password: "change-me"
+# Networks that monitors executed by the server may not reach. Unset blocks
+# the cloud metadata addresses (169.254.169.254 and similar); [] allows all.
+# probes:
+#   deny_cidrs:
+#     - "169.254.169.254/32"
+#     - "10.0.0.0/8"
