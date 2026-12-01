@@ -55,6 +55,12 @@ function ChartCard({ title, series, children }: { title: string; series: Series[
   );
 }
 
+function compactRate(n: number | undefined): [string, string] {
+  const [value, unit] = splitRate(n);
+  const v = Number(value);
+  return [v >= 100 ? Math.round(v).toString() : value, unit];
+}
+
 export function HostDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -109,8 +115,8 @@ export function HostDetailPage() {
   const info = a.host_info;
   const memPct = pct(l?.mem_used, info.mem_total);
   const diskPct = pct(l?.disk_used, info.disk_total);
-  const [inValue, inUnit] = splitRate(l?.net_in);
-  const [outValue, outUnit] = splitRate(l?.net_out);
+  const [inValue, inUnit] = compactRate(l?.net_in);
+  const [outValue, outUnit] = compactRate(l?.net_out);
   const netTotal = (l?.net_in ?? 0) + (l?.net_out ?? 0);
   const inShare = netTotal > 0 ? ((l?.net_in ?? 0) / netTotal) * 100 : 50;
 
@@ -305,21 +311,17 @@ export function HostDetailPage() {
                 <span className="net-dir-label">
                   <i className="in" />
                   下行
+                  <span className="net-dir-unit">{inUnit}</span>
                 </span>
-                <span className="net-dir-value">
-                  {inValue}
-                  <span className="stat-unit">{inUnit}</span>
-                </span>
+                <span className="net-dir-value">{inValue}</span>
               </span>
               <span className="net-dir">
                 <span className="net-dir-label">
                   <i className="out" />
                   上行
+                  <span className="net-dir-unit">{outUnit}</span>
                 </span>
-                <span className="net-dir-value">
-                  {outValue}
-                  <span className="stat-unit">{outUnit}</span>
-                </span>
+                <span className="net-dir-value">{outValue}</span>
               </span>
             </span>
           }

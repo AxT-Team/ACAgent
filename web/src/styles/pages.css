@@ -1220,6 +1220,7 @@ a.sv-row:hover {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .net-dir + .net-dir {
@@ -1251,14 +1252,12 @@ a.sv-row:hover {
 }
 
 .net-dir-value {
-  overflow: hidden;
-  font-size: clamp(26px, 2.6vw, 38px);
-  text-overflow: ellipsis;
+  font-size: min(38px, 40cqi);
 }
 
-.net-dir-value .stat-unit {
-  margin-left: 4px;
-  font-size: 13px;
+.net-dir-unit {
+  color: var(--muted);
+  font-size: 11.5px;
 }
 
 /* deep monitoring panels */
