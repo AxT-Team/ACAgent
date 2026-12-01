@@ -152,7 +152,7 @@ func (s *Server) Handler() http.Handler {
 	root.Handle("/api/auth/logout", public)
 	root.Handle("/api/public/", publicCORS(public))
 	root.Handle("/api/push/", public)
-	root.Handle("/api/", s.auth.Require(private))
+	root.Handle("/api/", s.auth.Require(pluginPageReads(private)))
 	root.Handle("/", s.spa())
 	return securityHeaders(s.statusDomains(root))
 }
@@ -188,6 +188,27 @@ func guard(pattern string, h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// PluginPageHeader marks a request the console makes on behalf of a plugin
+// page. Such a request is answered as a read-only account would be,
+// whoever is signed in: GET only, and with the fields hidden that viewers
+// do not see (monitor request headers and push tokens, channel settings).
+// The page itself cannot send it: it has no session.
+const PluginPageHeader = "X-Acagent-Plugin-Page"
+
+func pluginPageReads(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(PluginPageHeader) == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodGet {
+			writeError(w, http.StatusForbidden, "plugin pages are read-only")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(auth.AsViewer(r.Context())))
+	})
 }
 
 func isAdmin(r *http.Request) bool {

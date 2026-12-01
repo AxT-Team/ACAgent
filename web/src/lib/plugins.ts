@@ -66,4 +66,17 @@ export function bridgePath(id: string, raw: unknown): string | null {
   return ok ? url.pathname + url.search : null;
 }
 
+// bridgeRequest validates a whole bridge message from a plugin page. The
+// bridge is read-only: a message naming any method but GET, or carrying a
+// body, is refused rather than quietly served as a read.
+export function bridgeRequest(id: string, msg: { path?: unknown; method?: unknown; body?: unknown }): string | null {
+  if (msg.method !== undefined && (typeof msg.method !== "string" || msg.method.toUpperCase() !== "GET")) {
+    return null;
+  }
+  if (msg.body !== undefined && msg.body !== null) {
+    return null;
+  }
+  return bridgePath(id, msg.path);
+}
+
 export const pluginSettingsPath = (p: { name: string }) => `/plugins/${p.name}/settings`;

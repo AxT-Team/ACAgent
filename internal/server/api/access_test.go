@@ -459,3 +459,37 @@ func TestLatencyEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginPageRequestsAreReadOnlyViewer(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	if res := e.do(boss, "POST", "/api/monitors", `{"name":"hb","type":"push","interval_s":60}`); res.Code != http.StatusOK {
+		t.Fatalf("create monitor: %d %s", res.Code, res.Body)
+	}
+	page := func(method, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "acserver")
+		req.Header.Set(PluginPageHeader, "1")
+		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: boss})
+		res := httptest.NewRecorder()
+		e.handler.ServeHTTP(res, req)
+		return res
+	}
+	if res := e.do(boss, "GET", "/api/monitors", ""); !strings.Contains(res.Body.String(), "push_token") {
+		t.Fatalf("administrator should see the push token: %s", res.Body)
+	}
+	if res := page("GET", "/api/monitors"); res.Code != http.StatusOK || strings.Contains(res.Body.String(), "push_token") {
+		t.Fatalf("plugin page read leaked the push token: %d %s", res.Code, res.Body)
+	}
+	if res := page("GET", "/api/users"); res.Code != http.StatusForbidden {
+		t.Fatalf("plugin page read of users: %d", res.Code)
+	}
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/api/groups"}, {"DELETE", "/api/monitors/1"}, {"POST", "/api/keys"}, {"PUT", "/api/prefs/x"},
+	} {
+		if res := page(c.method, c.path); res.Code != http.StatusForbidden {
+			t.Fatalf("%s %s as plugin page: %d", c.method, c.path, res.Code)
+		}
+	}
+}

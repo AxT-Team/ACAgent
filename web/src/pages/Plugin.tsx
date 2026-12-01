@@ -18,7 +18,7 @@ import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
 import { ago, bytes, dateTime } from "../lib/format";
 import {
-  bridgePath,
+  bridgeRequest,
   hostStateLabel,
   hostStateTone,
   pluginRisk,
@@ -232,7 +232,7 @@ const mock = import.meta.env.DEV && import.meta.env.VITE_MOCK === "1";
 // is third-party code and does what it likes in there, network included,
 // but it runs in a sandboxed frame with an opaque origin: it has no session
 // and cannot call the API. The console posts the plugin's data to it and
-// reads panel data for it, GET only and never credentials (see bridgePath).
+// reads panel data for it, GET only and never credentials (see bridgeRequest).
 function PluginFrame({ plugin }: { plugin: Plugin }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const theme = useTheme();
@@ -258,7 +258,7 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
       if (msg.type === "acagent:api") {
         const reply = (result: object) =>
           frame.current?.contentWindow?.postMessage({ type: "acagent:api:result", id: msg.id, ...result }, "*");
-        const allowed = bridgePath(plugin.id, msg.path);
+        const allowed = bridgeRequest(plugin.id, msg);
         if (allowed === null) {
           reply({ ok: false, error: "not permitted" });
         } else if (inFlight.current >= 16) {
@@ -266,7 +266,7 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
         } else {
           inFlight.current++;
           api
-            .get<unknown>(allowed)
+            .getForPlugin<unknown>(allowed)
             .then((data) => reply({ ok: true, data }))
             .catch((err: Error) => reply({ ok: false, error: err.message }))
             .finally(() => inFlight.current--);

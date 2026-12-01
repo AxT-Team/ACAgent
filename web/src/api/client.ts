@@ -7,7 +7,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, forPlugin = false): Promise<T> {
   if (import.meta.env.DEV && import.meta.env.VITE_MOCK === "1") {
     const { mockRequest } = await import("../mock");
     return mockRequest<T>(method, path, body);
@@ -19,7 +19,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     credentials: "same-origin",
     headers:
       method === "GET"
-        ? undefined
+        ? forPlugin
+          ? { "X-Acagent-Plugin-Page": "1" }
+          : undefined
         : {
             "Content-Type": body instanceof Blob ? "application/octet-stream" : "application/json",
             "X-Requested-With": "acserver",
@@ -42,6 +44,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
+  // A read made for a plugin page: the server answers it as it would a
+  // read-only account, so credentials an administrator can see stay out.
+  getForPlugin: <T>(path: string) => request<T>("GET", path, undefined, true),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
   // upload sends a file as the raw request body
   upload: <T>(path: string, file: Blob) => request<T>("POST", path, file),

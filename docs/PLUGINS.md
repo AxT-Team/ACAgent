@@ -256,6 +256,7 @@ const points = await acagent.get("/api/agents/" + hosts[0].id + "/metrics?range=
 
 - 返回的内容与面板自己的 API 相同，字段见 `web/src/api/types.ts`。
 - 只有 GET。通知渠道、API Key、用户、偏好设置、其他插件不能读，结果是 `not permitted`。
+- 读到的内容与只读账户看到的一致：监控的请求头、请求体和推送令牌不会出现在结果里。
 - 用的是当前打开页面的用户的身份。
 - 同时最多 16 个进行中的请求。
 

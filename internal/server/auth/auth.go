@@ -185,6 +185,18 @@ func (m *Manager) Require(next http.Handler) http.Handler {
 	})
 }
 
+// AsViewer returns ctx with the signed-in account demoted to a read-only
+// one for this request.
+func AsViewer(ctx context.Context) context.Context {
+	u := UserFrom(ctx)
+	if u == nil || !u.IsAdmin() {
+		return ctx
+	}
+	v := *u
+	v.Role = store.RoleViewer
+	return context.WithValue(ctx, ctxKey{}, &v)
+}
+
 func UserFrom(ctx context.Context) *store.User {
 	u, _ := ctx.Value(ctxKey{}).(*store.User)
 	return u
