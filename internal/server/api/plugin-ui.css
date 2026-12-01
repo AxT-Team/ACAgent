@@ -1,0 +1,134 @@
+/* ACAgent plugin page styles. Optional: load it from a plugin page with
+ *   <link rel="stylesheet" href="/api/public/plugin-ui.css">
+ * together with plugin-sdk.js, which keeps <html data-theme> in step with
+ * the console. Colours are the console's own, exposed as --ac-* variables
+ * for pages that draw their own parts. See docs/PLUGINS.md. */
+:root {
+  color-scheme: light;
+  --ac-bg: transparent;
+  --ac-surface: #fafafb;
+  --ac-hover: #f0f1f3;
+  --ac-border: #e6e7eb;
+  --ac-border-strong: #d6d8de;
+  --ac-text: #17181b;
+  --ac-muted: #7d818a;
+  --ac-faint: #b3b6bd;
+  --ac-accent: #2563eb;
+  --ac-accent-soft: rgba(37, 99, 235, 0.1);
+  --ac-green: #1f9d63;
+  --ac-green-soft: rgba(31, 157, 99, 0.1);
+  --ac-red: #d94343;
+  --ac-red-soft: rgba(217, 67, 67, 0.1);
+  --ac-amber: #c27f0e;
+  --ac-amber-soft: rgba(194, 127, 14, 0.12);
+  --ac-tint: rgba(0, 0, 0, 0.035);
+  --ac-primary: #17181b;
+  --ac-on-primary: #ffffff;
+  --ac-radius: 8px;
+  --ac-sans: "Geist", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --ac-mono: "Geist Mono", "SFMono-Regular", Menlo, Consolas, "Noto Sans CJK SC", monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ac-surface: #111215;
+  --ac-hover: #191a1d;
+  --ac-border: #1c1d20;
+  --ac-border-strong: #2a2b30;
+  --ac-text: #edeef0;
+  --ac-muted: #6d7078;
+  --ac-faint: #44464c;
+  --ac-accent: #3b82f6;
+  --ac-accent-soft: rgba(59, 130, 246, 0.14);
+  --ac-green: #4cc38a;
+  --ac-green-soft: rgba(76, 195, 138, 0.12);
+  --ac-red: #eb5757;
+  --ac-red-soft: rgba(235, 87, 87, 0.12);
+  --ac-amber: #f2b84b;
+  --ac-amber-soft: rgba(242, 184, 75, 0.12);
+  --ac-tint: rgba(255, 255, 255, 0.04);
+  --ac-primary: #edeef0;
+  --ac-on-primary: #0a0a0b;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ac-bg); }
+body { color: var(--ac-text); font: 13px/1.55 var(--ac-sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--ac-accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, .ac-mono { font-family: var(--ac-mono); font-size: 12px; }
+[hidden] { display: none !important; }
+
+/* Layout */
+.ac-page { padding: 32px 40px 48px; max-width: 1400px; margin: 0 auto; }
+.ac-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.ac-title { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.01em; }
+.ac-sub { margin: 4px 0 0; color: var(--ac-muted); }
+.ac-actions { display: flex; gap: 8px; align-items: center; }
+.ac-section { margin-top: 28px; }
+.ac-section-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+.ac-stack { display: flex; flex-direction: column; gap: 16px; }
+.ac-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ac-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.ac-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ac-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ac-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .ac-page { padding: 20px 16px 32px; }
+  .ac-grid-2, .ac-grid-3, .ac-grid-4 { grid-template-columns: 1fr; }
+}
+
+/* Card and stat */
+.ac-card { background: var(--ac-surface); border: 1px solid var(--ac-border); border-radius: var(--ac-radius); padding: 16px 18px; min-width: 0; }
+.ac-card-title { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+.ac-stat-label { color: var(--ac-muted); font-size: 12px; }
+.ac-stat-value { margin-top: 6px; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ac-stat-value small { margin-left: 4px; font-size: 13px; color: var(--ac-muted); font-weight: 400; }
+.ac-stat-hint { margin-top: 4px; color: var(--ac-muted); font-size: 12px; }
+
+/* Table */
+.ac-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ac-table th, .ac-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--ac-border); white-space: nowrap; }
+.ac-table th { color: var(--ac-muted); font-size: 12px; font-weight: 500; }
+.ac-table tbody tr:hover { background: var(--ac-tint); }
+.ac-table tbody tr:last-child td { border-bottom: 0; }
+.ac-table .ac-num { text-align: right; }
+.ac-table-wrap { overflow-x: auto; border: 1px solid var(--ac-border); border-radius: var(--ac-radius); background: var(--ac-surface); }
+
+/* Badge, dot, bar */
+.ac-badge { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; line-height: 18px; background: var(--ac-tint); color: var(--ac-muted); }
+.ac-badge.ac-ok { background: var(--ac-green-soft); color: var(--ac-green); }
+.ac-badge.ac-warn { background: var(--ac-amber-soft); color: var(--ac-amber); }
+.ac-badge.ac-err { background: var(--ac-red-soft); color: var(--ac-red); }
+.ac-badge.ac-info { background: var(--ac-accent-soft); color: var(--ac-accent); }
+.ac-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ac-faint); }
+.ac-dot.ac-ok { background: var(--ac-green); }
+.ac-dot.ac-warn { background: var(--ac-amber); }
+.ac-dot.ac-err { background: var(--ac-red); }
+.ac-bar { height: 6px; min-width: 80px; border-radius: 3px; background: var(--ac-tint); overflow: hidden; }
+.ac-bar > i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--ac-accent); }
+.ac-bar.ac-ok > i { background: var(--ac-green); }
+.ac-bar.ac-warn > i { background: var(--ac-amber); }
+.ac-bar.ac-err > i { background: var(--ac-red); }
+
+/* Controls */
+.ac-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--ac-border-strong); border-radius: 6px; background: transparent; color: var(--ac-text); font: inherit; cursor: pointer; }
+.ac-btn:hover { background: var(--ac-hover); }
+.ac-btn.ac-primary { background: var(--ac-primary); border-color: var(--ac-primary); color: var(--ac-on-primary); }
+.ac-btn:disabled { opacity: 0.5; cursor: default; }
+.ac-input, .ac-select { height: 30px; padding: 0 10px; border: 1px solid var(--ac-border-strong); border-radius: 6px; background: transparent; color: var(--ac-text); font: inherit; }
+.ac-input:focus, .ac-select:focus { outline: 2px solid var(--ac-accent-soft); border-color: var(--ac-accent); }
+.ac-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--ac-border); margin-bottom: 16px; }
+.ac-tab { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ac-muted); font: inherit; cursor: pointer; }
+.ac-tab:hover { color: var(--ac-text); }
+.ac-tab.ac-active { color: var(--ac-text); border-bottom-color: var(--ac-text); }
+
+/* Text and states */
+.ac-muted { color: var(--ac-muted); }
+.ac-ok-text { color: var(--ac-green); }
+.ac-warn-text { color: var(--ac-amber); }
+.ac-err-text { color: var(--ac-red); }
+.ac-off { opacity: 0.55; }
+.ac-note { padding: 10px 14px; border: 1px solid var(--ac-border); border-radius: var(--ac-radius); background: var(--ac-tint); color: var(--ac-muted); }
+.ac-note.ac-warn { border-color: var(--ac-amber-soft); background: var(--ac-amber-soft); color: var(--ac-amber); }
+.ac-note.ac-err { border-color: var(--ac-red-soft); background: var(--ac-red-soft); color: var(--ac-red); }
+.ac-empty { padding: 48px 16px; text-align: center; color: var(--ac-muted); border: 1px dashed var(--ac-border-strong); border-radius: var(--ac-radius); }

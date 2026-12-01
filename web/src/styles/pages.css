@@ -3660,3 +3660,9 @@ a.plugin-card:hover {
   }
 }
 
+
+/* keep the read-only notice from covering the top of a plugin's page */
+.readonly-bar ~ .plugin-frame {
+  top: 35px;
+  height: calc(100% - 35px);
+}

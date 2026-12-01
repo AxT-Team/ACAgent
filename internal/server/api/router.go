@@ -58,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	public.HandleFunc("GET /api/public/status", s.publicStatus)
 	public.HandleFunc("GET /api/public/status/{slug}", s.groupStatus)
 	public.HandleFunc("GET /api/public/plugin-sdk.js", s.pluginSDKFile)
+	public.HandleFunc("GET /api/public/plugin-ui.css", s.pluginUIFile)
 	public.HandleFunc("GET /api/public/plugin/{token}/{path...}", s.pluginFile)
 	public.HandleFunc("GET /api/push/{token}", s.push)
 	public.HandleFunc("POST /api/push/{token}", s.push)

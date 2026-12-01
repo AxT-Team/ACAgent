@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // the mock inlines the plugin page helpers from internal/server/api
+    fs: { allow: [".."] },
     proxy: {
       "/api": { target: backend, ws: true, changeOrigin: false },
       "/install.sh": backend,

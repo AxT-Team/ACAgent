@@ -239,6 +239,8 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
   const [ready, setReady] = useState(0);
   const [mockPage, setMockPage] = useState("");
   const inFlight = useRef(0);
+  // the theme at load time rides in the URL so the page paints right at once
+  const [initialTheme] = useState(theme);
 
   useEffect(() => {
     if (mock) {
@@ -315,7 +317,7 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
       title={plugin.title}
       sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
       referrerPolicy="no-referrer"
-      {...(mock ? { srcDoc: mockPage } : { src: plugin.page_url })}
+      {...(mock ? { srcDoc: mockPage } : { src: `${plugin.page_url}#acagent-theme=${initialTheme}` })}
     />
   );
 }

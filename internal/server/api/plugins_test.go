@@ -116,6 +116,9 @@ func TestPluginInstallAndSendNeedAdminAndAcknowledgement(t *testing.T) {
 	if csp := e.do(admin, "GET", "/api/plugins", "").Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self'") {
 		t.Fatalf("console csp = %q", csp)
 	}
+	if res := e.do("", "GET", "/api/public/plugin-ui.css", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `[data-theme="dark"]`) {
+		t.Fatalf("plugin stylesheet: %d", res.Code)
+	}
 	if res := e.do("", "GET", "/api/public/plugin-sdk.js", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "acagent:api") {
 		t.Fatalf("sdk: %d", res.Code)
 	}

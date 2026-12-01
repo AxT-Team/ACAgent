@@ -1,5 +1,7 @@
 // In-memory mock backend for UI work. Enabled only by `VITE_MOCK=1` on the
 // dev server; it is tree-shaken out of production builds.
+import pluginSdkJs from "../../../internal/server/api/plugin-sdk.js?raw";
+import pluginUICss from "../../../internal/server/api/plugin-ui.css?raw";
 import { ApiError } from "../api/client";
 import { NOT_HANDLED, deepCounts, deepRoute } from "./deep";
 import { channelKinds, getDefaultTheme, groupThemes, setDefaultTheme } from "./extras";
@@ -1175,40 +1177,41 @@ function installMock(p: MockPlugin): Plugin {
   return pluginView(p);
 }
 
+// The mock pages are srcdoc documents, so the two files the server would
+// serve under /api/public are inlined from the server's own copies.
+const pageHead = `<!doctype html><meta charset="utf-8"><style>${pluginUICss}</style><script>${pluginSdkJs.replaceAll("</script", "<\\/script")}</script>`;
+
 // A page-only plugin: it reads the host list through the console.
-const fleetPage = `<!doctype html><meta charset="utf-8">
-<style>body{margin:0;padding:32px 40px;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
-table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.25)}th{font-weight:600;opacity:.65}</style>
-<div id="root">读取中…</div><script>
-var seq=0,pending={};
-function api(path){return new Promise(function(res,rej){var id=++seq;pending[id]=[res,rej];parent.postMessage({type:"acagent:api",id:id,path:path},"*")})}
-function el(tag,text){var e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
-function load(){api("/api/agents").then(function(hosts){var tb=el("table"),hr=el("tr");["主机","状态","CPU 核","内存 GB"].forEach(function(x){hr.append(el("th",x))});tb.append(hr);
-hosts.forEach(function(h){var r=el("tr");[h.name,h.state.online?"在线":"离线",h.host_info.cpu_cores,(h.host_info.mem_total/1073741824).toFixed(1)].forEach(function(x){r.append(el("td",x))});tb.append(r)});
-document.getElementById("root").replaceChildren(tb)},function(e){document.getElementById("root").textContent="读取失败："+e.message})}
-addEventListener("message",function(ev){var m=ev.data;if(!m)return;
-if(m.type==="acagent:api:result"){var p=pending[m.id];delete pending[m.id];if(p)m.ok?p[0](m.data):p[1](new Error(m.error))}
-if(m.type==="acagent:data")document.body.classList.toggle("dark",m.theme==="dark")});
-parent.postMessage({type:"acagent:ready"},"*");load();
+const fleetPage = `${pageHead}
+<div class="ac-page"><div class="ac-header"><div><h1 class="ac-title">负载报告</h1><p class="ac-sub">纯页面插件：经面板只读接口读取主机列表</p></div></div>
+<div class="ac-grid ac-grid-3" id="stats"></div><div class="ac-section" id="root"><p class="ac-note">读取中…</p></div></div><script>
+var h=acagent.h;
+function stat(l,v){return h("div",{class:"ac-card"},h("div",{class:"ac-stat-label"},l),h("div",{class:"ac-stat-value"},v))}
+acagent.get("/api/agents").then(function(hosts){
+document.getElementById("stats").replaceChildren(stat("主机",hosts.length),stat("在线",hosts.filter(function(x){return x.state.online}).length),stat("CPU 核合计",hosts.reduce(function(n,x){return n+x.host_info.cpu_cores},0)));
+document.getElementById("root").replaceChildren(h("div",{class:"ac-table-wrap"},h("table",{class:"ac-table"},
+h("thead",null,h("tr",null,h("th",null,"主机"),h("th",null,"状态"),h("th",{class:"ac-num"},"CPU 核"),h("th",{class:"ac-num"},"内存 GB"))),
+h("tbody",null,hosts.map(function(x){return h("tr",{class:x.state.online?"":"ac-off"},h("td",null,x.name),
+h("td",null,h("span",{class:"ac-badge "+(x.state.online?"ac-ok":"")},x.state.online?"在线":"离线")),
+h("td",{class:"ac-num"},x.host_info.cpu_cores),h("td",{class:"ac-num"},(x.host_info.mem_total/1073741824).toFixed(1)))})))))},
+function(e){document.getElementById("root").replaceChildren(h("p",{class:"ac-note ac-err"},"读取失败："+e.message))});
 </script>`;
 
-const dockerPage = `<!doctype html><meta charset="utf-8">
-<style>
-body{margin:0;padding:32px 40px;font:13px/1.5 system-ui,sans-serif;color:#1f2328}body.dark{color:#e6edf3}
-h3{margin:14px 0 6px;font-size:13px}h3:first-child{margin-top:0}
-table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid rgba(128,128,128,.25)}
-th{font-weight:600;opacity:.65}.off{opacity:.55}
-</style><div id="root"></div><script>
-function el(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
-addEventListener("message",function(ev){var m=ev.data;if(!m||m.type!=="acagent:data")return;
-document.body.classList.toggle("dark",m.theme==="dark");var root=document.getElementById("root");root.replaceChildren();
-m.hosts.forEach(function(h){var d=h.report&&h.report.ok?h.report.data:null;
-var t=el("h3",h.agent_name+(d?"  ·  "+d.running+" 个运行中":"  ·  "+h.state));if(!d)t.className="off";root.append(t);
-if(!d)return;var tb=el("table"),hr=el("tr");["容器","状态","CPU %","内存 MB","重启"].forEach(function(x){hr.append(el("th",x))});tb.append(hr);
-d.containers.forEach(function(c){var r=el("tr");[c.name,c.state,c.cpu_pct,c.mem_mb,c.restarts].forEach(function(x){r.append(el("td",x))});tb.append(r)});
-root.append(tb)});
-});
-parent.postMessage({type:"acagent:ready"},"*");
+const dockerPage = `${pageHead}
+<div class="ac-page"><div class="ac-header"><div><h1 class="ac-title">Docker 容器</h1><p class="ac-sub">各主机上的容器状态与资源占用</p></div></div>
+<div class="ac-stack" id="root"></div></div><script>
+var h=acagent.h;
+acagent.onData(function(m){document.getElementById("root").replaceChildren.apply(document.getElementById("root"),m.hosts.map(function(x){
+var d=x.report&&x.report.ok?x.report.data:null;
+var head=h("div",{class:"ac-row"},h("span",{class:"ac-dot "+(d?"ac-ok":"")}),h("strong",null,x.agent_name),
+h("span",{class:"ac-badge "+(d?"ac-ok":x.state==="untrusted"?"ac-warn":"")},d?d.running+" 个运行中":x.state));
+if(!d)return h("div",{class:"ac-card ac-off"},head);
+return h("div",{class:"ac-card"},head,h("table",{class:"ac-table",style:{marginTop:"10px"}},
+h("thead",null,h("tr",null,h("th",null,"容器"),h("th",null,"状态"),h("th",null,"CPU"),h("th",{class:"ac-num"},"内存 MB"),h("th",{class:"ac-num"},"重启"))),
+h("tbody",null,d.containers.map(function(c){return h("tr",null,h("td",{class:"ac-mono"},c.name),
+h("td",null,h("span",{class:"ac-badge "+(c.state==="running"?"ac-ok":"ac-err")},c.state)),
+h("td",null,h("div",{class:"ac-row"},h("div",{class:"ac-bar"},h("i",{style:{width:Math.min(100,c.cpu_pct*5)+"%"}})),h("span",{class:"ac-muted"},c.cpu_pct+"%"))),
+h("td",{class:"ac-num"},c.mem_mb),h("td",{class:"ac-num"},c.restarts))}))))}))});
 </script>`;
 
 // The pages the mock plugins ship; real ones come from the package.

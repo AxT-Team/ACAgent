@@ -232,6 +232,54 @@ sha256sum ../hello.zip   # 这就是插件 ID
 `state` 是 `pending`、`disabled`、`rejected`、`downloading`、`untrusted`、`running`、`error` 之一。
 `config` 是管理员在面板里填的配置。把上报的内容写进页面时请用 `textContent`，不要拼 HTML。
 
+#### 官方样式与组件（可选）
+
+想让页面和面板长得一样、并且自动跟随明暗主题，引入面板提供的样式表即可，不需要自己写配色：
+
+```html
+<link rel="stylesheet" href="/api/public/plugin-ui.css">
+<script src="/api/public/plugin-sdk.js"></script>
+
+<div class="ac-page">
+  <div class="ac-header">
+    <div><h1 class="ac-title">我的插件</h1><p class="ac-sub">一句话说明</p></div>
+    <div class="ac-actions"><button class="ac-btn">刷新</button></div>
+  </div>
+  <div class="ac-grid ac-grid-3">
+    <div class="ac-card"><div class="ac-stat-label">主机</div><div class="ac-stat-value">12</div></div>
+  </div>
+  <div class="ac-section ac-table-wrap">
+    <table class="ac-table">…</table>
+  </div>
+</div>
+```
+
+`plugin-sdk.js` 会把面板当前的主题写到 `<html data-theme="light|dark">` 上并在切换时更新，样式表据此换色。
+
+| 类别 | 类名 |
+| --- | --- |
+| 布局 | `ac-page`、`ac-header`、`ac-title`、`ac-sub`、`ac-actions`、`ac-section`、`ac-section-title`、`ac-stack`、`ac-row`、`ac-grid`（自适应列）、`ac-grid-2` / `-3` / `-4` |
+| 卡片与指标 | `ac-card`、`ac-card-title`、`ac-stat-label`、`ac-stat-value`、`ac-stat-hint` |
+| 表格 | `ac-table-wrap`、`ac-table`、`ac-num`（右对齐的数字列） |
+| 状态 | `ac-badge`、`ac-dot`、`ac-bar`（进度条，内放 `<i style="width:42%">`），都可加 `ac-ok` / `ac-warn` / `ac-err`，`ac-badge` 另有 `ac-info` |
+| 控件 | `ac-btn`（加 `ac-primary` 为主按钮）、`ac-input`、`ac-select`、`ac-tabs` + `ac-tab`（当前项加 `ac-active`） |
+| 文字与提示 | `ac-muted`、`ac-mono`、`ac-ok-text`、`ac-warn-text`、`ac-err-text`、`ac-off`、`ac-note`、`ac-empty` |
+
+自己画的部分（图表、自定义组件）可以直接用颜色变量，它们同样随主题变化：
+`--ac-text`、`--ac-muted`、`--ac-faint`、`--ac-surface`、`--ac-hover`、`--ac-border`、`--ac-border-strong`、
+`--ac-accent`、`--ac-green`、`--ac-red`、`--ac-amber`（后四种各有 `-soft` 的浅底色）、`--ac-tint`、`--ac-radius`、`--ac-sans`、`--ac-mono`。
+
+`window.acagent` 上另有几个小工具：
+
+```js
+acagent.theme;                    // "light" | "dark"
+acagent.onTheme((t) => redraw()); // 立即调用一次，主题切换时再调用，适合重画图表
+acagent.h("td", { class: "ac-num" }, 42); // 创建元素，文字按文本写入，不会被当成 HTML
+```
+
+这套样式是可选的：不引入它，页面的布局和配色完全由你决定，只是需要自己根据 `acagent.theme` 处理暗色模式。
+完整的例子见 `examples/plugins/hello` 和 `examples/plugins/fleet-report`。
+
 ### 3.4 读取面板数据
 
 `acagent.get(path)` 请面板替页面发一个 GET 请求，返回 Promise。完整例子见

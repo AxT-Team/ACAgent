@@ -316,3 +316,15 @@ func (s *Server) pluginSDKFile(w http.ResponseWriter, _ *http.Request) {
 	h.Set("Cache-Control", "no-cache")
 	_, _ = w.Write(pluginSDK)
 }
+
+//go:embed plugin-ui.css
+var pluginUI []byte
+
+// pluginUIFile serves the optional stylesheet that gives plugin pages the
+// console's look in both themes.
+func (s *Server) pluginUIFile(w http.ResponseWriter, _ *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "text/css; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	_, _ = w.Write(pluginUI)
+}
