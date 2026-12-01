@@ -1209,40 +1209,56 @@ a.sv-row:hover {
 }
 
 /* network card: say which colour is which */
-.net-split {
+.net-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.net-dir {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+  min-width: 0;
 }
 
-.net-split-legend {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--text-2);
-  font-family: var(--mono);
-  font-size: 11px;
-  white-space: nowrap;
+.net-dir + .net-dir {
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
 }
 
-.net-split-legend span {
+.net-dir-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+  letter-spacing: 0;
 }
 
-.net-split-legend i {
+.net-dir-label i {
   width: 7px;
   height: 7px;
   border-radius: 2px;
 }
 
-.net-split-legend i.in {
+.net-dir-label i.in {
   background: var(--text);
 }
 
-.net-split-legend i.out {
+.net-dir-label i.out {
   background: var(--accent);
+}
+
+.net-dir-value {
+  overflow: hidden;
+  font-size: clamp(26px, 2.6vw, 38px);
+  text-overflow: ellipsis;
+}
+
+.net-dir-value .stat-unit {
+  margin-left: 4px;
+  font-size: 13px;
 }
 
 /* deep monitoring panels */

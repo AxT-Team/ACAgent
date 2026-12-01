@@ -109,7 +109,8 @@ export function HostDetailPage() {
   const info = a.host_info;
   const memPct = pct(l?.mem_used, info.mem_total);
   const diskPct = pct(l?.disk_used, info.disk_total);
-  const [netValue, netUnit] = splitRate((l?.net_in ?? 0) + (l?.net_out ?? 0));
+  const [inValue, inUnit] = splitRate(l?.net_in);
+  const [outValue, outUnit] = splitRate(l?.net_out);
   const netTotal = (l?.net_in ?? 0) + (l?.net_out ?? 0);
   const inShare = netTotal > 0 ? ((l?.net_in ?? 0) / netTotal) * 100 : 50;
 
@@ -298,24 +299,34 @@ export function HostDetailPage() {
         <StatCard
           icon={<Gauge size={14} />}
           label="网络"
-          value={netValue}
-          unit={netUnit}
-          visual={
-            <div className="net-split">
-              <div className="net-split-legend">
-                <span>
+          value={
+            <span className="net-pair">
+              <span className="net-dir">
+                <span className="net-dir-label">
                   <i className="in" />
-                  下行 {rate(l?.net_in)}
+                  下行
                 </span>
-                <span>
+                <span className="net-dir-value">
+                  {inValue}
+                  <span className="stat-unit">{inUnit}</span>
+                </span>
+              </span>
+              <span className="net-dir">
+                <span className="net-dir-label">
                   <i className="out" />
-                  上行 {rate(l?.net_out)}
+                  上行
                 </span>
-              </div>
-              <div className="split-bar" data-tip={`下行占 ${inShare.toFixed(0)}%`}>
-                <span style={{ width: `${inShare}%` }} />
-                <span style={{ width: `${100 - inShare}%` }} />
-              </div>
+                <span className="net-dir-value">
+                  {outValue}
+                  <span className="stat-unit">{outUnit}</span>
+                </span>
+              </span>
+            </span>
+          }
+          visual={
+            <div className="split-bar" data-tip={`下行占 ${inShare.toFixed(0)}%`}>
+              <span style={{ width: `${inShare}%` }} />
+              <span style={{ width: `${100 - inShare}%` }} />
             </div>
           }
           foot={`累计 ↓ ${bytes(l?.net_in_total)} · ↑ ${bytes(l?.net_out_total)}`}

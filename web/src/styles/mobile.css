@@ -1152,3 +1152,30 @@ body {
     padding-left: 0;
   }
 }
+
+@media (max-width: 640px) {
+  .net-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .net-dir {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .net-dir + .net-dir {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .net-dir-value {
+    font-size: 20px;
+  }
+
+  .net-dir-value .stat-unit {
+    font-size: 11px;
+  }
+}
