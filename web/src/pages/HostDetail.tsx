@@ -108,7 +108,7 @@ export function HostDetailPage() {
 
   const a = agent.data;
   if (!a) {
-    return <div className="page muted">{agent.error ?? "加载中…"}</div>;
+    return <div className="page page-wide muted">{agent.error ?? "加载中…"}</div>;
   }
   const state = live.agents[a.id] ?? a.state;
   const l = state.latest;
@@ -148,28 +148,32 @@ export function HostDetailPage() {
   };
 
   return (
-    <div className="page">
+    <div className="page page-wide">
       <Link to="/hosts" className="back-link">
         <ArrowLeft size={13} />
         主机
       </Link>
       <div className="detail-head">
-        <div style={{ minWidth: 0 }}>
-          <div className="row" style={{ gap: 12 }}>
-            <StatusIcon state={state.online ? "up" : "offline"} size={18} />
+        <div className="hd-ident">
+          <span className={`hl-tile hd-tile ${state.online ? "" : "off"}`}>
+            <OsIcon os={info.os} platform={info.platform} size={30} />
+            <i className={`hl-dot ${state.online ? "on" : ""}`} />
+          </span>
+          <div style={{ minWidth: 0 }}>
             <h1 className="page-title ellipsis">{a.name}</h1>
-          </div>
-          <div className="hd-meta">
-            {a.group ? (
-              <span className="fact-inline">
-                <Flag region={a.group} size={11} />
-                {a.group}
-              </span>
-            ) : (
-              <span>未分组</span>
-            )}
-            <span>{a.public ? "公开展示" : "不公开"}</span>
-            {a.note && <span className="hd-note">{a.note}</span>}
+            <div className="hd-meta">
+              <span className={state.online ? "hi-ok" : "hi-bad"}>{state.online ? "在线" : "离线"}</span>
+              {a.group ? (
+                <span className="fact-inline">
+                  <Flag region={a.group} size={11} />
+                  {a.group}
+                </span>
+              ) : (
+                <span>未分组</span>
+              )}
+              <span>{a.public ? "公开展示" : "不公开"}</span>
+              {a.note && <span className="hd-note">{a.note}</span>}
+            </div>
           </div>
         </div>
         <div className="page-actions admin-only">
@@ -186,96 +190,6 @@ export function HostDetailPage() {
           </button>
         </div>
       </div>
-
-      <section className="host-info" aria-label="主机信息">
-        <div className="hi-group">
-          <div className="hi-title">
-            <Activity size={14} />
-            运行
-          </div>
-          <dl className="hi-list">
-            <dt>状态</dt>
-            <dd>
-              {state.online ? (
-                <>
-                  <span className="hi-ok">在线</span>
-                  <span className="muted"> · {ago(state.last_seen)}上报</span>
-                </>
-              ) : (
-                <span className="hi-bad">离线 · {ago(state.last_seen || a.last_seen_at)}</span>
-              )}
-            </dd>
-            <dt>已运行</dt>
-            <dd title={info.boot_time ? `启动于 ${dateTime(info.boot_time * 1000)}` : undefined}>
-              {duration(l?.uptime)}
-              {l && <span className="muted"> · {l.procs} 个进程</span>}
-            </dd>
-            <dt>负载</dt>
-            <dd className="mono">{l ? `${l.load1.toFixed(2)}  ${l.load5.toFixed(2)}  ${l.load15.toFixed(2)}` : "-"}</dd>
-          </dl>
-        </div>
-
-        <div className="hi-group">
-          <div className="hi-title">
-            <Server size={14} />
-            系统
-          </div>
-          <dl className="hi-list">
-            <dt>系统</dt>
-            <dd className="fact-inline">
-              <OsIcon os={info.os} platform={info.platform} size={13} />
-              <span className="ellipsis">
-                {[info.platform || info.os || "unknown", info.arch].filter(Boolean).join(" · ")}
-              </span>
-            </dd>
-            <dt>内核</dt>
-            <dd className="mono" title={info.kernel}>
-              {info.kernel || "-"}
-              {info.virtualization && <span className="muted"> · {info.virtualization}</span>}
-            </dd>
-            <dt>Agent</dt>
-            <dd className="mono">{a.version || "-"}</dd>
-          </dl>
-        </div>
-
-        <div className="hi-group">
-          <div className="hi-title">
-            <CircuitBoard size={14} />
-            硬件
-          </div>
-          <dl className="hi-list">
-            <dt>处理器</dt>
-            <dd title={info.cpu_model}>
-              {info.cpu_cores > 0 && `${info.cpu_cores} 核 · `}
-              {info.cpu_model || "-"}
-            </dd>
-            <dt>内存</dt>
-            <dd>{bytes(info.mem_total)}</dd>
-            <dt>磁盘</dt>
-            <dd>{bytes(info.disk_total)}</dd>
-          </dl>
-        </div>
-
-        <div className="hi-group">
-          <div className="hi-title">
-            <Network size={14} />
-            连接
-          </div>
-          <dl className="hi-list">
-            <dt>主机名</dt>
-            <dd className="mono" title={info.hostname}>
-              {info.hostname || "-"}
-            </dd>
-            <dt>来源 IP</dt>
-            <dd className="mono">{a.remote_ip || "-"}</dd>
-            <dt>入口</dt>
-            <dd className="mono" title={state.endpoint || a.endpoint}>
-              {(state.endpoint || a.endpoint || "-").replace(/^wss?:\/\//, "")}
-              {state.rtt_ms > 0 && <span className="muted"> · {state.rtt_ms} ms</span>}
-            </dd>
-          </dl>
-        </div>
-      </section>
 
       <div className="stat-strip">
         <StatCard
@@ -335,49 +249,147 @@ export function HostDetailPage() {
         />
       </div>
 
-      <div className="section-head hd-range-head">
-        <div className="section-title">
-          历史指标
-          <span className="muted">{points.length} points</span>
-        </div>
-        <Segmented options={ranges} value={range} onChange={setRange} />
-      </div>
-      <div className="chart-grid">
-        <ChartCard title="CPU 使用率" series={charts.cpu}>
-          <MetricChart times={times} max={100} format={(v) => `${v.toFixed(0)}%`} series={charts.cpu} />
-        </ChartCard>
-        <ChartCard title="内存" series={charts.mem}>
-          <MetricChart times={times} format={(v) => bytes(v, 0)} series={charts.mem} />
-        </ChartCard>
-        <ChartCard title="网络" series={charts.net}>
-          <MetricChart times={times} format={(v) => rate(v)} series={charts.net} />
-        </ChartCard>
-        <ChartCard title="磁盘 IO" series={charts.io}>
-          <MetricChart times={times} format={(v) => rate(v)} series={charts.io} />
-        </ChartCard>
-        <ChartCard title="连接数" series={charts.conn}>
-          <MetricChart times={times} format={(v) => v.toFixed(0)} series={charts.conn} />
-        </ChartCard>
-        {l && l.disks.length > 0 ? (
-          <Card
-            title="分区"
-            className="disk-card"
-            actions={<span className="mono muted small">{l.disks.length} 个挂载点</span>}
-          >
-            <div className="disk-list">
-              {l.disks.map((d) => (
-                <Progress
-                  key={d.mountpoint}
-                  label={d.mountpoint}
-                  value={pct(d.used, d.total)}
-                  detail={`${bytes(d.used)} / ${bytes(d.total)}`}
-                />
-              ))}
+      <div className="hd-body">
+        <div className="hd-main">
+          <div className="section-head hd-range-head">
+            <div className="section-title">
+              历史指标
+              <span className="muted">{points.length} points</span>
             </div>
-          </Card>
-        ) : (
-          <div className="chart-grid-fill" />
-        )}
+            <Segmented options={ranges} value={range} onChange={setRange} />
+          </div>
+          <div className="chart-grid hd-charts">
+            <ChartCard title="CPU 使用率" series={charts.cpu}>
+              <MetricChart times={times} max={100} format={(v) => `${v.toFixed(0)}%`} series={charts.cpu} />
+            </ChartCard>
+            <ChartCard title="内存" series={charts.mem}>
+              <MetricChart times={times} format={(v) => bytes(v, 0)} series={charts.mem} />
+            </ChartCard>
+            <ChartCard title="网络" series={charts.net}>
+              <MetricChart times={times} format={(v) => rate(v)} series={charts.net} />
+            </ChartCard>
+            <ChartCard title="磁盘 IO" series={charts.io}>
+              <MetricChart times={times} format={(v) => rate(v)} series={charts.io} />
+            </ChartCard>
+            <ChartCard title="连接数" series={charts.conn}>
+              <MetricChart times={times} format={(v) => v.toFixed(0)} series={charts.conn} />
+            </ChartCard>
+          </div>
+        </div>
+        <aside className="hd-side">
+          <div className="section-head">
+            <div className="section-title">主机信息</div>
+          </div>
+          <section className="host-info" aria-label="主机信息">
+            <div className="hi-group">
+              <div className="hi-title">
+                <Activity size={14} />
+                运行
+              </div>
+              <dl className="hi-list">
+                <dt>状态</dt>
+                <dd>
+                  {state.online ? (
+                    <>
+                      <span className="hi-ok">在线</span>
+                      <span className="muted"> · {ago(state.last_seen)}上报</span>
+                    </>
+                  ) : (
+                    <span className="hi-bad">离线 · {ago(state.last_seen || a.last_seen_at)}</span>
+                  )}
+                </dd>
+                <dt>已运行</dt>
+                <dd title={info.boot_time ? `启动于 ${dateTime(info.boot_time * 1000)}` : undefined}>
+                  {duration(l?.uptime)}
+                  {l && <span className="muted"> · {l.procs} 个进程</span>}
+                </dd>
+                <dt>负载</dt>
+                <dd className="mono">
+                  {l ? `${l.load1.toFixed(2)}  ${l.load5.toFixed(2)}  ${l.load15.toFixed(2)}` : "-"}
+                </dd>
+              </dl>
+            </div>
+
+            <div className="hi-group">
+              <div className="hi-title">
+                <Server size={14} />
+                系统
+              </div>
+              <dl className="hi-list">
+                <dt>系统</dt>
+                <dd className="fact-inline">
+                  <OsIcon os={info.os} platform={info.platform} size={13} />
+                  <span className="ellipsis">
+                    {[info.platform || info.os || "unknown", info.arch].filter(Boolean).join(" · ")}
+                  </span>
+                </dd>
+                <dt>内核</dt>
+                <dd className="mono" title={info.kernel}>
+                  {info.kernel || "-"}
+                  {info.virtualization && <span className="muted"> · {info.virtualization}</span>}
+                </dd>
+                <dt>Agent</dt>
+                <dd className="mono">{a.version || "-"}</dd>
+              </dl>
+            </div>
+
+            <div className="hi-group">
+              <div className="hi-title">
+                <CircuitBoard size={14} />
+                硬件
+              </div>
+              <dl className="hi-list">
+                <dt>处理器</dt>
+                <dd title={info.cpu_model}>
+                  {info.cpu_cores > 0 && `${info.cpu_cores} 核 · `}
+                  {info.cpu_model || "-"}
+                </dd>
+                <dt>内存</dt>
+                <dd>{bytes(info.mem_total)}</dd>
+                <dt>磁盘</dt>
+                <dd>{bytes(info.disk_total)}</dd>
+              </dl>
+            </div>
+
+            <div className="hi-group">
+              <div className="hi-title">
+                <Network size={14} />
+                连接
+              </div>
+              <dl className="hi-list">
+                <dt>主机名</dt>
+                <dd className="mono" title={info.hostname}>
+                  {info.hostname || "-"}
+                </dd>
+                <dt>来源 IP</dt>
+                <dd className="mono">{a.remote_ip || "-"}</dd>
+                <dt>入口</dt>
+                <dd className="mono" title={state.endpoint || a.endpoint}>
+                  {(state.endpoint || a.endpoint || "-").replace(/^wss?:\/\//, "")}
+                  {state.rtt_ms > 0 && <span className="muted"> · {state.rtt_ms} ms</span>}
+                </dd>
+              </dl>
+            </div>
+          </section>
+          {l && l.disks.length > 0 && (
+            <Card
+              title="分区"
+              className="disk-card"
+              actions={<span className="mono muted small">{l.disks.length} 个挂载点</span>}
+            >
+              <div className="disk-list">
+                {l.disks.map((d) => (
+                  <Progress
+                    key={d.mountpoint}
+                    label={d.mountpoint}
+                    value={pct(d.used, d.total)}
+                    detail={`${bytes(d.used)} / ${bytes(d.total)}`}
+                  />
+                ))}
+              </div>
+            </Card>
+          )}
+        </aside>
       </div>
 
       <DeepSection agent={a} />

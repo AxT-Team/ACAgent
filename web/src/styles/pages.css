@@ -1119,25 +1119,88 @@ a.sv-row:hover {
   font-size: 12.5px;
 }
 
-/* host information: framed and divided like the stat strip under it, so
-   the four columns line up */
-.host-info {
+/* host detail body: history on the left, host facts on the right */
+.hd-ident {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.hd-tile {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.hd-tile.off .os-icon {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+.hd-tile .hl-dot {
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+}
+
+.hd-body {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0 0 16px;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 0 24px;
+  align-items: start;
+}
+
+.hd-main,
+.hd-side {
+  min-width: 0;
+}
+
+.hd-main {
+  container-type: inline-size;
+}
+
+@container (max-width: 680px) {
+  .hd-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hd-range-head {
+  min-height: 30px;
+}
+
+.hd-side .section-head {
+  min-height: 30px;
+}
+
+.hd-charts .chart-card:first-child {
+  grid-column: 1 / -1;
+}
+
+.hd-side .card {
+  margin-top: 16px;
+}
+
+.host-info {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
 }
 
-.hi-group {
-  min-width: 0;
-  padding: 18px 22px 20px;
-  border-left: 1px solid var(--border);
+.hi-group + .hi-group {
+  border-top: 1px solid var(--border);
 }
 
-.hi-group:first-child {
-  border-left: none;
+.hi-group {
+  min-width: 0;
+  padding: 16px 20px 18px;
 }
 
 .hi-title {
@@ -1184,8 +1247,7 @@ a.sv-row:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 0;
-  margin-top: 10px;
-  padding-left: 30px;
+  margin-top: 8px;
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -1206,6 +1268,28 @@ a.sv-row:hover {
 
 .hi-bad {
   color: var(--red);
+}
+
+/* not enough room for the side column: host facts go above the charts as
+   four columns under the stat strip */
+@media (max-width: 1400px) {
+  .hd-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hd-side {
+    order: -1;
+  }
+
+  .host-info {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .hi-group + .hi-group {
+    border-top: none;
+    border-left: 1px solid var(--border);
+  }
 }
 
 /* network card: say which colour is which */

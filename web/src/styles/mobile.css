@@ -1148,8 +1148,9 @@ body {
     border-top: 1px solid var(--border);
   }
 
-  .hd-meta {
-    padding-left: 0;
+  .hd-tile {
+    width: 44px;
+    height: 44px;
   }
 }
 
