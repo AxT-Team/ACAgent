@@ -414,9 +414,9 @@ a.tile:hover .tile-mark {
   transition: width 0.5s var(--ease);
 }
 
-.hm-spark {
-  display: flex;
-  justify-content: flex-end;
+/* starts where the bar and rate below it start */
+.hm-net-head {
+  padding: 0 6px;
 }
 
 .hm-offline {

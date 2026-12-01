@@ -15,7 +15,7 @@ export const tileMeta: Record<TileKey, { label: string; hint: string }> = {
   latency: { label: "平均延迟", hint: "最近一次成功检查的平均响应时间" },
 };
 
-export const loadColumns = ["cpu", "mem", "disk", "swap", "load", "net", "tcp", "trend"] as const;
+export const loadColumns = ["cpu", "mem", "disk", "swap", "load", "net", "tcp"] as const;
 export type LoadColumn = (typeof loadColumns)[number];
 
 export const loadColumnMeta: Record<LoadColumn, string> = {
@@ -26,7 +26,6 @@ export const loadColumnMeta: Record<LoadColumn, string> = {
   load: "负载",
   net: "网络",
   tcp: "TCP 连接",
-  trend: "CPU 趋势",
 };
 
 export const loadSorts = ["cpu", "mem", "disk", "net", "name"] as const;
@@ -65,7 +64,7 @@ export const MAX_TILES = 4;
 
 export const defaultOverviewPrefs: OverviewPrefs = {
   tiles: ["hosts", "uptime", "cpu", "bandwidth"],
-  load: { columns: ["cpu", "mem", "disk", "load", "net", "trend"], sort: "cpu", hosts: [], limit: 0 },
+  load: { columns: ["cpu", "mem", "disk", "load", "net"], sort: "cpu", hosts: [], limit: 0 },
   services: { columns: ["beats", "uptime", "latency"], sort: "status", monitors: [], limit: 8 },
 };
 

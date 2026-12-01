@@ -466,7 +466,7 @@ export function OverviewPage() {
               }
             />
           ) : (
-            <Heatmap hosts={hosts} history={live.history} prefs={load} />
+            <Heatmap hosts={hosts} prefs={load} />
           )}
         </section>
 
@@ -539,18 +539,9 @@ const loadTrack: Record<LoadColumn, string> = {
   load: "minmax(52px, 0.6fr)",
   net: "minmax(110px, 1fr)",
   tcp: "minmax(64px, 0.6fr)",
-  trend: "104px",
 };
 
-function Heatmap({
-  hosts,
-  history,
-  prefs,
-}: {
-  hosts: Agent[];
-  history: Record<string, number[]>;
-  prefs: OverviewPrefs["load"];
-}) {
+function Heatmap({ hosts, prefs }: { hosts: Agent[]; prefs: OverviewPrefs["load"] }) {
   const navigate = useNavigate();
   const phone = useMediaQuery(PHONE);
   // a phone has room for the host name and three compact heat cells
@@ -641,12 +632,6 @@ function Heatmap({
             {l.tcp.toLocaleString()}
           </span>
         );
-      case "trend":
-        return (
-          <span key={c} className="hm-spark">
-            <Sparkline values={history[a.id] ?? []} max={100} width={96} height={22} />
-          </span>
-        );
     }
   };
 
@@ -655,7 +640,10 @@ function Heatmap({
       <div className="hm-row hm-head" style={template}>
         <span>主机</span>
         {cols.map((c) => (
-          <span key={c} className={heatColumns.includes(c) || c === "tcp" ? "center" : ""}>
+          <span
+            key={c}
+            className={heatColumns.includes(c) || c === "tcp" ? "center" : c === "net" ? "hm-net-head" : ""}
+          >
             {c === "load" ? "负载 1m" : loadColumnMeta[c]}
           </span>
         ))}
