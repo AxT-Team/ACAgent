@@ -806,7 +806,7 @@ a.sv-row:hover {
 
 .hl-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) minmax(240px, 300px) 96px 96px 64px 16px;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(240px, 300px) 96px 64px 16px;
   align-items: center;
   gap: 20px;
   min-height: 72px;
@@ -900,11 +900,6 @@ a.sv-row:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-}
-
-.hl-spark {
-  display: flex;
-  justify-content: center;
 }
 
 .hl-net {
@@ -3258,7 +3253,6 @@ a.sv-row:hover {
     grid-template-columns: 40px minmax(0, 1fr) minmax(200px, 240px) 96px 16px;
   }
 
-  .hl-spark,
   .hl-time,
   .hide-md {
     display: none !important;

@@ -14,7 +14,6 @@ import { ListGroup } from "../components/ui/ListGroup";
 import { Modal } from "../components/ui/Modal";
 import { Progress } from "../components/ui/Progress";
 import { SearchInput } from "../components/ui/SearchInput";
-import { Sparkline } from "../components/ui/Sparkline";
 import { StatusIcon } from "../components/ui/StatusIcon";
 import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
@@ -95,7 +94,7 @@ export function HostsPage() {
   const rows = (items: Agent[]) => (
     <div className="hl-card">
       {items.map((a) => (
-        <HostListRow key={a.id} agent={a} issues={hostIssues(a, mons)} history={live.history[a.id] ?? []} />
+        <HostListRow key={a.id} agent={a} issues={hostIssues(a, mons)} />
       ))}
     </div>
   );
@@ -205,7 +204,7 @@ export function HostsPage() {
   );
 }
 
-function HostListRow({ agent, issues, history }: { agent: Agent; issues: Issue[]; history: number[] }) {
+function HostListRow({ agent, issues }: { agent: Agent; issues: Issue[] }) {
   const s = agent.state;
   const l = s.latest;
   const info = agent.host_info;
@@ -254,9 +253,6 @@ function HostListRow({ agent, issues, history }: { agent: Agent; issues: Issue[]
             <Progress label="CPU" value={l.cpu} />
             <Progress label="MEM" value={pct(l.mem_used, info.mem_total)} />
             <Progress label="DISK" value={pct(l.disk_used, info.disk_total)} />
-          </span>
-          <span className="hl-spark hide-sm">
-            <Sparkline values={history} max={100} width={96} height={26} />
           </span>
           <span className="hl-net">
             <span className="flow">
