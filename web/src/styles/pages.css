@@ -1119,39 +1119,44 @@ a.sv-row:hover {
   font-size: 12.5px;
 }
 
-/* host information: three labelled groups of short, combined lines */
+/* host information: framed and divided like the stat strip under it, so
+   the four columns line up */
 .host-info {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 36px;
-  margin: 0 0 24px;
-  padding: 18px 22px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 16px;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
 }
 
 .hi-group {
   min-width: 0;
-}
-
-.hi-group + .hi-group {
-  padding-left: 36px;
+  padding: 18px 22px 20px;
   border-left: 1px solid var(--border);
 }
 
+.hi-group:first-child {
+  border-left: none;
+}
+
 .hi-title {
-  margin-bottom: 10px;
-  color: var(--faint);
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.hi-title svg {
+  color: var(--muted);
 }
 
 .hi-list {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
-  gap: 7px 12px;
+  gap: 9px 12px;
   margin: 0;
   font-size: 12.5px;
   line-height: 18px;
@@ -1172,6 +1177,27 @@ a.sv-row:hover {
 
 .hi-list dd.mono {
   font-size: 12px;
+}
+
+.hd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+  margin-top: 10px;
+  padding-left: 30px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.hd-meta > * + *::before {
+  margin: 0 8px;
+  color: var(--faint);
+  content: "·";
+}
+
+.hd-meta .fact-inline {
+  color: var(--text-2);
 }
 
 .hi-ok {
@@ -3313,15 +3339,15 @@ a.sv-row:hover {
   }
 
   .host-info {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .hi-group + .hi-group {
-    padding-top: 16px;
-    padding-left: 0;
-    border-top: 1px solid var(--border);
+  .hi-group:nth-child(3) {
     border-left: none;
+  }
+
+  .hi-group:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
   }
 
   .chart-grid-fill {

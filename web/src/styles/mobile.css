@@ -1132,3 +1132,23 @@ body {
     transform: none;
   }
 }
+
+@media (max-width: 640px) {
+  .host-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hi-group,
+  .hi-group:nth-child(3) {
+    padding: 14px 16px;
+    border-left: none;
+  }
+
+  .hi-group + .hi-group {
+    border-top: 1px solid var(--border);
+  }
+
+  .hd-meta {
+    padding-left: 0;
+  }
+}

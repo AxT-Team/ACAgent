@@ -1,14 +1,18 @@
 import {
+  Activity,
   ArrowLeft,
   ChevronRight,
+  CircuitBoard,
   Cpu,
   FolderSearch,
   Gauge,
   HardDrive,
   KeyRound,
   MemoryStick,
+  Network,
   Pencil,
   ScanEye,
+  Server,
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -124,7 +128,8 @@ export function HostDetailPage() {
   const remove = async () => {
     const ok = await confirm({
       title: `删除 ${a.name}`,
-      message: "主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。",
+      message:
+        "主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。",
       confirm: "删除",
       danger: true,
     });
@@ -147,7 +152,18 @@ export function HostDetailPage() {
             <StatusIcon state={state.online ? "up" : "offline"} size={18} />
             <h1 className="page-title ellipsis">{a.name}</h1>
           </div>
-          {a.note && <p className="page-sub">{a.note}</p>}
+          <div className="hd-meta">
+            {a.group ? (
+              <span className="fact-inline">
+                <Flag region={a.group} size={11} />
+                {a.group}
+              </span>
+            ) : (
+              <span>未分组</span>
+            )}
+            <span>{a.public ? "公开展示" : "不公开"}</span>
+            {a.note && <span className="hd-note">{a.note}</span>}
+          </div>
         </div>
         <div className="page-actions admin-only">
           <button type="button" className="btn" onClick={() => setEditing(true)}>
@@ -166,7 +182,10 @@ export function HostDetailPage() {
 
       <section className="host-info" aria-label="主机信息">
         <div className="hi-group">
-          <div className="hi-title">运行</div>
+          <div className="hi-title">
+            <Activity size={14} />
+            运行
+          </div>
           <dl className="hi-list">
             <dt>状态</dt>
             <dd>
@@ -185,52 +204,56 @@ export function HostDetailPage() {
               {l && <span className="muted"> · {l.procs} 个进程</span>}
             </dd>
             <dt>负载</dt>
-            <dd className="mono">
-              {l ? `${l.load1.toFixed(2)}  ${l.load5.toFixed(2)}  ${l.load15.toFixed(2)}` : "-"}
-            </dd>
-            <dt>分组</dt>
-            <dd>
-              {a.group ? (
-                <span className="fact-inline">
-                  <Flag region={a.group} size={10} />
-                  {a.group}
-                </span>
-              ) : (
-                <span className="muted">未分组</span>
-              )}
-              <span className="muted"> · {a.public ? "公开展示" : "不公开"}</span>
-            </dd>
+            <dd className="mono">{l ? `${l.load1.toFixed(2)}  ${l.load5.toFixed(2)}  ${l.load15.toFixed(2)}` : "-"}</dd>
           </dl>
         </div>
 
         <div className="hi-group">
-          <div className="hi-title">系统</div>
+          <div className="hi-title">
+            <Server size={14} />
+            系统
+          </div>
           <dl className="hi-list">
             <dt>系统</dt>
             <dd className="fact-inline">
               <OsIcon os={info.os} platform={info.platform} size={13} />
-              <span className="ellipsis">{[info.platform || info.os || "unknown", info.arch].filter(Boolean).join(" · ")}</span>
+              <span className="ellipsis">
+                {[info.platform || info.os || "unknown", info.arch].filter(Boolean).join(" · ")}
+              </span>
             </dd>
             <dt>内核</dt>
             <dd className="mono" title={info.kernel}>
               {info.kernel || "-"}
               {info.virtualization && <span className="muted"> · {info.virtualization}</span>}
             </dd>
+            <dt>Agent</dt>
+            <dd className="mono">{a.version || "-"}</dd>
+          </dl>
+        </div>
+
+        <div className="hi-group">
+          <div className="hi-title">
+            <CircuitBoard size={14} />
+            硬件
+          </div>
+          <dl className="hi-list">
             <dt>处理器</dt>
             <dd title={info.cpu_model}>
               {info.cpu_cores > 0 && `${info.cpu_cores} 核 · `}
               {info.cpu_model || "-"}
             </dd>
             <dt>内存</dt>
-            <dd>
-              {bytes(info.mem_total)}
-              <span className="muted"> · 磁盘 {bytes(info.disk_total)}</span>
-            </dd>
+            <dd>{bytes(info.mem_total)}</dd>
+            <dt>磁盘</dt>
+            <dd>{bytes(info.disk_total)}</dd>
           </dl>
         </div>
 
         <div className="hi-group">
-          <div className="hi-title">连接</div>
+          <div className="hi-title">
+            <Network size={14} />
+            连接
+          </div>
           <dl className="hi-list">
             <dt>主机名</dt>
             <dd className="mono" title={info.hostname}>
@@ -243,8 +266,6 @@ export function HostDetailPage() {
               {(state.endpoint || a.endpoint || "-").replace(/^wss?:\/\//, "")}
               {state.rtt_ms > 0 && <span className="muted"> · {state.rtt_ms} ms</span>}
             </dd>
-            <dt>Agent</dt>
-            <dd className="mono">{a.version || "-"}</dd>
           </dl>
         </div>
       </section>
@@ -283,10 +304,12 @@ export function HostDetailPage() {
             <div className="net-split">
               <div className="net-split-legend">
                 <span>
-                  <i className="in" />下行 {rate(l?.net_in)}
+                  <i className="in" />
+                  下行 {rate(l?.net_in)}
                 </span>
                 <span>
-                  <i className="out" />上行 {rate(l?.net_out)}
+                  <i className="out" />
+                  上行 {rate(l?.net_out)}
                 </span>
               </div>
               <div className="split-bar" data-tip={`下行占 ${inShare.toFixed(0)}%`}>
@@ -482,7 +505,17 @@ function DeepPanel({ icon, title, on, to, snippet, children }: DeepPanelProps) {
   );
 }
 
-function DeepStat({ label, value, bad, warn }: { label: string; value: React.ReactNode; bad?: boolean; warn?: boolean }) {
+function DeepStat({
+  label,
+  value,
+  bad,
+  warn,
+}: {
+  label: string;
+  value: React.ReactNode;
+  bad?: boolean;
+  warn?: boolean;
+}) {
   return (
     <div className={`deep-stat ${bad ? "bad" : warn ? "warn" : ""}`}>
       <div className="deep-stat-value">{value}</div>
