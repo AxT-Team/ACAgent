@@ -3,6 +3,28 @@
   max-width: 1440px;
 }
 
+/* history charts: filled cards without a border */
+.chart-flat {
+  min-width: 0;
+  padding: 16px 14px 8px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.chart-flat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 0 6px;
+}
+
+.chart-flat-title {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
 .flow {
   display: inline-flex;
   align-items: center;
@@ -1178,7 +1200,7 @@ a.sv-row:hover {
   min-height: 30px;
 }
 
-.hd-charts .chart-card:first-child {
+.hd-charts .chart-flat:first-child {
   grid-column: 1 / -1;
 }
 
@@ -1187,33 +1209,10 @@ a.sv-row:hover {
 }
 
 .host-info {
-  display: flex;
-  flex-direction: column;
+  padding: 16px 20px 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-}
-
-.hi-group + .hi-group {
-  border-top: 1px solid var(--border);
-}
-
-.hi-group {
-  min-width: 0;
-  padding: 16px 20px 18px;
-}
-
-.hi-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
-.hi-title svg {
-  color: var(--muted);
 }
 
 .hi-list {
@@ -1281,14 +1280,9 @@ a.sv-row:hover {
     order: -1;
   }
 
-  .host-info {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .hi-group + .hi-group {
-    border-top: none;
-    border-left: 1px solid var(--border);
+  .hi-list {
+    grid-template-columns: repeat(2, 52px minmax(0, 1fr));
+    gap: 9px 12px;
   }
 }
 
@@ -2822,7 +2816,7 @@ a.sv-row:hover {
 }
 
 /* settings: one readable column; sections are separated by rules, not boxes */
-.st-page {
+.st-page > * {
   max-width: 840px;
 }
 
@@ -3437,17 +3431,6 @@ a.sv-row:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .host-info {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .hi-group:nth-child(3) {
-    border-left: none;
-  }
-
-  .hi-group:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
 
   .chart-grid-fill {
     display: none;

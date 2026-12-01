@@ -1135,17 +1135,11 @@ body {
 
 @media (max-width: 640px) {
   .host-info {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hi-group,
-  .hi-group:nth-child(3) {
     padding: 14px 16px;
-    border-left: none;
   }
 
-  .hi-group + .hi-group {
-    border-top: 1px solid var(--border);
+  .hi-list {
+    grid-template-columns: 52px minmax(0, 1fr);
   }
 
   .hd-tile {

@@ -293,7 +293,7 @@
 }
 
 .page {
-  max-width: 1240px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: 44px 40px 72px;
   animation: fade-in 0.25s var(--ease);

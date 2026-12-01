@@ -22,7 +22,6 @@ import { ago, duration, pct, rate } from "../lib/format";
 import { monitorKind } from "../lib/status";
 
 type View = "list" | "grid";
-type Filter = "all" | "online" | "offline";
 
 const VIEW_KEY = "acagent.hosts.view";
 
@@ -60,7 +59,6 @@ export function HostsPage() {
   const monitors = useApi<Monitor[]>("/api/monitors", 30000);
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
   const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) as View) || "list");
   const creating = params.get("new") === "1";
   const all = mergeAgents(agents.data, live);
@@ -77,11 +75,7 @@ export function HostsPage() {
   );
 
   const needle = query.trim().toLowerCase();
-  const list = all.filter((a) => {
-    if (filter === "online" && !a.state.online) return false;
-    if (filter === "offline" && a.state.online) return false;
-    return needle === "" || matches(a, needle);
-  });
+  const list = all.filter((a) => needle === "" || matches(a, needle));
   const onlineList = list.filter((a) => a.state.online);
   const offlineList = list.filter((a) => !a.state.online);
 
@@ -119,15 +113,6 @@ export function HostsPage() {
       {all.length > 0 && (
         <div className="toolbar">
           <SearchInput value={query} onChange={setQuery} placeholder="搜索名称、分组、系统、IP…" />
-          <Segmented
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "all", label: "全部", count: all.length },
-              { value: "online", label: "在线", count: onlineCount },
-              { value: "offline", label: "离线", count: all.length - onlineCount },
-            ]}
-          />
           <span className="spacer" />
           <Segmented
             value={view}
@@ -157,7 +142,7 @@ export function HostsPage() {
 
       {all.length > 0 && list.length === 0 && (
         <div className="card">
-          <Empty icon={<Server size={16} />} title="没有匹配的主机" hint="换个关键字或筛选条件试试" />
+          <Empty icon={<Server size={16} />} title="没有匹配的主机" hint="换个关键字试试" />
         </div>
       )}
 
