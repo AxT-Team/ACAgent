@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 interface StatCardProps {
-  label: string;
+  label?: string;
+  className?: string;
   icon?: ReactNode;
   value: ReactNode;
   unit?: string;
@@ -10,13 +11,15 @@ interface StatCardProps {
   valueColor?: string;
 }
 
-export function StatCard({ label, icon, value, unit, visual, foot, valueColor }: StatCardProps) {
+export function StatCard({ label, className, icon, value, unit, visual, foot, valueColor }: StatCardProps) {
   return (
-    <div className="stat">
-      <div className="stat-label">
-        {icon}
-        {label}
-      </div>
+    <div className={className ? `stat ${className}` : "stat"}>
+      {label && (
+        <div className="stat-label">
+          {icon}
+          {label}
+        </div>
+      )}
       <div className="stat-value" style={valueColor ? { color: valueColor } : undefined}>
         {value}
         {unit && <span className="stat-unit">{unit}</span>}

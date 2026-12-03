@@ -1134,12 +1134,13 @@ body {
 }
 
 @media (max-width: 640px) {
-  .host-info {
-    padding: 14px 16px;
+  .hi-list {
+    grid-template-columns: 60px minmax(0, 1fr);
   }
 
-  .hi-list {
-    grid-template-columns: 52px minmax(0, 1fr);
+  .host-info,
+  .side-panel {
+    padding: 16px;
   }
 
   .hd-tile {
@@ -1170,4 +1171,11 @@ body {
     font-size: 20px;
   }
 
+  .stat-net .net-dir {
+    gap: 8px;
+  }
+
+  .deep-stat {
+    padding: 10px 12px;
+  }
 }

@@ -3,7 +3,6 @@ import {
   ChevronRight,
   Cpu,
   FolderSearch,
-  Gauge,
   HardDrive,
   KeyRound,
   MemoryStick,
@@ -18,7 +17,6 @@ import type { Agent, AgentCredentials, FileWatch, MetricPoint, ProcessHost } fro
 import { ChartLegend, MetricChart, chartColors, type Series } from "../components/charts/MetricChart";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
-import { Card } from "../components/ui/Card";
 import { Field, Segmented } from "../components/ui/Field";
 import { Flag } from "../components/ui/Flag";
 import { OsIcon } from "../components/ui/Glyphs";
@@ -59,6 +57,21 @@ function compactRate(n: number | undefined): [string, string] {
   const [value, unit] = splitRate(n);
   const v = Number(value);
   return [v >= 100 ? Math.round(v).toString() : value, unit];
+}
+
+// sizeShort writes a capacity the way cloud consoles do: 8G, 512M, 1.5T.
+function sizeShort(n: number | undefined): string {
+  const g = (n ?? 0) / 1024 ** 3;
+  if (g <= 0) {
+    return "-";
+  }
+  if (g < 1) {
+    return `${Math.round(g * 1024)}M`;
+  }
+  if (g >= 1024) {
+    return `${+(g / 1024).toFixed(1)}T`;
+  }
+  return `${g < 10 ? Math.round(g * 2) / 2 : Math.round(g)}G`;
 }
 
 export function HostDetailPage() {
@@ -217,8 +230,7 @@ export function HostDetailPage() {
           foot={`${bytes(l?.disk_used)} / ${bytes(info.disk_total)}`}
         />
         <StatCard
-          icon={<Gauge size={14} />}
-          label="网络"
+          className="stat-net"
           value={
             <span className="net-pair">
               <span className="net-dir">
@@ -281,58 +293,50 @@ export function HostDetailPage() {
             <div className="section-title">主机信息</div>
           </div>
           <section className="host-info" aria-label="主机信息">
+            <div className="hi-spec">
+              <div className="hi-spec-main">
+                {[info.cpu_cores > 0 ? `${info.cpu_cores}C` : "", sizeShort(info.mem_total)].filter(Boolean).join(" ")}
+                <span className="hi-spec-disk">{sizeShort(info.disk_total)} 存储</span>
+              </div>
+              <div className="hi-spec-sub ellipsis" title={info.cpu_model}>
+                {[info.cpu_model, info.virtualization].filter(Boolean).join(" · ") || "-"}
+              </div>
+            </div>
             <dl className="hi-list">
-              <dt>状态</dt>
-              <dd>
-                {state.online ? (
-                  <>
-                    <span className="hi-ok">在线</span>
-                    <span className="muted"> · {ago(state.last_seen)}上报</span>
-                  </>
-                ) : (
-                  <span className="hi-bad">离线 · {ago(state.last_seen || a.last_seen_at)}</span>
-                )}
-              </dd>
+              <dt>最后上报</dt>
+              <dd title={dateTime(state.last_seen || a.last_seen_at)}>{ago(state.last_seen || a.last_seen_at)}</dd>
               <dt>已运行</dt>
               <dd title={info.boot_time ? `启动于 ${dateTime(info.boot_time * 1000)}` : undefined}>
                 {duration(l?.uptime)}
-                {l && <span className="muted"> · {l.procs} 个进程</span>}
               </dd>
+              <dt>进程</dt>
+              <dd>{l ? l.procs : "-"}</dd>
               <dt>负载</dt>
               <dd className="mono">
                 {l ? `${l.load1.toFixed(2)}  ${l.load5.toFixed(2)}  ${l.load15.toFixed(2)}` : "-"}
               </dd>
-              <dt>处理器</dt>
-              <dd title={info.cpu_model}>
-                {info.cpu_cores > 0 && `${info.cpu_cores} 核 · `}
-                {info.cpu_model || "-"}
-              </dd>
-              <dt>内存</dt>
-              <dd>{bytes(info.mem_total)}</dd>
-              <dt>磁盘</dt>
-              <dd>{bytes(info.disk_total)}</dd>
               <dt>内核</dt>
               <dd className="mono" title={info.kernel}>
                 {info.kernel || "-"}
-                {info.virtualization && <span className="muted"> · {info.virtualization}</span>}
               </dd>
               <dt>来源 IP</dt>
               <dd className="mono">{a.remote_ip || "-"}</dd>
               <dt>入口</dt>
               <dd className="mono" title={state.endpoint || a.endpoint}>
                 {(state.endpoint || a.endpoint || "-").replace(/^wss?:\/\//, "")}
-                {state.rtt_ms > 0 && <span className="muted"> · {state.rtt_ms} ms</span>}
               </dd>
+              <dt>延迟</dt>
+              <dd className="mono">{state.rtt_ms > 0 ? `${state.rtt_ms} ms` : "-"}</dd>
               <dt>Agent</dt>
               <dd className="mono">{a.version || "-"}</dd>
             </dl>
           </section>
           {l && l.disks.length > 0 && (
-            <Card
-              title="分区"
-              className="disk-card"
-              actions={<span className="mono muted small">{l.disks.length} 个挂载点</span>}
-            >
+            <section className="side-panel disk-panel" aria-label="分区">
+              <header className="chart-flat-head">
+                <span className="chart-flat-title">分区</span>
+                <span className="mono muted small">{l.disks.length} 个挂载点</span>
+              </header>
               <div className="disk-list">
                 {l.disks.map((d) => (
                   <Progress
@@ -343,7 +347,7 @@ export function HostDetailPage() {
                   />
                 ))}
               </div>
-            </Card>
+            </section>
           )}
         </aside>
       </div>
