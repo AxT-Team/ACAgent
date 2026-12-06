@@ -1,4 +1,15 @@
-import { Activity, ArrowLeft, CalendarClock, Gauge, Pencil, Server, ShieldCheck, Timer, Trash2 } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  CalendarClock,
+  Clock,
+  Gauge,
+  Pencil,
+  Server,
+  ShieldCheck,
+  Timer,
+  Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -7,6 +18,7 @@ import { ChartLegend, MetricChart, chartColors, type Series } from "../component
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { Beats } from "../components/ui/Beats";
+import { Fact } from "../components/ui/Fact";
 import { Segmented } from "../components/ui/Field";
 import { StatusIcon, statusLabels } from "../components/ui/StatusIcon";
 import { useApi } from "../hooks/useApi";
@@ -110,22 +122,8 @@ export function MonitorDetailPage() {
           </div>
           <p className="page-sub mono ellipsis">{monitorTarget(m)}</p>
           <div className="hd-meta">
-            <span className={kind === "down" ? "hi-bad" : kind === "up" ? "hi-ok" : undefined}>
-              {statusLabels[kind]}
-              {status.since > 0 && ` · ${ago(status.since)}起`}
-            </span>
-            <span>
-              {T.label}
-              {m.type === "http" && ` ${m.spec.method || "GET"}`}
-            </span>
-            <span className="fact-inline">
-              <Server size={11} />
-              {executor}
-            </span>
-            <span>
-              每 {m.interval_s}s · 超时 {m.timeout_s}s
-            </span>
-            <span>{status.last ? `${ago(status.last.ts)}检查` : "尚未检查"}</span>
+            <span>每 {m.interval_s}s 检查</span>
+            <span>超时 {m.timeout_s}s</span>
           </div>
         </div>
         <div className="page-actions admin-only">
@@ -138,6 +136,25 @@ export function MonitorDetailPage() {
           </button>
         </div>
       </div>
+
+      <section className="detail-summary" aria-label="监控信息">
+        <dl className="facts">
+          <Fact icon={<StatusIcon state={kind} />} label="当前状态">
+            <span style={kind === "down" ? { color: "var(--red)" } : undefined}>{statusLabels[kind]}</span>
+            {status.since > 0 && <span className="muted fact-extra"> · {ago(status.since)}起</span>}
+          </Fact>
+          <Fact icon={<T.icon size={15} />} label="检查方式">
+            {T.label}
+            {m.type === "http" && <span className="muted fact-extra"> · {m.spec.method || "GET"}</span>}
+          </Fact>
+          <Fact icon={<Server size={15} />} label="执行节点">
+            {executor}
+          </Fact>
+          <Fact icon={<Clock size={15} />} label="最近检查">
+            {status.last ? ago(status.last.ts) : <span className="muted">尚未检查</span>}
+          </Fact>
+        </dl>
+      </section>
 
       <section className="md-summary" aria-label="检查概况">
         <div className="md-stats">
