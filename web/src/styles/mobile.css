@@ -1327,6 +1327,19 @@ body {
 }
 
 @media (max-width: 900px) {
+  .plugin-toolbar-end {
+    flex: 1 1 160px;
+  }
+
+  .plugin-toolbar-end .input-affix {
+    flex: 1 1 0;
+    width: auto;
+  }
+
+  .plugin-row-actions {
+    display: none;
+  }
+
   /* in flow under the top bar instead of covering it */
   .plugin-frame,
   .readonly-bar ~ .plugin-frame {

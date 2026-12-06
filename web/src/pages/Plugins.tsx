@@ -1,4 +1,4 @@
-import { Puzzle, RefreshCw, Settings2, ShieldAlert, Store, Upload } from "lucide-react";
+import { AppWindow, ExternalLink, Puzzle, RefreshCw, Settings2, ShieldAlert, Store, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
@@ -114,6 +114,7 @@ export function PluginsPage() {
 
   const installed = plugins.filter(match);
   const entries = (store.data?.plugins ?? []).filter(match);
+  const storeCount = store.data?.plugins.length ?? 0;
 
   return (
     <div className="page">
@@ -121,7 +122,12 @@ export function PluginsPage() {
         <div>
           <h1 className="page-title">插件商店</h1>
           <p className="page-sub">
-            已安装 <b>{plugins.length}</b> 个插件
+            已安装 <b>{plugins.length}</b> 个
+            {isAdmin && (
+              <>
+                ，商店 <b>{storeCount}</b> 个
+              </>
+            )}
           </p>
         </div>
         <div className="page-actions admin-only">
@@ -154,28 +160,40 @@ export function PluginsPage() {
         </div>
       </div>
 
-      <div className="notice plugin-risk">
-        <ShieldAlert size={14} />
-        <span>{pluginRisk}</span>
-      </div>
-
-      <div className="toolbar toolbar-wrap">
+      <div className="toolbar toolbar-wrap plugin-toolbar">
         <Segmented
           value={tab}
           onChange={setTab}
           options={[
-            { value: "store", label: "商店", count: store.data?.plugins.length ?? 0 },
             { value: "installed", label: "已安装", count: plugins.length },
+            { value: "store", label: "商店", count: storeCount },
           ]}
         />
-        <SearchInput value={query} onChange={setQuery} placeholder="搜索插件…" />
-        {tab === "store" && isAdmin && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void store.reload()}>
-            <RefreshCw size={13} />
-            刷新
-          </button>
-        )}
+        <div className="plugin-toolbar-end">
+          <SearchInput value={query} onChange={setQuery} placeholder="搜索插件…" />
+          {tab === "store" && isAdmin && (
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={() => void store.reload()}
+              title="刷新插件仓库"
+              aria-label="刷新插件仓库"
+            >
+              <RefreshCw size={14} />
+            </button>
+          )}
+        </div>
       </div>
+
+      {tab === "store" && (
+        <div className="notice plugin-risk">
+          <ShieldAlert size={15} />
+          <div className="plugin-risk-text">
+            <b>第三方插件以 Agent 服务的权限运行</b>
+            <span>{pluginRisk}</span>
+          </div>
+        </div>
+      )}
 
       {tab === "installed" ? (
         installed.length === 0 ? (
@@ -191,30 +209,64 @@ export function PluginsPage() {
             />
           </div>
         ) : (
-          <div className="plugin-grid">
+          <div className="list-card">
             {installed.map((p) => {
               const running = p.targets.filter((t) => t.state === "running").length;
               const waiting = p.targets.filter((t) => t.state === "untrusted").length;
+              const tone = p.panel_only || !p.enabled ? "off" : running > 0 ? "ok" : "warn";
               return (
-                <Link key={p.id} to={isAdmin ? pluginSettingsPath(p) : pluginPath(p)} className="plugin-card">
-                  <PluginHead title={p.title} version={p.version} author={p.author} />
-                  <p className="plugin-desc">{p.description || "没有描述"}</p>
-                  <div className="plugin-foot">
-                    {p.panel_only ? (
-                      <Badge>只有页面</Badge>
-                    ) : !p.enabled ? (
-                      <Badge>未下发</Badge>
-                    ) : (
-                      <>
-                        <Badge tone={running > 0 ? "green" : "gray"} dot>
-                          {running}/{p.targets.length} 台运行中
-                        </Badge>
-                        {waiting > 0 && <Badge tone="amber">{waiting} 台待信任</Badge>}
-                      </>
-                    )}
-                    <span className="mono muted plugin-id">{shortId(p.id)}</span>
+                <div
+                  key={p.id}
+                  className="lrow clickable plugin-row"
+                  onClick={() => navigate(isAdmin ? pluginSettingsPath(p) : pluginPath(p))}
+                >
+                  <div className="plugin-head">
+                    <span className="plugin-icon">
+                      <Puzzle size={16} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="plugin-title ellipsis">
+                        {p.title} <span className="plugin-version">{p.version}</span>
+                      </div>
+                      <div className="plugin-status ellipsis">
+                        <span className={`plugin-dot ${tone}`} />
+                        <span className="plugin-state">
+                          {p.panel_only
+                            ? "只有页面"
+                            : !p.enabled
+                              ? "未下发"
+                              : `${running}/${p.targets.length} 台运行中`}
+                        </span>
+                        {waiting > 0 && <span className="plugin-waiting">{waiting} 台待信任</span>}
+                        <span className="mono">{p.name}</span>
+                        <span className="hide-sm">{p.author || "未填写作者"}</span>
+                      </div>
+                    </div>
                   </div>
-                </Link>
+                  <div className="plugin-row-actions" onClick={(e) => e.stopPropagation()}>
+                    {p.has_page && (
+                      <Link to={pluginPath(p)} className="btn btn-ghost btn-icon btn-sm" title="打开插件页面">
+                        <AppWindow size={14} />
+                      </Link>
+                    )}
+                    {p.homepage && (
+                      <a
+                        href={p.homepage}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="btn btn-ghost btn-icon btn-sm"
+                        title="插件主页"
+                      >
+                        <ExternalLink size={14} />
+                      </a>
+                    )}
+                    {isAdmin && (
+                      <Link to={pluginSettingsPath(p)} className="btn btn-ghost btn-icon btn-sm" title="插件设置">
+                        <Settings2 size={14} />
+                      </Link>
+                    )}
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -264,29 +316,51 @@ export function PluginsPage() {
             const same = old?.id === e.sha256;
             return (
               <div key={e.sha256} className="plugin-card">
-                <PluginHead title={e.title} version={e.version} author={e.author} />
-                <p className="plugin-desc">{e.description || "没有描述"}</p>
-                <div className="plugin-foot">
-                  <span className="mono muted plugin-id" title={e.sha256}>
-                    {shortId(e.sha256)} · {bytes(e.size)}
+                <div className="plugin-head">
+                  <span className="plugin-icon">
+                    <Puzzle size={16} />
                   </span>
-                  {e.homepage && (
-                    <a href={e.homepage} target="_blank" rel="noreferrer noopener" className="small">
-                      主页
+                  <div className="plugin-title-line">
+                    <span className="plugin-title ellipsis">{e.title}</span>
+                    <span className="plugin-version">{e.version}</span>
+                    <Badge tone="amber">第三方</Badge>
+                  </div>
+                </div>
+                <p className="plugin-desc">{e.description || "没有描述"}</p>
+                <div className="plugin-meta">
+                  <span className="ellipsis">{e.author || "未填写作者"}</span>
+                  <span className="mono" title={e.sha256}>
+                    {shortId(e.sha256)}
+                  </span>
+                  <span>{bytes(e.size)}</span>
+                </div>
+                <div className="plugin-foot">
+                  {e.homepage ? (
+                    <a
+                      href={e.homepage}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="btn btn-ghost btn-icon btn-sm"
+                      title="插件主页"
+                    >
+                      <ExternalLink size={14} />
                     </a>
+                  ) : (
+                    <span />
                   )}
                   {same ? (
-                    <Link to={pluginPath(e)} className="btn btn-sm">
+                    <Link to={pluginPath(e)} className="btn btn-sm plugin-action">
                       已安装
                     </Link>
                   ) : (
                     <button
                       type="button"
-                      className="btn btn-sm btn-primary"
+                      className="btn btn-sm btn-primary plugin-action"
                       disabled={busy !== ""}
                       onClick={() => void install(e)}
+                      title={old ? `当前 ${old.version}` : undefined}
                     >
-                      {busy === e.sha256 ? "安装中…" : old ? `更新（当前 ${old.version}）` : "安装"}
+                      {busy === e.sha256 ? "安装中…" : old ? "更新" : "安装"}
                     </button>
                   )}
                 </div>
@@ -307,22 +381,6 @@ export function PluginsPage() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-function PluginHead({ title, version, author }: { title: string; version: string; author: string }) {
-  return (
-    <div className="plugin-head">
-      <span className="plugin-icon">
-        <Puzzle size={16} />
-      </span>
-      <div style={{ minWidth: 0 }}>
-        <div className="plugin-title ellipsis">
-          {title} <span className="muted mono">{version}</span>
-        </div>
-        <div className="small muted ellipsis">{author || "未填写作者"}</div>
-      </div>
     </div>
   );
 }
