@@ -113,28 +113,21 @@ export function MonitorDetailPage() {
         <ArrowLeft size={13} />
         可用性监控
       </Link>
-      <div className="detail-head">
-        <div style={{ minWidth: 0 }}>
+      <div className="detail-head md-head">
+        <div className="md-head-main">
           <div className="row" style={{ gap: 12 }}>
             <StatusIcon state={kind} size={18} />
             <h1 className="page-title ellipsis">{m.name}</h1>
           </div>
           <p className="page-sub mono ellipsis">{monitorTarget(m)}</p>
         </div>
-        <div className="md-head-side">
-          <div className="hd-meta md-head-meta">
-            <span>每 {m.interval_s}s 检查</span>
-            <span>超时 {m.timeout_s}s</span>
-          </div>
-          <div className="page-actions admin-only">
-            <button type="button" className="btn" onClick={() => setEditing(true)}>
-              <Pencil size={13} />
-              编辑
-            </button>
-            <button type="button" className="btn btn-danger btn-icon" onClick={remove} title="删除监控">
-              <Trash2 size={14} />
-            </button>
-          </div>
+        <div className="page-actions admin-only">
+          <button type="button" className="btn btn-icon" onClick={() => setEditing(true)} title="编辑监控">
+            <Pencil size={14} />
+          </button>
+          <button type="button" className="btn btn-danger btn-icon" onClick={remove} title="删除监控">
+            <Trash2 size={14} />
+          </button>
         </div>
       </div>
 

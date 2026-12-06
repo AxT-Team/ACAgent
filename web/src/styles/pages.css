@@ -1304,16 +1304,8 @@ a.sv-row:hover {
   content: "·";
 }
 
-.md-head-side {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-}
-
-.md-head-meta {
-  margin-top: 0;
-  white-space: nowrap;
+.md-head-main {
+  min-width: 0;
 }
 
 .hd-meta .fact-inline {

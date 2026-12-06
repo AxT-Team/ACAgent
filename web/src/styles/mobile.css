@@ -874,10 +874,26 @@ body {
 
   /* the actions span the content width: two equal buttons and a square
      delete button, like the overview */
-  .md-head-side {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
+  .md-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+
+  .md-head-main {
+    display: contents;
+  }
+
+  .md-head-main > .page-sub {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+  }
+
+  .md-head .page-actions {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
   }
 
   .detail-head .page-actions {
