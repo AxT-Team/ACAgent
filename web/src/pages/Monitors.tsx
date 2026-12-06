@@ -130,10 +130,12 @@ export function MonitorsPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">可用性监控</h1>
-          <p className="page-sub">由面板服务器或指定主机执行固定类型的探测，不支持脚本。</p>
+          <p className="page-sub">
+            共 <b>{all.length}</b> 项，<b>{counts.up}</b> 项正常
+          </p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
@@ -144,7 +146,7 @@ export function MonitorsPage() {
       </div>
 
       {all.length > 0 && (
-        <div className="toolbar">
+        <div className="toolbar toolbar-row">
           <SearchInput value={query} onChange={setQuery} placeholder="搜索名称或目标…" />
           <Segmented
             value={filter}

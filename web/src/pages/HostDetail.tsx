@@ -239,7 +239,10 @@ export function HostDetailPage() {
                   下行
                   <span className="net-dir-unit">{inUnit}</span>
                 </span>
-                <span className="net-dir-value">{inValue}</span>
+                <span className="net-dir-value">
+                  {inValue}
+                  <span className="net-dir-unit">{inUnit}</span>
+                </span>
               </span>
               <span className="net-dir">
                 <span className="net-dir-label">
@@ -247,7 +250,10 @@ export function HostDetailPage() {
                   上行
                   <span className="net-dir-unit">{outUnit}</span>
                 </span>
-                <span className="net-dir-value">{outValue}</span>
+                <span className="net-dir-value">
+                  {outValue}
+                  <span className="net-dir-unit">{outUnit}</span>
+                </span>
               </span>
             </span>
           }

@@ -1343,6 +1343,7 @@ a.sv-row:hover {
 /* network card: say which colour is which */
 .net-pair {
   display: grid;
+  container: net-pair / inline-size;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
@@ -1352,7 +1353,6 @@ a.sv-row:hover {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  container-type: inline-size;
 }
 
 .net-dir + .net-dir {
@@ -1397,12 +1397,37 @@ a.sv-row:hover {
 }
 
 .net-dir-value {
-  font-size: min(clamp(30px, 3vw, 44px), 40cqi);
+  white-space: nowrap;
+  font-size: min(clamp(30px, 3vw, 44px), calc(20cqi - 21px));
+}
+
+/* too narrow for the unit after the number: it goes next to the label */
+.net-dir-label .net-dir-unit {
+  display: none;
+}
+
+@container net-pair (max-width: 240px) {
+  .net-dir-value {
+    font-size: min(clamp(30px, 3vw, 44px), calc(20cqi - 7px));
+  }
+
+  .net-dir-value .net-dir-unit {
+    display: none;
+  }
+
+  .net-dir-label .net-dir-unit {
+    display: inline;
+    margin-left: 0;
+    font-size: 11.5px;
+  }
 }
 
 .net-dir-unit {
+  margin-left: 5px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 /* deep monitoring panels */

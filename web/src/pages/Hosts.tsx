@@ -107,7 +107,7 @@ export function HostsPage() {
 
   return (
     <div className="page page-wide">
-      <div className="page-head hosts-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">主机</h1>
           <p className="page-sub">
@@ -123,7 +123,7 @@ export function HostsPage() {
       </div>
 
       {all.length > 0 && (
-        <div className="toolbar hosts-toolbar">
+        <div className="toolbar toolbar-row">
           <SearchInput value={query} onChange={setQuery} placeholder="搜索名称、分组、系统、IP…" />
           <span className="spacer" />
           <Segmented

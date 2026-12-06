@@ -1,20 +1,4 @@
-import {
-  Activity,
-  ArrowLeft,
-  CalendarClock,
-  Clock,
-  Eye,
-  EyeOff,
-  Gauge,
-  Hourglass,
-  Pencil,
-  RefreshCw,
-  RotateCcw,
-  Server,
-  ShieldCheck,
-  Timer,
-  Trash2,
-} from "lucide-react";
+import { Activity, ArrowLeft, CalendarClock, Gauge, Pencil, Server, ShieldCheck, Timer, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -23,8 +7,6 @@ import { ChartLegend, MetricChart, chartColors, type Series } from "../component
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { Beats } from "../components/ui/Beats";
-import { Card } from "../components/ui/Card";
-import { Fact } from "../components/ui/Fact";
 import { Segmented } from "../components/ui/Field";
 import { StatCard } from "../components/ui/StatCard";
 import { StatusIcon, statusLabels } from "../components/ui/StatusIcon";
@@ -60,9 +42,7 @@ export function MonitorDetailPage() {
   const m = monitors.data?.find((x) => x.id === Number(id));
   if (!m) {
     return (
-      <div className="page muted">
-        {monitors.loading ? "加载中…" : monitors.error ?? "监控项不存在或已被删除"}
-      </div>
+      <div className="page muted">{monitors.loading ? "加载中…" : (monitors.error ?? "监控项不存在或已被删除")}</div>
     );
   }
   const status = live.monitors[m.id] ?? m.status;
@@ -105,6 +85,24 @@ export function MonitorDetailPage() {
             <span className="type-tag">{m.type.toUpperCase()}</span>
           </div>
           <p className="page-sub mono ellipsis">{monitorTarget(m)}</p>
+          <div className="hd-meta">
+            <span className={kind === "down" ? "hi-bad" : kind === "up" ? "hi-ok" : undefined}>
+              {statusLabels[kind]}
+              {status.since > 0 && ` · ${ago(status.since)}起`}
+            </span>
+            <span>
+              {T.label}
+              {m.type === "http" && ` ${m.spec.method || "GET"}`}
+            </span>
+            <span className="fact-inline">
+              <Server size={11} />
+              {executor}
+            </span>
+            <span>
+              每 {m.interval_s}s · 超时 {m.timeout_s}s
+            </span>
+            <span>{status.last ? `${ago(status.last.ts)}检查` : "尚未检查"}</span>
+          </div>
         </div>
         <div className="page-actions admin-only">
           <button type="button" className="btn" onClick={() => setEditing(true)}>
@@ -116,39 +114,6 @@ export function MonitorDetailPage() {
           </button>
         </div>
       </div>
-
-      <section className="detail-summary" aria-label="监控信息">
-        <dl className="facts">
-          <Fact icon={<StatusIcon state={kind} />} label="当前状态">
-            <span style={kind === "down" ? { color: "var(--red)" } : undefined}>{statusLabels[kind]}</span>
-            {status.since > 0 && <span className="muted fact-extra"> · {ago(status.since)}起</span>}
-          </Fact>
-          <Fact icon={<T.icon size={15} />} label="检查方式">
-            {T.label}
-            {m.type === "http" && <span className="muted fact-extra"> · {m.spec.method || "GET"}</span>}
-          </Fact>
-          <Fact icon={<Server size={15} />} label="执行节点">
-            {executor}
-          </Fact>
-          <Fact icon={m.public ? <Eye size={15} /> : <EyeOff size={15} />} label="公开状态页">
-            {m.public ? "展示可用率" : <span className="muted">不展示</span>}
-          </Fact>
-        </dl>
-        <dl className="facts">
-          <Fact icon={<RefreshCw size={15} />} label="检查间隔" mono>
-            {m.interval_s}s
-          </Fact>
-          <Fact icon={<Hourglass size={15} />} label="超时" mono>
-            {m.timeout_s}s
-          </Fact>
-          <Fact icon={<RotateCcw size={15} />} label="判定故障">
-            {m.retries > 0 ? `连续失败 ${m.retries + 1} 次` : "失败一次即判定"}
-          </Fact>
-          <Fact icon={<Clock size={15} />} label="最近检查">
-            {status.last ? ago(status.last.ts) : <span className="muted">尚未检查</span>}
-          </Fact>
-        </dl>
-      </section>
 
       <div className="stat-strip">
         <StatCard
@@ -204,13 +169,17 @@ export function MonitorDetailPage() {
         </div>
         <Segmented options={latencyRanges} value={range} onChange={setRange} />
       </div>
-      <Card title="平均响应时间" className="chart-card" actions={<ChartLegend series={chart} />}>
+      <section className="chart-flat">
+        <header className="chart-flat-head">
+          <span className="chart-flat-title">平均响应时间</span>
+          <ChartLegend series={chart} />
+        </header>
         {isPush ? (
           <div className="chart-empty">Push 监控只记录是否收到心跳，没有响应时间</div>
         ) : (
           <MetricChart times={times} series={chart} height={240} format={(v) => ms(v)} />
         )}
-      </Card>
+      </section>
 
       <div className="section-head">
         <div className="section-title">

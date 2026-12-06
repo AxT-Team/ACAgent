@@ -375,7 +375,9 @@ body {
     height: 18px;
   }
 
-  .mon-row .mon-edit {
+  /* tapping the row opens the detail page, which has edit and delete;
+     without the buttons the figures line up with the end of the checks */
+  .mon-row > .lrow-actions {
     display: none;
   }
 
@@ -812,23 +814,28 @@ body {
     grid-row: 2;
   }
 
-  .hosts-head {
+  .page-head-row {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
   }
 
-  .hosts-head .page-actions {
+  .page-head-row .page-actions {
     flex-wrap: nowrap;
   }
 
-  .hosts-toolbar {
+  .toolbar-row {
     flex-wrap: nowrap;
   }
 
-  .hosts-toolbar .input-affix {
+  .toolbar-row .input-affix {
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  /* group headers already show the counts */
+  .toolbar-row .seg-count {
+    display: none;
   }
 
   .hl-name {
@@ -945,6 +952,15 @@ body {
 
   .chart-card .card-body {
     padding: 10px 6px 4px;
+  }
+
+  /* half-width stat cards fit 24 checks; the oldest ones are dropped */
+  .stat .beats.fill {
+    gap: 1px;
+  }
+
+  .stat .beats.fill span:nth-child(-n + 16) {
+    display: none;
   }
 
   /* settings */
@@ -1186,6 +1202,7 @@ body {
 
 @media (max-width: 640px) {
   .net-pair {
+    container-type: normal;
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
@@ -1207,7 +1224,7 @@ body {
   }
 
   .stat-net .net-dir {
-    gap: 8px;
+    gap: 6px;
   }
 
   .deep-stat {
@@ -1227,6 +1244,21 @@ body {
   }
 
   .hl-net .flow {
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 360px) {
+  .net-dir-label i {
+    display: none;
+  }
+
+  .net-dir-value {
+    font-size: 17px;
+  }
+
+  .net-dir-value .net-dir-unit {
+    margin-left: 3px;
     font-size: 10.5px;
   }
 }
