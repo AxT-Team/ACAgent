@@ -3643,6 +3643,7 @@ a.sv-row:hover {
 
 .pm-event-row .lrow-actions {
   min-width: 0;
+  opacity: 1;
 }
 
 .pm-host-row {
