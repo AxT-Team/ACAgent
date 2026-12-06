@@ -954,12 +954,39 @@ body {
     padding: 10px 6px 4px;
   }
 
-  /* half-width stat cards fit 24 checks; the oldest ones are dropped */
-  .stat .beats.fill {
-    gap: 1px;
+  .md-summary {
+    margin-bottom: 24px;
+    padding: 16px;
   }
 
-  .stat .beats.fill span:nth-child(-n + 16) {
+  .md-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+
+  .md-stat,
+  .md-stat + .md-stat {
+    gap: 10px;
+    padding: 0;
+    border-left: none;
+  }
+
+  .md-stat-value {
+    font-size: 26px;
+  }
+
+  .md-beats {
+    margin-top: 18px;
+    padding-top: 14px;
+  }
+
+  .md-beats .beats {
+    gap: 1px;
+    height: 22px;
+  }
+
+  /* 40 checks fit a phone; the oldest ones are dropped */
+  .md-beats .beats span:nth-child(-n + 20) {
     display: none;
   }
 

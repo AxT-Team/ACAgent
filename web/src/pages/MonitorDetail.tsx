@@ -8,7 +8,6 @@ import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { Beats } from "../components/ui/Beats";
 import { Segmented } from "../components/ui/Field";
-import { StatCard } from "../components/ui/StatCard";
 import { StatusIcon, statusLabels } from "../components/ui/StatusIcon";
 import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
@@ -19,6 +18,31 @@ import { beatsOf, monitorKind } from "../lib/status";
 import { MonitorModal } from "./Monitors";
 
 const DAY = 86_400_000;
+
+interface SummaryStatProps {
+  icon: React.ReactNode;
+  label: string;
+  value: React.ReactNode;
+  unit?: string;
+  foot: string;
+  color?: string;
+}
+
+function SummaryStat({ icon, label, value, unit, foot, color }: SummaryStatProps) {
+  return (
+    <div className="md-stat">
+      <div className="md-stat-label">
+        {icon}
+        {label}
+      </div>
+      <div className="md-stat-value" style={color ? { color } : undefined}>
+        {value}
+        {unit && <span className="md-stat-unit">{unit}</span>}
+      </div>
+      <div className="md-stat-foot ellipsis">{foot}</div>
+    </div>
+  );
+}
 
 export function MonitorDetailPage() {
   const { id = "" } = useParams();
@@ -115,49 +139,62 @@ export function MonitorDetailPage() {
         </div>
       </div>
 
-      <div className="stat-strip">
-        <StatCard
-          icon={<Timer size={14} />}
-          label="当前响应"
-          value={isPush ? "—" : status.last?.ok ? status.last.latency_ms : "—"}
-          unit={!isPush && status.last?.ok ? "ms" : undefined}
-          foot={status.last ? `${ago(status.last.ts)}检查` : "等待第一次检查"}
-        />
-        <StatCard
-          icon={<Gauge size={14} />}
-          label={`平均响应 · ${range}`}
-          value={isPush ? "—" : stats.avg < 0 ? "—" : Math.round(stats.avg)}
-          unit={!isPush && stats.avg >= 0 ? "ms" : undefined}
-          foot={isPush ? "Push 监控不记录延迟" : `最高 ${ms(stats.max)}`}
-        />
-        <StatCard
-          icon={<Activity size={14} />}
-          label="24 小时可用率"
-          value={uptimePct(m.uptime_24h).replace("%", "")}
-          unit="%"
-          visual={<Beats items={beatsOf(m.recent)} size={40} fill />}
-          foot={`7 天 ${uptimePct(m.uptime_7d)}`}
-        />
-        {m.type === "tls" && certDays !== null ? (
-          <StatCard
-            icon={<ShieldCheck size={14} />}
-            label="证书剩余"
-            value={certDays}
-            unit="天"
-            valueColor={certDays <= (m.spec.warn_days ?? 14) ? "var(--amber)" : undefined}
-            foot={`${dateTime(status.last!.cert_expire * 1000)} 到期`}
+      <section className="md-summary" aria-label="检查概况">
+        <div className="md-stats">
+          <SummaryStat
+            icon={<Timer size={13} />}
+            label="当前响应"
+            value={isPush ? "—" : status.last?.ok ? status.last.latency_ms : "—"}
+            unit={!isPush && status.last?.ok ? "ms" : undefined}
+            foot={status.last ? `${ago(status.last.ts)}检查` : "等待第一次检查"}
           />
-        ) : (
-          <StatCard
-            icon={<CalendarClock size={14} />}
-            label={`失败检查 · ${range}`}
-            value={failRatio < 0 ? "—" : (failRatio * 100).toFixed(failRatio > 0 && failRatio < 0.01 ? 2 : 1)}
-            unit={failRatio < 0 ? undefined : "%"}
-            valueColor={failRatio > 0.05 ? "var(--red)" : undefined}
-            foot={`共 ${(series?.checks ?? []).reduce((a, b) => a + b, 0)} 次检查`}
+          <SummaryStat
+            icon={<Gauge size={13} />}
+            label={`平均响应 · ${range}`}
+            value={isPush ? "—" : stats.avg < 0 ? "—" : Math.round(stats.avg)}
+            unit={!isPush && stats.avg >= 0 ? "ms" : undefined}
+            foot={isPush ? "Push 监控不记录延迟" : `最高 ${ms(stats.max)}`}
           />
-        )}
-      </div>
+          <SummaryStat
+            icon={<Activity size={13} />}
+            label="可用率 · 24h"
+            value={uptimePct(m.uptime_24h).replace("%", "")}
+            unit="%"
+            foot={`7 天 ${uptimePct(m.uptime_7d)}`}
+          />
+          {m.type === "tls" && certDays !== null ? (
+            <SummaryStat
+              icon={<ShieldCheck size={13} />}
+              label="证书剩余"
+              value={certDays}
+              unit="天"
+              color={certDays <= (m.spec.warn_days ?? 14) ? "var(--amber)" : undefined}
+              foot={`${dateTime(status.last!.cert_expire * 1000)} 到期`}
+            />
+          ) : (
+            <SummaryStat
+              icon={<CalendarClock size={13} />}
+              label={`失败检查 · ${range}`}
+              value={failRatio < 0 ? "—" : (failRatio * 100).toFixed(failRatio > 0 && failRatio < 0.01 ? 2 : 1)}
+              unit={failRatio < 0 ? undefined : "%"}
+              color={failRatio > 0.05 ? "var(--red)" : undefined}
+              foot={`共 ${(series?.checks ?? []).reduce((a, b) => a + b, 0)} 次检查`}
+            />
+          )}
+        </div>
+        <div className="md-beats">
+          <div className="md-beats-head">
+            <span>最近检查</span>
+            <span className="md-beats-legend">
+              <i className="ok" />
+              正常
+              <i className="fail" />
+              故障
+            </span>
+          </div>
+          <Beats items={beatsOf(m.recent)} size={Math.min(60, m.recent.length) || 30} fill />
+        </div>
+      </section>
 
       <div className="section-head hd-range-head">
         <div className="section-title">
