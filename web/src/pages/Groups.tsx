@@ -1,15 +1,4 @@
-import {
-  Boxes,
-  Check,
-  Copy,
-  ExternalLink,
-  Globe,
-  Lock,
-  Palette,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { Boxes, Check, Copy, ExternalLink, Globe, Lock, Palette, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { Agent, LatencyData, Monitor, StatusGroup } from "../api/types";
@@ -93,10 +82,12 @@ export function GroupsPage() {
 
   return (
     <div className="page page-wide">
-      <div className="page-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">分组</h1>
-          <p className="page-sub">把主机和服务编成组，每个分组都有自己的公开状态页，也可以绑定独立域名。</p>
+          <p className="page-sub">
+            共 <b>{list.length}</b> 个分组
+          </p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={create}>
@@ -289,15 +280,11 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
       <div className="grp-nums">
         <div className="grp-num">
           <span className="grp-num-value">{hosts}</span>
-          <span className="grp-num-label">
-            主机{offline > 0 && <em className="bad"> · {offline} 离线</em>}
-          </span>
+          <span className="grp-num-label">主机{offline > 0 && <em className="bad"> · {offline} 离线</em>}</span>
         </div>
         <div className="grp-num">
           <span className="grp-num-value">{services}</span>
-          <span className="grp-num-label">
-            服务{down > 0 && <em className="bad"> · {down} 故障</em>}
-          </span>
+          <span className="grp-num-label">服务{down > 0 && <em className="bad"> · {down} 故障</em>}</span>
         </div>
         {hasTimed && (
           <div className="grp-num">

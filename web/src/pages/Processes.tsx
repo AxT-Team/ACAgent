@@ -119,12 +119,11 @@ export function ProcessesPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">进程监控</h1>
           <p className="page-sub">
-            Agent
-            定期上报进程列表，与白名单比对，记录新出现、从临时目录运行、可执行文件已删除的程序，以及持续高占用的进程。只能查看，不能结束进程。
+            <b>{enabledHosts}</b> 台主机已开启，<b>{pending.length}</b> 条待处理
           </p>
         </div>
         <div className="page-actions">
@@ -144,7 +143,7 @@ export function ProcessesPage() {
         </div>
       )}
 
-      <div className="toolbar">
+      <div className="toolbar toolbar-wrap">
         <Segmented
           value={tab}
           onChange={setTab}

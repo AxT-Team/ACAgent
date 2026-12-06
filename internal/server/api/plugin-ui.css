@@ -74,6 +74,7 @@ code, .ac-mono { font-family: var(--ac-mono); font-size: 12px; }
 .ac-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 760px) {
   .ac-page { padding: 20px 16px 32px; }
+  .ac-card { overflow-x: auto; }
   .ac-grid-2, .ac-grid-3, .ac-grid-4 { grid-template-columns: 1fr; }
 }
 

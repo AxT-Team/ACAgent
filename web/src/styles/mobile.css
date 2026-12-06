@@ -1311,3 +1311,39 @@ body {
     font-size: 10.5px;
   }
 }
+
+@media (max-width: 900px) {
+  /* in flow under the top bar instead of covering it */
+  .plugin-frame,
+  .readonly-bar ~ .plugin-frame {
+    position: static;
+    height: calc(100dvh - 52px - env(safe-area-inset-top));
+  }
+
+  .readonly-bar ~ .plugin-frame {
+    height: calc(100dvh - 87px - env(safe-area-inset-top));
+  }
+
+  /* tabs and search share the first line, the other filters the second */
+  .toolbar-wrap .input-affix {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .toolbar-wrap .seg-count {
+    display: none;
+  }
+
+  .toolbar-wrap .toolbar-select {
+    flex: 1 1 100px;
+  }
+
+  .page-head-row .btn-text {
+    display: none;
+  }
+
+  /* tapping the row opens the editor */
+  .channel-edit {
+    display: none;
+  }
+}

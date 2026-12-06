@@ -82,10 +82,12 @@ export function ChannelsPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">通知渠道</h1>
-          <p className="page-sub">告警先写入待发队列再发送，失败会按退避策略重试。</p>
+          <p className="page-sub">
+            共 <b>{list.length}</b> 个渠道，<b>{list.filter((c) => c.enabled).length}</b> 个已启用
+          </p>
         </div>
         <div className="page-actions">{addButton}</div>
       </div>
@@ -157,7 +159,7 @@ export function ChannelsPage() {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-icon btn-sm"
+                    className="btn btn-ghost btn-icon btn-sm channel-edit"
                     onClick={() => setEditing(c)}
                     title="编辑"
                   >

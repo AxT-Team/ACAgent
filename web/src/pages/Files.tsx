@@ -205,11 +205,11 @@ export function FilesPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">文件监控</h1>
           <p className="page-sub">
-            Agent 定期统计目录的大小和文件数，超过阈值时标记为超限。只读取文件元数据，不读取内容，也不会删除任何文件。
+            共 <b>{list.length}</b> 条规则，<b>{counts.breach ?? 0}</b> 项超限
           </p>
         </div>
         <div className="page-actions">{newButton}</div>
@@ -226,7 +226,7 @@ export function FilesPage() {
         </div>
       ) : (
         <>
-          <div className="toolbar">
+          <div className="toolbar toolbar-wrap">
             <Segmented
               value={tab}
               onChange={setTab}

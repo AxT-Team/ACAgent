@@ -171,10 +171,12 @@ export function AlertsPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">告警中心</h1>
-          <p className="page-sub">条件持续满足达到设定时长后告警，恢复时自动通知，同一事件不会重复刷屏。</p>
+          <p className="page-sub">
+            <b>{firing.length}</b> 条告警中，共 <b>{ruleList.length}</b> 条规则
+          </p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>

@@ -117,15 +117,17 @@ export function PluginsPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">插件商店</h1>
-          <p className="page-sub">用社区插件扩展监控项目。插件由面板下发，在主机上经本机管理员信任后运行。</p>
+          <p className="page-sub">
+            已安装 <b>{plugins.length}</b> 个插件
+          </p>
         </div>
         <div className="page-actions admin-only">
-          <button type="button" className="btn" onClick={() => setEditIndex(true)}>
+          <button type="button" className="btn" onClick={() => setEditIndex(true)} title="插件仓库">
             <Settings2 size={14} />
-            插件仓库
+            <span className="btn-text">插件仓库</span>
           </button>
           <button
             type="button"
@@ -157,7 +159,7 @@ export function PluginsPage() {
         <span>{pluginRisk}</span>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar toolbar-wrap">
         <Segmented
           value={tab}
           onChange={setTab}
