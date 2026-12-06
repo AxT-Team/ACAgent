@@ -1347,3 +1347,36 @@ body {
     display: none;
   }
 }
+
+@media (max-width: 900px) {
+  /* process records: name and time, path and state, then the actions */
+  .pm-event-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 4px 12px;
+  }
+
+  .pm-event-row > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .pm-event-row > .lrow-meta:not(.hide-sm, .hide-md) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .pm-event-row > .lrow-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+    gap: 6px;
+    margin: 6px 0 0;
+  }
+
+  .pm-event-row > .lrow-actions .btn {
+    border-color: var(--border);
+    background: var(--surface);
+  }
+}
