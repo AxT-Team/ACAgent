@@ -118,22 +118,23 @@ export function MonitorDetailPage() {
           <div className="row" style={{ gap: 12 }}>
             <StatusIcon state={kind} size={18} />
             <h1 className="page-title ellipsis">{m.name}</h1>
-            <span className="type-tag">{m.type.toUpperCase()}</span>
           </div>
           <p className="page-sub mono ellipsis">{monitorTarget(m)}</p>
-          <div className="hd-meta">
+        </div>
+        <div className="md-head-side">
+          <div className="hd-meta md-head-meta">
             <span>每 {m.interval_s}s 检查</span>
             <span>超时 {m.timeout_s}s</span>
           </div>
-        </div>
-        <div className="page-actions admin-only">
-          <button type="button" className="btn" onClick={() => setEditing(true)}>
-            <Pencil size={13} />
-            编辑
-          </button>
-          <button type="button" className="btn btn-danger btn-icon" onClick={remove} title="删除监控">
-            <Trash2 size={14} />
-          </button>
+          <div className="page-actions admin-only">
+            <button type="button" className="btn" onClick={() => setEditing(true)}>
+              <Pencil size={13} />
+              编辑
+            </button>
+            <button type="button" className="btn btn-danger btn-icon" onClick={remove} title="删除监控">
+              <Trash2 size={14} />
+            </button>
+          </div>
         </div>
       </div>
 

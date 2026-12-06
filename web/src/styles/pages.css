@@ -1304,6 +1304,18 @@ a.sv-row:hover {
   content: "·";
 }
 
+.md-head-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+}
+
+.md-head-meta {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
 .hd-meta .fact-inline {
   color: var(--text-2);
 }
@@ -3516,7 +3528,6 @@ a.sv-row:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-
   .chart-grid-fill {
     display: none;
   }
@@ -3846,7 +3857,6 @@ a.plugin-card:hover {
     grid-column: 1 / -1;
   }
 }
-
 
 /* keep the read-only notice from covering the top of a plugin's page */
 .readonly-bar ~ .plugin-frame {

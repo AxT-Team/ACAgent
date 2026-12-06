@@ -874,6 +874,12 @@ body {
 
   /* the actions span the content width: two equal buttons and a square
      delete button, like the overview */
+  .md-head-side {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
   .detail-head .page-actions {
     display: flex;
     flex-wrap: nowrap;
