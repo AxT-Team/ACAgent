@@ -25,9 +25,7 @@ body {
 /* no hover: row actions are always visible, keyboard hints are hidden and
    button tooltips do not stick after a tap */
 @media (hover: none) {
-  .lrow .lrow-actions,
-  .st-item-actions,
-  .grp-actions {
+  .lrow .lrow-actions {
     opacity: 1;
   }
 
@@ -390,32 +388,6 @@ body {
   .lrow-meta .sm-muted {
     color: var(--muted);
     font-size: 11px;
-  }
-
-  /* settings */
-  .st-row,
-  .st-row-open {
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 12px;
-  }
-
-  .st-row-open .st-row-text,
-  .st-pw {
-    flex: 1 1 100%;
-  }
-
-  .st-key {
-    flex-wrap: wrap;
-  }
-
-  .st-key .st-item-main {
-    flex: 1 1 100%;
-  }
-
-  .st-key .st-key-expiry {
-    flex: 1;
-    text-align: left;
   }
 }
 
@@ -1003,78 +975,57 @@ body {
     max-width: none;
   }
 
-  .st-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    margin-top: 16px;
+  .st-layout {
+    gap: 20px;
   }
 
-  .st-body > .st-card {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
-  .st-card {
-    padding: 0 16px;
-  }
-
-  .st-section {
-    padding: 14px 16px 4px;
-  }
-
-  .st-identity {
-    padding: 16px 0 14px;
-  }
-
-  .st-row-control:has(.st-themes) {
-    flex: 1 1 100%;
-  }
-
-  .st-themes {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .st-themes .st-swatch {
-    width: 100%;
+  .st-sec-head {
+    margin-bottom: 8px;
   }
 
   .st-member {
-    flex-wrap: wrap;
-  }
-
-  .st-member .st-item-main {
-    flex: 1 1 calc(100% - 46px);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 12px 14px;
   }
 
   .st-member .st-member-role {
-    margin-left: 46px;
+    width: 104px;
+    text-align: right;
   }
 
   .st-member .st-item-actions {
-    width: auto;
-    margin-left: auto;
+    grid-column: 1 / -1;
+    gap: 6px;
+    margin-top: 6px;
   }
 
   .st-member .st-item-actions:empty {
     display: none;
   }
 
-  .st-matrix-row {
-    grid-template-columns: minmax(0, 1fr) 64px 64px;
-    gap: 8px;
-    padding: 6px 0;
+  .st-member .st-item-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-width: 0;
+    padding: 0 6px;
+    background: var(--surface-2);
+    white-space: nowrap;
   }
 
-  .st-matrix-row.head > span:not(:first-child) {
-    flex-direction: column;
-    gap: 2px;
-    text-align: center;
+  .st-key {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px 6px 12px 14px;
   }
 
-  .st-matrix-row.head svg {
-    display: none;
+  .st-key .st-item-main {
+    grid-column: 1 / -1;
+    padding-right: 8px;
+  }
+
+  .st-key .st-key-expiry {
+    text-align: left;
   }
 
   /* groups */
@@ -1089,8 +1040,25 @@ body {
   }
 
   .grp-nums {
-    flex-wrap: wrap;
-    gap: 14px 20px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .grp-num-extra {
+    display: none;
+  }
+
+  .grp-num-label {
+    white-space: normal;
+  }
+
+  .grp-num-label em.bad {
+    display: block;
+  }
+
+  .grp-num-label em.bad::before {
+    content: none;
   }
 
   .grp-range {
@@ -1116,9 +1084,12 @@ body {
     padding: 16px;
   }
 
+  .grp-members {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .grp-foot {
-    flex-wrap: wrap;
-    margin: auto -16px -14px;
+    margin: 0 -16px -14px;
     padding: 12px 16px 14px;
   }
 
@@ -1336,8 +1307,52 @@ body {
     width: auto;
   }
 
-  .plugin-row-actions {
+  .plugin-row {
+    gap: 4px;
+    padding-right: 6px;
+  }
+
+  .plugin-row .plugin-head {
+    gap: 10px;
+  }
+
+  .plugin-row .plugin-status .mono {
     display: none;
+  }
+
+  .ps-icon {
+    display: none;
+  }
+
+  /* title and buttons share a line; the description takes the next one */
+  .page-head-row:has(.ps-head) {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+
+  .ps-head,
+  .ps-head > div {
+    display: contents;
+  }
+
+  .ps-head .page-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ps-head .page-sub {
+    order: 3;
+    flex-basis: 100%;
+    margin-top: 0;
+  }
+
+  .ps-steps li {
+    padding-left: 28px;
+  }
+
+  .ps-save .st-row-hint {
+    flex: 1;
   }
 
   /* in flow under the top bar instead of covering it */

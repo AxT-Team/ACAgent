@@ -1,4 +1,14 @@
-import { AppWindow, ExternalLink, Puzzle, RefreshCw, Settings2, ShieldAlert, Store, Upload } from "lucide-react";
+import {
+  AppWindow,
+  ExternalLink,
+  Puzzle,
+  RefreshCw,
+  Settings2,
+  ShieldAlert,
+  Store,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
@@ -26,6 +36,26 @@ export function PluginsPage() {
   const confirm = useConfirm();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>(isAdmin ? "store" : "installed");
+
+  const remove = async (p: Plugin) => {
+    const ok = await confirm({
+      title: `卸载 ${p.title}`,
+      message:
+        "面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。",
+      confirm: "卸载",
+      danger: true,
+    });
+    if (!ok) {
+      return;
+    }
+    try {
+      await api.del(`/api/plugins/${p.id}`);
+      await reload();
+      toast(`已卸载 ${p.title}`);
+    } catch (err) {
+      toast((err as Error).message, "error");
+    }
+  };
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [editIndex, setEditIndex] = useState(false);
@@ -244,26 +274,47 @@ export function PluginsPage() {
                     </div>
                   </div>
                   <div className="plugin-row-actions" onClick={(e) => e.stopPropagation()}>
-                    {p.has_page && (
-                      <Link to={pluginPath(p)} className="btn btn-ghost btn-icon btn-sm" title="打开插件页面">
-                        <AppWindow size={14} />
-                      </Link>
-                    )}
-                    {p.homepage && (
+                    {p.homepage ? (
                       <a
                         href={p.homepage}
                         target="_blank"
                         rel="noreferrer noopener"
                         className="btn btn-ghost btn-icon btn-sm"
-                        title="插件主页"
+                        data-tip="插件主页"
+                        aria-label="插件主页"
                       >
                         <ExternalLink size={14} />
                       </a>
+                    ) : (
+                      <Link
+                        to={pluginPath(p)}
+                        className="btn btn-ghost btn-icon btn-sm"
+                        data-tip="插件页面"
+                        aria-label="插件页面"
+                      >
+                        <AppWindow size={14} />
+                      </Link>
                     )}
                     {isAdmin && (
-                      <Link to={pluginSettingsPath(p)} className="btn btn-ghost btn-icon btn-sm" title="插件设置">
-                        <Settings2 size={14} />
-                      </Link>
+                      <>
+                        <Link
+                          to={pluginSettingsPath(p)}
+                          className="btn btn-ghost btn-icon btn-sm"
+                          data-tip="设置"
+                          aria-label="设置"
+                        >
+                          <Settings2 size={14} />
+                        </Link>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon btn-sm"
+                          data-tip="删除"
+                          aria-label="删除"
+                          onClick={() => void remove(p)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

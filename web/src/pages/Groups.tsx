@@ -150,12 +150,6 @@ export function GroupsPage() {
                   <div className="grp-title">
                     <span className={`grp-dot ${problems ? "bad" : ""}`} />
                     <span className="ellipsis">{g.name}</span>
-                    {!g.public && (
-                      <span className="grp-private">
-                        <Lock size={11} />
-                        未公开
-                      </span>
-                    )}
                   </div>
                   <div className="grp-actions">
                     <button
@@ -186,7 +180,7 @@ export function GroupsPage() {
                 </header>
                 {g.description && <p className="grp-desc">{g.description}</p>}
                 <div className="grp-sub">
-                  {g.public && (
+                  {g.public ? (
                     <div className="grp-links">
                       <a className="mono ellipsis" href={`/status/${g.slug}`} target="_blank" rel="noreferrer">
                         /status/{g.slug}
@@ -202,6 +196,11 @@ export function GroupsPage() {
                         </>
                       )}
                     </div>
+                  ) : (
+                    <span className="grp-private">
+                      <Lock size={12} />
+                      未公开，没有状态页
+                    </span>
                   )}
                   <ThemeChip group={g} />
                 </div>
@@ -226,7 +225,7 @@ export function GroupsPage() {
                     {gm.map((m) => {
                       const T = monitorTypeMeta[m.type];
                       return (
-                        <span key={m.id} className={`grp-member svc ${monitorKind(m, m.status)}`}>
+                        <span key={m.id} className={`grp-member mon ${monitorKind(m, m.status)}`}>
                           <T.icon size={12} />
                           <span className="ellipsis">{m.name}</span>
                         </span>
@@ -282,11 +281,11 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
       <div className="grp-nums">
         <div className="grp-num">
           <span className="grp-num-value">{hosts}</span>
-          <span className="grp-num-label">主机{offline > 0 && <em className="bad"> · {offline} 离线</em>}</span>
+          <span className="grp-num-label">主机{offline > 0 && <em className="bad">{offline} 离线</em>}</span>
         </div>
         <div className="grp-num">
           <span className="grp-num-value">{services}</span>
-          <span className="grp-num-label">服务{down > 0 && <em className="bad"> · {down} 故障</em>}</span>
+          <span className="grp-num-label">服务{down > 0 && <em className="bad">{down} 故障</em>}</span>
         </div>
         {hasTimed && (
           <div className="grp-num">
@@ -295,8 +294,11 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
               {stats.avg >= 0 && <small>ms</small>}
             </span>
             <span className="grp-num-label">
-              平均响应 · 最高 {ms(stats.max)}
-              <span className="muted"> · {timed(data.data).length} 项</span>
+              平均响应
+              <span className="grp-num-extra">
+                {" "}
+                · 最高 {ms(stats.max)} · {timed(data.data).length} 项
+              </span>
             </span>
           </div>
         )}

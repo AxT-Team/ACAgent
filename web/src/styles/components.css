@@ -770,6 +770,18 @@ button.chip.on {
   flex-direction: column;
 }
 
+/* the last button of a row of actions sits at the edge: keep its tip inside */
+.grp-actions > [data-tip]:last-child:hover::after,
+.set-actions > [data-tip]:last-child:hover::after,
+.grp-theme[data-tip]:hover::after,
+.plugin-row-actions > [data-tip]:last-child:hover::after,
+.st-item-actions > [data-tip]:last-child:hover::after,
+.page-actions > [data-tip]:last-child:hover::after {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
 .lrow {
   display: grid;
   align-items: center;

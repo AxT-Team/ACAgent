@@ -8,6 +8,7 @@ import { CopyBox } from "../components/ui/CopyBox";
 import { Empty } from "../components/ui/Empty";
 import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
+import { Section } from "../components/ui/Section";
 import { useApi } from "../hooks/useApi";
 import { roleMeta, useAuth } from "../hooks/useAuth";
 import { ago, dateTime } from "../lib/format";
@@ -43,51 +44,50 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
   );
 }
 
-function Section({
-  title,
-  aside,
-  className = "",
-  children,
-}: {
-  title: string;
-  aside?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className={`st-card st-section ${className}`}>
-      <div className="st-section-head">
-        <h2 className="st-section-title">{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 export function SettingsPage() {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
+  const users = useApi<User[]>(isAdmin ? "/api/users" : null);
+  const list = users.data ?? [];
+  if (!user) {
+    return null;
+  }
   return (
     <div className="page st-page">
-      <div className="page-head">
-        <h1 className="page-title">设置</h1>
+      <div className="page-head page-head-row">
+        <div>
+          <h1 className="page-title">设置</h1>
+          <p className="page-sub">
+            以 <b>{user.username}</b> 登录，{roleMeta[user.role]?.label}
+          </p>
+        </div>
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={() => void logout()}>
+            <LogOut size={14} />
+            退出登录
+          </button>
+        </div>
       </div>
-      <div className="st-body">
-        <AccountCard />
-        {isAdmin && <MembersSections />}
-        <KeysSection />
+      <div className="st-layout">
+        <div className="st-main">
+          {isAdmin && <MembersSection list={list} reload={() => void users.reload()} />}
+          <KeysSection />
+        </div>
+        <aside className="st-side">
+          <AccountSection />
+          {isAdmin && <RolesSection list={list} />}
+        </aside>
       </div>
     </div>
   );
 }
 
-function AccountCard() {
-  const { user, logout } = useAuth();
+function AccountSection() {
+  const { user } = useAuth();
   if (!user) {
     return null;
   }
   return (
-    <section className="st-card st-account">
+    <Section title="账户" className="st-account">
       <div className="st-identity">
         <Avatar name={user.username} size="lg" />
         <div className="st-identity-main">
@@ -98,17 +98,16 @@ function AccountCard() {
             {user.role === "admin" ? "可以修改所有配置" : "可以查看，不能修改配置"}
           </div>
         </div>
-        <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
-          <LogOut size={14} />
-          退出登录
-        </button>
       </div>
-
       <PasswordRow />
-      <Row label="配色" hint="只对这个浏览器生效。公开状态页使用它自己的主题。">
+      <div className="st-row st-row-stack">
+        <div className="st-row-text">
+          <div className="st-row-label">配色</div>
+          <div className="st-row-hint">只对这个浏览器生效，公开状态页用它自己的主题。</div>
+        </div>
         <ThemePicker />
-      </Row>
-    </section>
+      </div>
+    </Section>
   );
 }
 
@@ -187,8 +186,8 @@ function PasswordRow() {
 
   if (!open) {
     return (
-      <Row label="密码" hint="修改后，除这个浏览器外的所有登录都会退出。">
-        <button type="button" className="btn" onClick={() => setOpen(true)}>
+      <Row label="密码" hint="修改后，其他设备上的登录都会退出。">
+        <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>
           修改密码
         </button>
       </Row>
@@ -197,7 +196,7 @@ function PasswordRow() {
 
   return (
     <form
-      className="st-row st-row-open"
+      className="st-row st-row-stack"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -241,12 +240,12 @@ function PasswordRow() {
         </Field>
         {error && <div className="error-text">{error}</div>}
         <div className="st-pw-actions">
-          <button type="button" className="btn btn-ghost" onClick={close}>
+          <button type="button" className="btn btn-sm" onClick={close}>
             取消
           </button>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             disabled={saving || !form.current || !form.password || !form.confirm}
           >
             {saving ? "保存中…" : "更新密码"}
@@ -257,15 +256,12 @@ function PasswordRow() {
   );
 }
 
-function MembersSections() {
+function MembersSection({ list, reload }: { list: User[]; reload: () => void }) {
   const { user: me } = useAuth();
   const confirm = useConfirm();
   const toast = useToast();
-  const users = useApi<User[]>("/api/users");
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<User | null>(null);
-  const list = users.data ?? [];
-  const count = (r: Role) => list.filter((u) => u.role === r).length;
 
   const remove = async (u: User) => {
     const ok = await confirm({
@@ -277,7 +273,7 @@ function MembersSections() {
     if (ok) {
       await api.del(`/api/users/${u.id}`);
       toast(`已删除 ${u.username}`);
-      void users.reload();
+      reload();
     }
   };
 
@@ -297,7 +293,7 @@ function MembersSections() {
     }
     await api.put(`/api/users/${u.id}/role`, { role });
     toast(`${u.username} 已调整为${roleMeta[role].label}，立即生效`);
-    void users.reload();
+    reload();
   };
 
   const signOut = async (u: User) => {
@@ -310,7 +306,7 @@ function MembersSections() {
     if (ok) {
       await api.del(`/api/users/${u.id}/sessions`);
       toast(`${u.username} 已在所有设备上退出`);
-      void users.reload();
+      reload();
     }
   };
 
@@ -318,6 +314,7 @@ function MembersSections() {
     <>
       <Section
         title="成员"
+        count={list.length}
         className="st-members"
         aside={
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
@@ -378,6 +375,7 @@ function MembersSections() {
                         aria-label="重置密码"
                       >
                         <KeyRound size={13} />
+                        <span className="show-sm">重置密码</span>
                       </button>
                       <button
                         type="button"
@@ -388,6 +386,7 @@ function MembersSections() {
                         aria-label="退出所有登录"
                       >
                         <LogOut size={13} />
+                        <span className="show-sm">退出登录</span>
                       </button>
                       <button
                         type="button"
@@ -397,6 +396,7 @@ function MembersSections() {
                         aria-label="删除账户"
                       >
                         <Trash2 size={13} />
+                        <span className="show-sm">删除</span>
                       </button>
                     </>
                   )}
@@ -407,47 +407,12 @@ function MembersSections() {
         </div>
       </Section>
 
-      <Section title="权限组" className="st-roles">
-        <p className="st-note">只有两个固定的权限组，新成员默认是只读成员。调整立即生效；你不能修改自己的权限组，所以始终至少有一位管理员。</p>
-        <div className="st-matrix" role="table">
-          <div className="st-matrix-row head" role="row">
-            <span role="columnheader" />
-            {roles.map((r) => (
-              <span key={r} role="columnheader">
-                {r === "admin" ? <ShieldCheck size={13} /> : <Eye size={13} />}
-                {roleMeta[r].label}
-                <em>{count(r)}</em>
-              </span>
-            ))}
-          </div>
-          {capabilities.map((c) => (
-            <div key={c.label} className="st-matrix-row" role="row">
-              <span role="cell">{c.label}</span>
-              {roles.map((r) => {
-                const grant = r === "admin" ? true : c.viewer;
-                return (
-                  <span key={r} role="cell" className={grant ? "yes" : "no"}>
-                    {typeof grant === "string" ? (
-                      <small>{grant}</small>
-                    ) : grant ? (
-                      <Check size={14} aria-label="可以" />
-                    ) : (
-                      <Minus size={14} aria-label="不可以" />
-                    )}
-                  </span>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </Section>
-
       {creating && (
         <UserModal
           onClose={() => setCreating(false)}
           onSaved={(name) => {
             toast(`已创建账户 ${name}`);
-            void users.reload();
+            reload();
           }}
         />
       )}
@@ -457,11 +422,49 @@ function MembersSections() {
           onClose={() => setResetting(null)}
           onSaved={(name) => {
             toast(`已重置 ${name} 的密码，其登录已全部退出`);
-            void users.reload();
+            reload();
           }}
         />
       )}
     </>
+  );
+}
+
+function RolesSection({ list }: { list: User[] }) {
+  const count = (r: Role) => list.filter((u) => u.role === r).length;
+  return (
+    <Section title="权限组" className="st-roles" note="两个固定的权限组。调整后立即生效，不能修改自己的权限组。">
+      <div className="st-matrix" role="table">
+        <div className="st-matrix-row head" role="row">
+          <span role="columnheader" />
+          {roles.map((r) => (
+            <span key={r} role="columnheader">
+              {roleMeta[r].label}
+              <em>{count(r)}</em>
+            </span>
+          ))}
+        </div>
+        {capabilities.map((c) => (
+          <div key={c.label} className="st-matrix-row" role="row">
+            <span role="cell">{c.label}</span>
+            {roles.map((r) => {
+              const grant = r === "admin" ? true : c.viewer;
+              return (
+                <span key={r} role="cell" className={grant ? "yes" : "no"}>
+                  {typeof grant === "string" ? (
+                    <small>{grant}</small>
+                  ) : grant ? (
+                    <Check size={14} aria-label="可以" />
+                  ) : (
+                    <Minus size={14} aria-label="不可以" />
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 }
 
@@ -590,20 +593,22 @@ function KeysSection() {
     <>
       <Section
         title={isAdmin ? "API Key" : "我的 API Key"}
+        count={list.length}
         className="st-keys"
-        aside={list.length > 0 ? createButton : undefined}
+        aside={createButton}
+        note={
+          <>
+            请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>。Key 继承创建者的权限组，不能用来管理账户或其他
+            Key。
+          </>
+        }
       >
-        <p className="st-lead">
-          脚本和第三方集成用 Key 调用 REST API，请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>。Key
-          继承创建者的权限组，不能用来管理账户或其他 Key。
-        </p>
         {list.length === 0 ? (
           <div className="st-empty">
             <Empty
               icon={<KeyRound size={16} />}
               title="还没有 API Key"
               hint="建议每个用途单独建一个，例如 Grafana、部署脚本，方便单独吊销。"
-              action={createButton}
             />
           </div>
         ) : (
@@ -629,8 +634,14 @@ function KeysSection() {
                 </div>
                 <div className="st-key-expiry">{expiry(k)}</div>
                 <div className="st-item-actions">
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => revoke(k)}>
-                    吊销
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon btn-sm"
+                    onClick={() => revoke(k)}
+                    data-tip="吊销"
+                    aria-label="吊销"
+                  >
+                    <Trash2 size={13} />
                   </button>
                 </div>
               </div>
