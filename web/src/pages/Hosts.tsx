@@ -1,4 +1,16 @@
-import { ArrowDown, ArrowUp, ChevronRight, Cpu, Globe2, KeyRound, LayoutGrid, List, Plus, Server } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
+  Clock,
+  Cpu,
+  Globe2,
+  KeyRound,
+  LayoutGrid,
+  List,
+  Plus,
+  Server,
+} from "lucide-react";
 import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -95,11 +107,11 @@ export function HostsPage() {
 
   return (
     <div className="page page-wide">
-      <div className="page-head">
+      <div className="page-head hosts-head">
         <div>
           <h1 className="page-title">主机</h1>
           <p className="page-sub">
-            共 <b>{all.length}</b> 台，<b>{onlineCount}</b> 台在线。点击主机查看实时指标和历史曲线。
+            共 <b>{all.length}</b> 台，<b>{onlineCount}</b> 台在线
           </p>
         </div>
         <div className="page-actions">
@@ -111,7 +123,7 @@ export function HostsPage() {
       </div>
 
       {all.length > 0 && (
-        <div className="toolbar">
+        <div className="toolbar hosts-toolbar">
           <SearchInput value={query} onChange={setQuery} placeholder="搜索名称、分组、系统、IP…" />
           <span className="spacer" />
           <Segmented
@@ -247,6 +259,10 @@ function HostListRow({ agent, issues }: { agent: Agent; issues: Issue[] }) {
             <span className="flow out">
               <ArrowUp size={12} />
               {rate(l.net_out)}
+            </span>
+            <span className="flow hl-net-up">
+              <Clock size={12} />
+              {duration(l.uptime)}
             </span>
           </span>
           <span className="hl-time hide-sm">{duration(l.uptime)}</span>

@@ -930,6 +930,10 @@ a.sv-row:hover {
   gap: 4px;
 }
 
+.hl-net-up {
+  display: none !important;
+}
+
 .hl-time {
   color: var(--muted);
   font-size: 12px;

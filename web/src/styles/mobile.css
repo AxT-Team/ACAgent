@@ -776,24 +776,59 @@ body {
     align-self: center;
   }
 
+  /* meters and traffic use the full row width, in the same three columns:
+     down under CPU, up under MEM, uptime under DISK */
   .hl-row > .hl-meters {
     display: grid;
-    grid-column: 2;
+    grid-column: 1 / -1;
     grid-row: 2;
-    gap: 10px;
+    gap: 12px;
   }
 
   .hl-net {
-    flex-direction: row;
-    flex-wrap: wrap;
-    grid-column: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-column: 1 / -1;
     grid-row: 3;
-    gap: 2px 14px;
+    gap: 12px;
+  }
+
+  .hl-net .flow {
+    justify-content: space-between;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .hl-net .hl-net-up {
+    display: inline-flex !important;
+  }
+
+  .hl-net-up svg {
+    color: var(--muted);
   }
 
   .hl-offline {
-    grid-column: 2;
+    grid-column: 1 / -1;
     grid-row: 2;
+  }
+
+  .hosts-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .hosts-head .page-actions {
+    flex-wrap: nowrap;
+  }
+
+  .hosts-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .hosts-toolbar .input-affix {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .hl-name {
@@ -1177,5 +1212,21 @@ body {
 
   .deep-stat {
     padding: 10px 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .hl-row,
+  .hl-row.off {
+    padding: 14px 12px;
+  }
+
+  .hl-row > .hl-meters,
+  .hl-net {
+    gap: 10px;
+  }
+
+  .hl-net .flow {
+    font-size: 10.5px;
   }
 }
