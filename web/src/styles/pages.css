@@ -2904,56 +2904,51 @@ a.sv-row:hover {
   color: var(--text);
 }
 
-/* settings: one readable column; sections are separated by rules, not boxes */
-.st-page > * {
-  max-width: 840px;
-}
-
-.st-tabs {
-  display: flex;
-  gap: 28px;
-  margin-top: 24px;
-  border-bottom: 1px solid var(--border);
-}
-
-.st-tab {
-  position: relative;
-  height: 40px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--muted);
-  font-size: 13.5px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.12s;
-}
-
-.st-tab:hover {
-  color: var(--text-2);
-}
-
-.st-tab.on {
-  color: var(--text);
-}
-
-.st-tab.on::after {
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--text);
-  content: "";
-}
-
+/* settings: one page of borderless cards; account and roles share the first row */
 .st-body {
-  animation: fade-in 0.2s var(--ease);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.st-account {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.st-roles {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.st-body:not(:has(.st-roles)) .st-account,
+.st-members,
+.st-keys {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1200px) {
+  .st-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-body > .st-card {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+.st-card {
+  min-width: 0;
+  padding: 0 24px;
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .st-section {
-  margin-top: 40px;
+  padding: 18px 24px 6px;
 }
 
 .st-section-head {
@@ -2962,13 +2957,29 @@ a.sv-row:hover {
   justify-content: space-between;
   gap: 12px;
   min-height: 28px;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
 }
 
 .st-section-title {
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.st-card .st-list,
+.st-card .st-matrix,
+.st-card .st-empty {
+  border-top: none;
+}
+
+.st-card .st-item:last-child,
+.st-card .st-matrix-row:last-child,
+.st-card .st-empty {
+  border-bottom: none;
+}
+
+.st-card .st-row:last-child {
+  border-bottom: none;
 }
 
 .st-dot {
@@ -2994,7 +3005,7 @@ a.sv-row:hover {
 }
 
 .st-lead {
-  margin-top: 24px;
+  margin-bottom: 8px;
   color: var(--text-2);
   font-size: 13px;
 }
@@ -3035,7 +3046,7 @@ a.sv-row:hover {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 32px 0 8px;
+  padding: 22px 0 18px;
 }
 
 .st-identity-main {

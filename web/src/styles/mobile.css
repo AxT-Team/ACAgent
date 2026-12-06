@@ -393,20 +393,6 @@ body {
   }
 
   /* settings */
-  .st-tabs {
-    gap: 22px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .st-tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  .st-tab {
-    flex: none;
-  }
-
   .st-row,
   .st-row-open {
     flex-wrap: wrap;
@@ -1017,13 +1003,41 @@ body {
     max-width: none;
   }
 
-  .st-identity {
-    flex-wrap: wrap;
-    padding-top: 24px;
+  .st-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .st-body > .st-card {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .st-card {
+    padding: 0 16px;
   }
 
   .st-section {
-    margin-top: 32px;
+    padding: 14px 16px 4px;
+  }
+
+  .st-identity {
+    padding: 16px 0 14px;
+  }
+
+  .st-row-control:has(.st-themes) {
+    flex: 1 1 100%;
+  }
+
+  .st-themes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .st-themes .st-swatch {
+    width: 100%;
   }
 
   .st-member {

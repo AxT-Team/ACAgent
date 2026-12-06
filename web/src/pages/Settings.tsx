@@ -1,6 +1,5 @@
 import { Check, Eye, KeyRound, LogOut, Minus, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { ApiKey, CreatedApiKey, Role, User } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
@@ -27,8 +26,6 @@ const capabilities: { label: string; viewer: boolean | string }[] = [
   { label: "管理账户与权限组", viewer: false },
 ];
 
-type Tab = "account" | "members" | "keys";
-
 function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
   return <span className={`st-avatar ${size}`}>{name.slice(0, 1)}</span>;
 }
@@ -46,9 +43,19 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
   );
 }
 
-function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+function Section({
+  title,
+  aside,
+  className = "",
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="st-section">
+    <section className={`st-card st-section ${className}`}>
       <div className="st-section-head">
         <h2 className="st-section-title">{title}</h2>
         {aside}
@@ -60,47 +67,27 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
 
 export function SettingsPage() {
   const { isAdmin } = useAuth();
-  const [params, setParams] = useSearchParams();
-  const tabs: { value: Tab; label: string }[] = [
-    { value: "account", label: "账户" },
-    ...(isAdmin ? [{ value: "members" as Tab, label: "成员与权限" }] : []),
-    { value: "keys", label: "API Key" },
-  ];
-  const requested = params.get("tab") as Tab | null;
-  const tab = tabs.some((t) => t.value === requested) ? requested! : "account";
-
   return (
     <div className="page st-page">
-      <h1 className="page-title">设置</h1>
-      <nav className="st-tabs" aria-label="设置分类">
-        {tabs.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            className={`st-tab ${tab === t.value ? "on" : ""}`}
-            aria-current={tab === t.value ? "page" : undefined}
-            onClick={() => setParams(t.value === "account" ? {} : { tab: t.value }, { replace: true })}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
-      <div className="st-body" key={tab}>
-        {tab === "account" && <AccountTab />}
-        {tab === "members" && isAdmin && <MembersTab />}
-        {tab === "keys" && <KeysTab />}
+      <div className="page-head">
+        <h1 className="page-title">设置</h1>
+      </div>
+      <div className="st-body">
+        <AccountCard />
+        {isAdmin && <MembersSections />}
+        <KeysSection />
       </div>
     </div>
   );
 }
 
-function AccountTab() {
+function AccountCard() {
   const { user, logout } = useAuth();
   if (!user) {
     return null;
   }
   return (
-    <>
+    <section className="st-card st-account">
       <div className="st-identity">
         <Avatar name={user.username} size="lg" />
         <div className="st-identity-main">
@@ -117,16 +104,11 @@ function AccountTab() {
         </button>
       </div>
 
-      <Section title="安全">
-        <PasswordRow />
-      </Section>
-
-      <Section title="外观">
-        <Row label="配色" hint="只对这个浏览器生效。公开状态页使用它自己的主题。">
-          <ThemePicker />
-        </Row>
-      </Section>
-    </>
+      <PasswordRow />
+      <Row label="配色" hint="只对这个浏览器生效。公开状态页使用它自己的主题。">
+        <ThemePicker />
+      </Row>
+    </section>
   );
 }
 
@@ -275,7 +257,7 @@ function PasswordRow() {
   );
 }
 
-function MembersTab() {
+function MembersSections() {
   const { user: me } = useAuth();
   const confirm = useConfirm();
   const toast = useToast();
@@ -336,6 +318,7 @@ function MembersTab() {
     <>
       <Section
         title="成员"
+        className="st-members"
         aside={
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
             <Plus size={13} />
@@ -424,7 +407,7 @@ function MembersTab() {
         </div>
       </Section>
 
-      <Section title="权限组">
+      <Section title="权限组" className="st-roles">
         <p className="st-note">只有两个固定的权限组，新成员默认是只读成员。调整立即生效；你不能修改自己的权限组，所以始终至少有一位管理员。</p>
         <div className="st-matrix" role="table">
           <div className="st-matrix-row head" role="row">
@@ -574,7 +557,7 @@ function expiry(k: ApiKey): ReactNode {
   return `${dateTime(k.expires_at)} 到期`;
 }
 
-function KeysTab() {
+function KeysSection() {
   const confirm = useConfirm();
   const toast = useToast();
   const { isAdmin } = useAuth();
@@ -605,14 +588,15 @@ function KeysTab() {
 
   return (
     <>
-      <p className="st-lead">
-        脚本和第三方集成用 Key 调用 REST API，请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>。Key
-        继承创建者的权限组，不能用来管理账户或其他 Key。
-      </p>
       <Section
-        title={isAdmin ? "所有 Key" : "我的 Key"}
+        title={isAdmin ? "API Key" : "我的 API Key"}
+        className="st-keys"
         aside={list.length > 0 ? createButton : undefined}
       >
+        <p className="st-lead">
+          脚本和第三方集成用 Key 调用 REST API，请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>。Key
+          继承创建者的权限组，不能用来管理账户或其他 Key。
+        </p>
         {list.length === 0 ? (
           <div className="st-empty">
             <Empty
