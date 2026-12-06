@@ -185,23 +185,26 @@ export function GroupsPage() {
                   </div>
                 </header>
                 {g.description && <p className="grp-desc">{g.description}</p>}
-                {g.public && (
-                  <div className="grp-links">
-                    <a className="mono ellipsis" href={`/status/${g.slug}`} target="_blank" rel="noreferrer">
-                      /status/{g.slug}
-                    </a>
-                    <CopyLink text={statusURL(g.slug)} />
-                    {g.domain && (
-                      <>
-                        <span className="grp-sep" />
-                        <a className="mono ellipsis" href={`https://${g.domain}`} target="_blank" rel="noreferrer">
-                          {g.domain}
-                        </a>
-                        <CopyLink text={`https://${g.domain}`} />
-                      </>
-                    )}
-                  </div>
-                )}
+                <div className="grp-sub">
+                  {g.public && (
+                    <div className="grp-links">
+                      <a className="mono ellipsis" href={`/status/${g.slug}`} target="_blank" rel="noreferrer">
+                        /status/{g.slug}
+                      </a>
+                      <CopyLink text={statusURL(g.slug)} />
+                      {g.domain && (
+                        <>
+                          <span className="grp-sep" />
+                          <a className="mono ellipsis" href={`https://${g.domain}`} target="_blank" rel="noreferrer">
+                            {g.domain}
+                          </a>
+                          <CopyLink text={`https://${g.domain}`} />
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <ThemeChip group={g} />
+                </div>
 
                 <GroupBody
                   groupId={g.id}
@@ -231,7 +234,6 @@ export function GroupsPage() {
                     })}
                     {gh.length + gm.length === 0 && <span className="muted small">还没有成员</span>}
                   </div>
-                  <ThemeChip group={g} />
                 </footer>
               </article>
             );
@@ -315,7 +317,7 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
       </div>
       {hasTimed && data.data && (
         <div className="grp-chart">
-          <MetricChart times={data.data.times} series={series} height={110} format={(v) => ms(v)} />
+          <MetricChart times={data.data.times} series={series} height={96} format={(v) => ms(v)} bare />
         </div>
       )}
     </div>

@@ -2733,12 +2733,27 @@ a.sv-row:hover {
   font-weight: 400;
 }
 
+.grp-sub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-top: -10px;
+}
+
 .grp-links {
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
-  margin-top: -10px;
+}
+
+.grp-links > a:first-child {
+  flex: none;
+}
+
+.grp-sub .grp-theme {
+  margin-left: auto;
 }
 
 .grp-links a {
@@ -2814,14 +2829,11 @@ a.sv-row:hover {
 }
 
 .grp-chart {
-  margin: 10px -8px 0;
+  margin-top: 12px;
 }
 
 .grp-foot {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
   margin: auto -24px -18px;
   padding: 14px 24px 16px;
   border-top: 1px solid var(--border);

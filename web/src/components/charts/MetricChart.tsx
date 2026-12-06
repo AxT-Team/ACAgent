@@ -14,6 +14,8 @@ interface MetricChartProps {
   height?: number;
   format?: (v: number) => string;
   max?: number;
+  // bare drops both axes and the grid; values stay readable in the hover tooltip
+  bare?: boolean;
 }
 
 // Colors are CSS variables so the charts follow the active theme; canvas
@@ -78,7 +80,14 @@ function buildTip(tip: HTMLDivElement, u: uPlot, idx: number, series: Series[], 
 }
 
 // MetricChart is a thin wrapper around uPlot styled for the console theme.
-export function MetricChart({ times, series, height = 190, format = (v) => v.toFixed(1), max }: MetricChartProps) {
+export function MetricChart({
+  times,
+  series,
+  height = 190,
+  format = (v) => v.toFixed(1),
+  max,
+  bare,
+}: MetricChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const theme = useTheme();
@@ -117,10 +126,12 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
           range: (_u, _min, dataMax) => [0, max ?? Math.max(dataMax * 1.15, 1)],
         },
       },
-      axes: [
-        { ...axis, size: 30, values: xValues },
-        { ...axis, size: ySize, values: (_u, vals) => vals.map((v) => format(v)) },
-      ],
+      axes: bare
+        ? [{ show: false }, { show: false }]
+        : [
+            { ...axis, size: 30, values: xValues },
+            { ...axis, size: ySize, values: (_u, vals) => vals.map((v) => format(v)) },
+          ],
       series: [
         {},
         ...series.map((s, i) => ({
@@ -166,7 +177,7 @@ export function MetricChart({ times, series, height = 190, format = (v) => v.toF
     };
     // Rebuild only when the series layout changes; data updates use setData.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series.length, height, max, theme]);
+  }, [series.length, height, max, bare, theme]);
 
   useEffect(() => {
     plot.current?.setData([times.map((t) => t / 1000), ...series.map((s) => s.values)] as uPlot.AlignedData);
