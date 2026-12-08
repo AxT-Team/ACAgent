@@ -1,6 +1,7 @@
 name: release
 
-# Started by hand (Actions → release → Run workflow) or by pushing a v* tag.
+# Started by hand (Actions → release → Run workflow), by pushing a v* tag,
+# or from ci.yml.
 # Builds acserver and acagent for the common platforms, uploads them as
 # artifacts and optionally publishes a GitHub release and the Docker image.
 
@@ -21,6 +22,18 @@ on:
         default: true
   push:
     tags: ["v*"]
+  # ci.yml calls this when run by hand with "全平台构建" checked
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+      publish_release:
+        type: boolean
+        default: false
+      push_image:
+        type: boolean
+        default: false
 
 permissions:
   contents: read

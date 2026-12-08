@@ -201,7 +201,7 @@ docker build -f deploy/Dockerfile -t acserver .
 | 工作流 | 触发 | 内容 |
 |---|---|---|
 | `ci` | 每次 push / PR | 格式、lint、测试，以及 linux/amd64 的 `acserver` 和 `acagent` |
-| `release` | Actions 页手动运行，或推送 `v*` tag | linux（amd64 / arm64 / armv7 / 386）、windows（amd64 / arm64）、macOS（amd64 / arm64）、freebsd/amd64 的压缩包和 `SHA256SUMS`；可选发布 GitHub Release、推送 Docker 镜像 |
+| `release` | 手动运行 `ci` 并勾选“全平台构建”，或手动运行 `release`，或推送 `v*` tag | linux（amd64 / arm64 / armv7 / 386）、windows（amd64 / arm64）、macOS（amd64 / arm64）、freebsd/amd64 的压缩包和 `SHA256SUMS`；可选发布 GitHub Release、推送 Docker 镜像 |
 
 压缩包在 Actions 运行详情页底部的 Artifacts 中下载，`acagent_<版本>_all` 包含全部平台。
 本地打包：`make web && make package TARGETS="linux/arm64 windows/amd64"`，产物在 `dist/`。

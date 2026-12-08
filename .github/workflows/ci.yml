@@ -1,13 +1,23 @@
 name: ci
 
 # Checks and a Linux amd64 build on every push and pull request.
-# Builds for every platform and the Docker image are in release.yml.
+# Running it by hand with "全平台构建" checked also runs release.yml for
+# every platform (and the Docker image when "推送 Docker 镜像" is checked).
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: "全平台构建（linux / windows / macOS / freebsd）"
+        type: boolean
+        default: false
+      push_image:
+        description: "全平台构建时推送 Docker 镜像到 ghcr.io"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,3 +58,13 @@ jobs:
           name: acagent_linux_amd64
           path: dist/*
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.full
+    needs: check
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      push_image: ${{ inputs.push_image }}
