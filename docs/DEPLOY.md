@@ -140,6 +140,16 @@ server {
 把代理的地址写进 `trusted_proxies`（例如 `127.0.0.1/32`），面板才会采用 `X-Forwarded-For` 中的访客地址，
 登录限速也才能按访客计数。代理改写了 `Host` 头时，把浏览器访问的域名加入 `allowed_origins`。
 
+### 状态页独立域名
+
+Server 按请求的 `Host` 判断访问的是面板还是某个分组的状态页，所以状态页域名必须**直接**转发到 Server，并保留原来的 `Host`：
+
+- **nginx**：在上面的 `server_name` 里加上状态页域名（例如 `server_name probe.example.com status.example.com;`），证书要包含这个域名。也可以另写一个 `server` 块，`proxy_pass` 同样指向 `http://127.0.0.1:8080`，并保留 `proxy_set_header Host $host;`。
+- **宝塔面板**：在面板站点的“域名管理”里加上状态页域名；或者单独建一个站点，反向代理的目标 URL 填 `http://127.0.0.1:8080`，“发送域名”填 `$host`。
+- **不要把状态页域名反代到面板域名**。这样第二层代理会把 `Host` 改成面板域名，Server 只会显示面板登录页。
+
+然后在分组设置里把“自定义域名”填成这个域名。该域名下只提供状态页和公开接口，控制台和管理 API 返回 404。
+
 ## 通过 CDN 接入
 
 - CDN 需要开启 WebSocket（Cloudflare 默认开启）。

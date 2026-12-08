@@ -87,9 +87,7 @@ export function GroupsPage() {
       <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">{t("分组")}</h1>
-          <p className="page-sub">
-            {tx("共 {0} 个分组", <b>{list.length}</b>)}
-          </p>
+          <p className="page-sub">{tx("共 {0} 个分组", <b>{list.length}</b>)}</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={create}>
@@ -119,7 +117,13 @@ export function GroupsPage() {
             <Palette size={13} />
             {t("外观")}
           </button>
-          <a className="btn btn-ghost btn-icon btn-sm" href="/status" target="_blank" rel="noreferrer" data-tip={t("打开")}>
+          <a
+            className="btn btn-ghost btn-icon btn-sm"
+            href="/status"
+            target="_blank"
+            rel="noreferrer"
+            data-tip={t("打开")}
+          >
             <ExternalLink size={13} />
           </a>
         </div>
@@ -283,11 +287,17 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
       <div className="grp-nums">
         <div className="grp-num">
           <span className="grp-num-value">{hosts}</span>
-          <span className="grp-num-label">{t("主机")}{offline > 0 && <em className="bad">{t("{0} 离线", offline)}</em>}</span>
+          <span className="grp-num-label">
+            {t("主机")}
+            {offline > 0 && <em className="bad">{t("{0} 离线", offline)}</em>}
+          </span>
         </div>
         <div className="grp-num">
           <span className="grp-num-value">{services}</span>
-          <span className="grp-num-label">{t("服务")}{down > 0 && <em className="bad">{t("{0} 故障", down)}</em>}</span>
+          <span className="grp-num-label">
+            {t("服务")}
+            {down > 0 && <em className="bad">{t("{0} 故障", down)}</em>}
+          </span>
         </div>
         {hasTimed && (
           <div className="grp-num">
@@ -297,9 +307,7 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
             </span>
             <span className="grp-num-label">
               {t("平均响应")}
-              <span className="grp-num-extra">
-                {t(" · 最高 {0} · {1} 项", ms(stats.max), timed(data.data).length)}
-              </span>
+              <span className="grp-num-extra">{t(" · 最高 {0} · {1} 项", ms(stats.max), timed(data.data).length)}</span>
             </span>
           </div>
         )}
@@ -331,9 +339,11 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
 function ThemeChip({ group }: { group: StatusGroup }) {
   const th = group.theme ?? {};
   const preset = presets[th.preset ?? ""] ?? presets.default;
-  const extras = [th.announcement && t("公告"), th.css && "CSS", (th.js || th.header_html || th.footer_html) && t("代码")].filter(
-    Boolean,
-  );
+  const extras = [
+    th.announcement && t("公告"),
+    th.css && "CSS",
+    (th.js || th.header_html || th.footer_html) && t("代码"),
+  ].filter(Boolean);
   return (
     <div className="grp-theme" data-tip={extras.length ? t("已自定义：{0}", extras.join(t("、"))) : undefined}>
       <span className="preset-swatch mini">
@@ -450,7 +460,10 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
             full
             hint={
               <>
-                {tx("可选。把该域名解析到本服务（或在反向代理中转发到它），访问 {0} 即直接显示此状态页，不需要带路径；该域名下不提供控制台和管理 API。", <span className="mono">{t("https://域名")}</span>)}
+                {tx(
+                  "可选。把该域名解析到本服务，或在反向代理中直接转发到本服务并保留原域名（Host），访问 {0} 即直接显示此状态页，不需要带路径；该域名下不提供控制台和管理 API。",
+                  <span className="mono">{t("https://域名")}</span>,
+                )}
               </>
             }
           >

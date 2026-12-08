@@ -1032,7 +1032,7 @@
   "共 {0} 个渠道，{1} 个已启用": "{0} channels, {1} enabled",
   "共 {0} 条规则，{1} 项超限": "{0} rules, {1} over limit",
   "共 {0} 个分组": "{0} groups",
-  "可选。把该域名解析到本服务（或在反向代理中转发到它），访问 {0} 即直接显示此状态页，不需要带路径；该域名下不提供控制台和管理 API。": "Optional. Point this domain at this server (or forward it from your reverse proxy); visiting {0} shows this status page directly without a path. The console and management API are not served on that domain.",
+  "可选。把该域名解析到本服务，或在反向代理中直接转发到本服务并保留原域名（Host），访问 {0} 即直接显示此状态页，不需要带路径；该域名下不提供控制台和管理 API。": "Optional. Point this domain at this server, or have your reverse proxy forward it straight to this server and keep the original Host header; visiting {0} then shows this status page without a path. The console and management API are not served on that domain.",
   "共 {0} 台，{1} 台在线": "{0} hosts, {1} online",
   "共 {0} 项，{1} 项正常": "{0} monitors, {1} up",
   "{0} 台主机在线 · {1} / {2} 项服务正常": "{0} hosts online · {1} / {2} services up",
