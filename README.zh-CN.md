@@ -1,74 +1,158 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/acagent-white.svg">
-    <img src="docs/assets/acagent-black.svg" alt="ACAgent" width="96">
+    <img src="docs/assets/acagent-black.svg" alt="ACAgent" width="72">
   </picture>
 </p>
 
 <h1 align="center">ACAgent</h1>
 
-<p align="center">轻量、自托管的服务器探针与可用性监控</p>
-
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
+<p align="center">
+  <b>自托管的服务器探针、可用性监控与状态页。</b><br>
+  Server 和 Agent 各一个二进制文件，Agent 没有任何远程执行能力。
+</p>
 
 <p align="center">
   <a href="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml"><img src="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/AxT-Team/ACAgent/releases"><img src="https://img.shields.io/github/v/release/AxT-Team/ACAgent?include_prereleases" alt="Release"></a>
+  <a href="https://github.com/AxT-Team/ACAgent/releases"><img src="https://img.shields.io/github/v/release/AxT-Team/ACAgent?include_prereleases&label=release" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/AxT-Team/ACAgent" alt="License"></a>
+  <img src="https://img.shields.io/github/go-mod/go-version/AxT-Team/ACAgent?logo=go&logoColor=white" alt="Go">
+  <img src="https://img.shields.io/badge/storage-SQLite-003B57?logo=sqlite&logoColor=white" alt="SQLite">
 </p>
 
-ACAgent 把主机监控（CPU、内存、磁盘、网络、负载）和可用性监控（HTTP、TCP、Ping、DNS、TLS 证书、心跳）
-放在同一个面板里。Server 是一个内嵌前端和 SQLite 的单文件程序，Agent 是一个只做出站连接的单文件程序。
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="docs/DEPLOY.md">部署指南</a> ·
+  <a href="docs/SECURITY.md">安全模型</a> ·
+  <a href="docs/PLUGINS.md">插件</a> ·
+  <a href="README.md">English</a> · <b>简体中文</b>
+</p>
 
-**Agent 没有远程执行能力**：没有远程命令、终端、文件管理和远程升级。即使面板被攻破，
-也无法借它在任何一台主机上执行代码。
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/hero-zh-CN-dark.webp">
+  <img src="docs/assets/screenshots/hero-zh-CN-light.webp" alt="ACAgent 面板的桌面端和手机端">
+</picture>
+
+<br>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>轻量</h3>
+      Agent 常驻内存目标低于 20 MB，无 CGO。Server 是内嵌前端和 SQLite 的单个 Go 程序，不需要另装数据库或运行环境。
+    </td>
+    <td width="33%" valign="top">
+      <h3>默认安全</h3>
+      Agent 只做出站连接，没有远程命令、终端、文件管理和远程升级。即使面板被攻破，也无法借它在主机上执行代码。
+    </td>
+    <td width="33%" valign="top">
+      <h3>可扩展</h3>
+      社区插件可以增加监控项目和页面。插件必须由主机管理员在本机执行
+      <code>acagent plugin trust &lt;sha256&gt;</code> 后才会运行。
+    </td>
+  </tr>
+</table>
+
+## 工作方式
+
+```mermaid
+flowchart LR
+  subgraph host["每台主机"]
+    plugin["插件<br/>本机信任后才运行"] -- "stdout JSON" --> agent["acagent<br/>只出站"]
+  end
+  agent -- "WSS + Protobuf · 443" --> server
+  subgraph srv["acserver · 单个二进制"]
+    server["API · 可用性检查 · 告警引擎"] --> db[("SQLite")]
+  end
+  server --> ui["面板"]
+  server --> status["公开状态页"]
+  server --> notify["Telegram · 邮件 · Webhook"]
+```
+
+| | |
+| --- | --- |
+| **传输** | 一条 WSS 长连接加 Protobuf 二进制帧，兼容 CDN 和反向代理 |
+| **上报** | 默认每 5 秒一次，打开主机详情页时每秒一次 |
+| **断线缓存** | 断线期间 Agent 本地缓存，重连后补发，Server 按序号去重 |
+| **存储** | SQLite（WAL 模式），原始指标自动汇总为分钟数据，保留时长在面板里设置 |
+| **平台** | Linux、Windows、macOS、FreeBSD；Docker 镜像支持 amd64、arm64、arm/v7 |
+
+## 截图
+
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/host-zh-CN-dark.webp">
+        <img src="docs/assets/screenshots/host-zh-CN-light.webp" alt="主机详情">
+      </picture>
+      <p align="center"><b>主机详情</b> · CPU、内存、磁盘、网络实时曲线和历史</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/monitors-zh-CN-dark.webp">
+        <img src="docs/assets/screenshots/monitors-zh-CN-light.webp" alt="可用性监控">
+      </picture>
+      <p align="center"><b>可用性监控</b> · HTTP、TCP、Ping、DNS、TLS 和心跳</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/status-zh-CN-dark.webp">
+        <img src="docs/assets/screenshots/status-zh-CN-light.webp" alt="公开状态页">
+      </picture>
+      <p align="center"><b>状态页</b> · 每个分组一个，可绑定域名和换主题</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/plugins-zh-CN-dark.webp">
+        <img src="docs/assets/screenshots/plugins-zh-CN-light.webp" alt="插件商店">
+      </picture>
+      <p align="center"><b>插件</b> · 在商店安装，在主机上信任</p>
+    </td>
+  </tr>
+</table>
 
 ## 特性
 
-**主机监控**
+### 主机监控
 
 - CPU、负载、内存与 Swap、各挂载点用量与 IO、网络速率与累计流量、TCP / UDP 连接数、进程数、在线时长、温度
-- 默认每 5 秒上报；打开主机详情页时临时提速到每秒一次
-- Agent 常驻内存目标低于 20 MB，无 CGO，Linux 上以非 root 的 systemd 沙箱运行
+- Linux 上以非 root 用户在 systemd 沙箱中运行
 
-**可用性监控**
+### 可用性监控与状态页
 
 - HTTP(S)（状态码、关键字）、TCP、ICMP Ping、DNS、TLS 证书到期、Push 心跳
 - 可由 Server 执行，也可指派给某台 Agent 执行，用来探测内网或从特定地区访问
 - 连续失败达到重试次数才判定故障
-- 公开状态页：每个分组一个，可绑定独立域名；9 套预设主题，支持自定义 CSS、HTML 和 JavaScript（在沙箱中运行）
+- 每个分组一个公开状态页，可绑定独立域名；9 套预设主题，支持在沙箱中运行的自定义 CSS、HTML 和 JavaScript
 
-**深入监控（可选，默认关闭）**
+### 深入监控（默认关闭）
 
-- 文件统计：目录大小、文件数、增长速度和最大的文件，只读元数据，只能统计主机本地允许的目录
+- 文件统计：目录大小、文件数、增长速度和最大的文件；只读元数据，只能统计主机本地允许的目录
 - 进程监控：自动建立白名单，记录新程序、从临时目录运行的程序、可执行文件已删除的程序和持续高占用的进程
 - 只能在主机本地开启，Server 无法替主机开启或扩大范围
 
-**告警与通知**
+### 告警
 
 - 主机离线、CPU / 内存 / 磁盘 / 负载阈值、监控故障与恢复、证书将过期、文件超限、可疑进程、进程高占用
 - 规则可作用于全部或单个主机 / 监控，条件持续满足一段时间才触发
 - Telegram、邮件（SMTP）、Webhook（可选 HMAC 签名），发送失败自动重试
 
-**插件**
+### 插件
 
-- 社区插件扩展监控项目（例如 Docker 容器、接口用量），在面板的插件商店安装，每个插件可以有自己的页面
-- 面板只能把插件包发给主机；插件按内容的 SHA-256 标识，必须由主机管理员在本机执行
-  `acagent plugin trust <sha256>` 后才会运行
-- 插件页面在沙箱中运行，只能读取监控数据，不能修改面板，也读不到凭据、API Key 和账户信息
+- 在面板的插件商店安装社区插件，每个插件可以有自己的页面
+- 面板只负责下发插件包。插件按包内容的 SHA-256 标识，必须由主机管理员在本机信任后才会运行
+- 插件页面在沙箱中运行，只能读取监控数据，不能修改任何东西，也读不到凭据、API Key 和账户信息
 
-**面板**
+### 面板
 
 - 管理员和只读成员两种权限组，API Key 继承创建者的权限
-- 数据保留时长可在面板里调整，可手动清理过期数据和压缩数据库
-- 桌面和手机都可使用，支持明暗两种配色
-- 界面支持简体中文和英文，告警通知的语言可单独设置
-
-**传输**
-
-- 一条 WSS 长连接加 Protobuf 二进制帧，Agent 只需要出站访问 443 端口
-- 兼容 CDN 和反向代理；可配置多个入口，按延迟择优，故障时自动切换
-- 断线期间本地缓存，重连后补发，Server 按序号去重
+- 数据保留时长可调，可手动清理过期数据和压缩数据库
+- 桌面和手机布局，明暗两种配色，简体中文和 English
 
 ## 快速开始
 

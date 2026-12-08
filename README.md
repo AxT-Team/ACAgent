@@ -1,85 +1,167 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/acagent-white.svg">
-    <img src="docs/assets/acagent-black.svg" alt="ACAgent" width="96">
+    <img src="docs/assets/acagent-black.svg" alt="ACAgent" width="72">
   </picture>
 </p>
 
 <h1 align="center">ACAgent</h1>
 
-<p align="center">Lightweight, self-hosted server monitoring and uptime checks</p>
-
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">
+  <b>Self-hosted server monitoring, uptime checks and status pages.</b><br>
+  One binary for the server, one for the agent, and an agent that cannot run remote commands.
+</p>
 
 <p align="center">
   <a href="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml"><img src="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/AxT-Team/ACAgent/releases"><img src="https://img.shields.io/github/v/release/AxT-Team/ACAgent?include_prereleases" alt="Release"></a>
+  <a href="https://github.com/AxT-Team/ACAgent/releases"><img src="https://img.shields.io/github/v/release/AxT-Team/ACAgent?include_prereleases&label=release" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/AxT-Team/ACAgent" alt="License"></a>
+  <img src="https://img.shields.io/github/go-mod/go-version/AxT-Team/ACAgent?logo=go&logoColor=white" alt="Go">
+  <img src="https://img.shields.io/badge/storage-SQLite-003B57?logo=sqlite&logoColor=white" alt="SQLite">
 </p>
 
-ACAgent puts host monitoring (CPU, memory, disk, network, load) and uptime monitoring (HTTP, TCP, Ping, DNS,
-TLS certificates, heartbeats) in one dashboard. The server is a single binary with the web UI and SQLite built in;
-the agent is a single binary that only makes outbound connections.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/DEPLOY.md">Deployment</a> ·
+  <a href="docs/SECURITY.md">Security model</a> ·
+  <a href="docs/PLUGINS.md">Plugins</a> ·
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-**The agent cannot execute anything remotely**: there are no remote commands, no terminal, no file manager and no
-remote upgrades. Even if the dashboard is compromised, it cannot be used to run code on any host.
+<br>
 
-> The dashboard UI is available in English and Simplified Chinese. The detailed documentation under `docs/` is
-> currently in Simplified Chinese.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/hero-en-US-dark.webp">
+  <img src="docs/assets/screenshots/hero-en-US-light.webp" alt="ACAgent dashboard on desktop and mobile">
+</picture>
+
+<br>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>Lightweight</h3>
+      The agent targets under 20 MB of memory and has no CGO. The server is one Go binary with the web UI and
+      SQLite built in, so there is no database or runtime to install.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Secure by design</h3>
+      The agent only dials out and has no remote commands, terminal, file manager or remote upgrade. A compromised
+      dashboard cannot run code on your hosts.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Extensible</h3>
+      Community plugins add new metrics and pages. A plugin runs on a host only after its administrator runs
+      <code>acagent plugin trust &lt;sha256&gt;</code> there.
+    </td>
+  </tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph host["Each host"]
+    plugin["Plugins<br/>run after local trust"] -- "stdout JSON" --> agent["acagent<br/>outbound only"]
+  end
+  agent -- "WSS + Protobuf · 443" --> server
+  subgraph srv["acserver · single binary"]
+    server["API · uptime checks · alert engine"] --> db[("SQLite")]
+  end
+  server --> ui["Dashboard"]
+  server --> status["Public status pages"]
+  server --> notify["Telegram · Email · Webhook"]
+```
+
+| | |
+| --- | --- |
+| **Transport** | One WSS connection with Protobuf frames; works behind CDNs and reverse proxies |
+| **Reporting** | Every 5 s by default, every second while a host's detail page is open |
+| **Offline buffering** | The agent buffers data while disconnected and resends it; the server deduplicates by sequence number |
+| **Storage** | SQLite in WAL mode; raw metrics are rolled up into per-minute data, retention is set in the dashboard |
+| **Platforms** | Linux, Windows, macOS, FreeBSD; Docker image for amd64, arm64 and arm/v7 |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/host-en-US-dark.webp">
+        <img src="docs/assets/screenshots/host-en-US-light.webp" alt="Host detail">
+      </picture>
+      <p align="center"><b>Host detail</b> · live CPU, memory, disk and network history</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/monitors-en-US-dark.webp">
+        <img src="docs/assets/screenshots/monitors-en-US-light.webp" alt="Uptime monitors">
+      </picture>
+      <p align="center"><b>Uptime</b> · HTTP, TCP, Ping, DNS, TLS and heartbeats</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/status-en-US-dark.webp">
+        <img src="docs/assets/screenshots/status-en-US-light.webp" alt="Public status page">
+      </picture>
+      <p align="center"><b>Status pages</b> · one per group, custom domain and theme</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/plugins-en-US-dark.webp">
+        <img src="docs/assets/screenshots/plugins-en-US-light.webp" alt="Plugin store">
+      </picture>
+      <p align="center"><b>Plugins</b> · install from the store, trust on the host</p>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
-**Host monitoring**
+### Host monitoring
 
 - CPU, load, memory and swap, usage and IO per mount point, network throughput and totals, TCP / UDP connection
   counts, process count, uptime, temperatures
-- Reports every 5 seconds by default; switches to once per second while a host's detail page is open
-- Targets under 20 MB of resident memory, no CGO, runs as a non-root user in a systemd sandbox on Linux
+- Runs as a non-root user in a systemd sandbox on Linux
 
-**Uptime monitoring**
+### Uptime monitoring and status pages
 
 - HTTP(S) (status code, keyword), TCP, ICMP Ping, DNS, TLS certificate expiry, push heartbeats
 - Checks run on the server or on a chosen agent, to reach private networks or test from a specific region
 - A monitor is marked down only after the configured number of consecutive failures
-- Public status pages: one per group, each can use its own domain; 9 built-in themes, plus custom CSS, HTML and
-  JavaScript (run in a sandbox)
+- One public status page per group, each with its own domain; 9 built-in themes, plus custom CSS, HTML and
+  JavaScript run in a sandbox
 
-**Deep monitoring (optional, off by default)**
+### Deep monitoring (off by default)
 
-- File statistics: directory size, file count, growth rate and largest files; reads metadata only, and only in
+- File statistics: directory size, file count, growth rate and largest files; metadata only, and only in
   directories allowed on the host
-- Process monitoring: builds a baseline automatically and records new programs, programs started from temporary
-  directories, programs whose executable was deleted, and processes with sustained high usage
-- Can only be enabled on the host itself; the server cannot enable it or widen its scope
+- Process monitoring: learns a baseline and records new programs, programs started from temporary directories,
+  programs whose executable was deleted, and processes with sustained high usage
+- Enabled only on the host itself; the server cannot turn it on or widen its scope
 
-**Alerts and notifications**
+### Alerts
 
 - Host offline, CPU / memory / disk / load thresholds, monitor down and recovered, certificate expiring, file
   limits exceeded, suspicious processes, process high usage
 - Rules apply to everything or to a single host / monitor, and fire once the condition has held for a set time
-- Telegram, email (SMTP), webhook (optional HMAC signature), with automatic retries
+- Telegram, email (SMTP) and webhook (optional HMAC signature), with automatic retries
 
-**Plugins**
+### Plugins
 
-- Community plugins add new metrics (for example Docker containers or API usage). Install them from the plugin
-  store in the dashboard; each plugin can have its own page
-- The dashboard can only deliver a plugin package to a host. A plugin is identified by the SHA-256 of its package
-  and runs only after the host administrator runs `acagent plugin trust <sha256>` on that host
-- Plugin pages run in a sandbox: they can read monitoring data, but cannot change anything in the dashboard and
-  cannot read credentials, API keys or account information
+- Install community plugins from the store in the dashboard; each plugin can add its own page
+- The dashboard only delivers the package. A plugin is identified by the SHA-256 of its package and runs only
+  after the host administrator trusts it on that host
+- Plugin pages run in a sandbox: they can read monitoring data, but cannot change anything and cannot read
+  credentials, API keys or account information
 
-**Dashboard**
+### Dashboard
 
-- Two roles, administrator and read-only member; API keys inherit their creator's role
-- Data retention is adjustable in the dashboard, with manual cleanup and database compaction
-- Works on desktop and mobile, with light and dark themes
-- English and Simplified Chinese interface; alert notifications can use either language
-
-**Transport**
-
-- A single WSS connection carrying Protobuf binary frames; the agent only needs outbound access to port 443
-- Works behind CDNs and reverse proxies; multiple endpoints with latency-based selection and automatic failover
-- Data is buffered locally while disconnected and resent on reconnect; the server deduplicates by sequence number
+- Administrator and read-only roles; API keys inherit their creator's role
+- Adjustable data retention, manual cleanup and database compaction
+- Desktop and mobile layouts, light and dark themes, English and 简体中文
 
 ## Quick start
 

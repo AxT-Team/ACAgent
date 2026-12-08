@@ -3219,6 +3219,15 @@ a.sv-row:hover {
   opacity: 1;
 }
 
+.pm-event-row > .lrow-meta {
+  min-width: 0;
+}
+
+.pm-event-row > .lrow-meta > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .pm-host-row {
   grid-template-columns: minmax(0, 1.6fr) 80px 150px minmax(140px, auto);
 }

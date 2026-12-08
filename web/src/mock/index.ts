@@ -3,7 +3,9 @@
 import pluginSdkJs from "../../../internal/server/api/plugin-sdk.js?raw";
 import pluginUICss from "../../../internal/server/api/plugin-ui.css?raw";
 import { ApiError } from "../api/client";
+import { lang } from "../i18n";
 import { NOT_HANDLED, deepCounts, deepRoute } from "./deep";
+import { toEnglish } from "./en";
 import { channelKinds, getDefaultTheme, groupThemes, setDefaultTheme } from "./extras";
 import type {
   Agent,
@@ -1565,7 +1567,8 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
   if (mockRole === "viewer" && method !== "GET" && !viewerWrites.some((re) => re.test(`${method} ${p}`))) {
     throw new ApiError(403, "只读账户不能执行此操作，需要管理员权限");
   }
-  return clone(route(method, path, body)) as T;
+  const res = clone(route(method, path, body)) as T;
+  return lang === "en-US" ? toEnglish(res) : res;
 }
 
 export interface LiveEvent {

@@ -353,7 +353,9 @@ function EventRow({ event: e, host, onHandle, onAllow }: EventRowProps) {
       </div>
       <div className="lrow-meta hide-md">
         {suspicious ? <div>{e.active ? t("运行中") : t("已退出")}</div> : <div>{t("峰值 {0}", value)}</div>}
-        <div className="muted">{e.handled_at ? t("已处理") : meta.desc}</div>
+        <div className="muted" title={e.handled_at ? undefined : meta.desc}>
+          {e.handled_at ? t("已处理") : meta.desc}
+        </div>
       </div>
       <div className="lrow-meta">
         <div>{ago(e.first_seen)}</div>
