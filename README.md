@@ -7,68 +7,80 @@
 
 <h1 align="center">ACAgent</h1>
 
-<p align="center">轻量、自托管的服务器探针与可用性监控</p>
+<p align="center">Lightweight, self-hosted server monitoring and uptime checks</p>
+
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
   <a href="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml"><img src="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/AxT-Team/ACAgent/releases"><img src="https://img.shields.io/github/v/release/AxT-Team/ACAgent?include_prereleases" alt="Release"></a>
 </p>
 
-ACAgent 把主机监控（CPU、内存、磁盘、网络、负载）和可用性监控（HTTP、TCP、Ping、DNS、TLS 证书、心跳）
-放在同一个面板里。Server 是一个内嵌前端和 SQLite 的单文件程序，Agent 是一个只做出站连接的单文件程序。
+ACAgent puts host monitoring (CPU, memory, disk, network, load) and uptime monitoring (HTTP, TCP, Ping, DNS,
+TLS certificates, heartbeats) in one dashboard. The server is a single binary with the web UI and SQLite built in;
+the agent is a single binary that only makes outbound connections.
 
-**Agent 没有远程执行能力**：没有远程命令、终端、文件管理和远程升级。即使面板被攻破，
-也无法借它在任何一台主机上执行代码。
+**The agent cannot execute anything remotely**: there are no remote commands, no terminal, no file manager and no
+remote upgrades. Even if the dashboard is compromised, it cannot be used to run code on any host.
 
-## 特性
+> The dashboard UI and the detailed documentation under `docs/` are currently available in Simplified Chinese.
 
-**主机监控**
+## Features
 
-- CPU、负载、内存与 Swap、各挂载点用量与 IO、网络速率与累计流量、TCP / UDP 连接数、进程数、在线时长、温度
-- 默认每 5 秒上报；打开主机详情页时临时提速到每秒一次
-- Agent 常驻内存目标低于 20 MB，无 CGO，Linux 上以非 root 的 systemd 沙箱运行
+**Host monitoring**
 
-**可用性监控**
+- CPU, load, memory and swap, usage and IO per mount point, network throughput and totals, TCP / UDP connection
+  counts, process count, uptime, temperatures
+- Reports every 5 seconds by default; switches to once per second while a host's detail page is open
+- Targets under 20 MB of resident memory, no CGO, runs as a non-root user in a systemd sandbox on Linux
 
-- HTTP(S)（状态码、关键字）、TCP、ICMP Ping、DNS、TLS 证书到期、Push 心跳
-- 可由 Server 执行，也可指派给某台 Agent 执行，用来探测内网或从特定地区访问
-- 连续失败达到重试次数才判定故障
-- 公开状态页：每个分组一个，可绑定独立域名；9 套预设主题，支持自定义 CSS、HTML 和 JavaScript（在沙箱中运行）
+**Uptime monitoring**
 
-**深入监控（可选，默认关闭）**
+- HTTP(S) (status code, keyword), TCP, ICMP Ping, DNS, TLS certificate expiry, push heartbeats
+- Checks run on the server or on a chosen agent, to reach private networks or test from a specific region
+- A monitor is marked down only after the configured number of consecutive failures
+- Public status pages: one per group, each can use its own domain; 9 built-in themes, plus custom CSS, HTML and
+  JavaScript (run in a sandbox)
 
-- 文件统计：目录大小、文件数、增长速度和最大的文件，只读元数据，只能统计主机本地允许的目录
-- 进程监控：自动建立白名单，记录新程序、从临时目录运行的程序、可执行文件已删除的程序和持续高占用的进程
-- 只能在主机本地开启，Server 无法替主机开启或扩大范围
+**Deep monitoring (optional, off by default)**
 
-**告警与通知**
+- File statistics: directory size, file count, growth rate and largest files; reads metadata only, and only in
+  directories allowed on the host
+- Process monitoring: builds a baseline automatically and records new programs, programs started from temporary
+  directories, programs whose executable was deleted, and processes with sustained high usage
+- Can only be enabled on the host itself; the server cannot enable it or widen its scope
 
-- 主机离线、CPU / 内存 / 磁盘 / 负载阈值、监控故障与恢复、证书将过期、文件超限、可疑进程、进程高占用
-- 规则可作用于全部或单个主机 / 监控，条件持续满足一段时间才触发
-- Telegram、邮件（SMTP）、Webhook（可选 HMAC 签名），发送失败自动重试
+**Alerts and notifications**
 
-**插件**
+- Host offline, CPU / memory / disk / load thresholds, monitor down and recovered, certificate expiring, file
+  limits exceeded, suspicious processes, process high usage
+- Rules apply to everything or to a single host / monitor, and fire once the condition has held for a set time
+- Telegram, email (SMTP), webhook (optional HMAC signature), with automatic retries
 
-- 社区插件扩展监控项目（例如 Docker 容器、接口用量），在面板的插件商店安装，每个插件可以有自己的页面
-- 面板只能把插件包发给主机；插件按内容的 SHA-256 标识，必须由主机管理员在本机执行
-  `acagent plugin trust <sha256>` 后才会运行
-- 插件页面在沙箱中运行，只能读取监控数据，不能修改面板，也读不到凭据、API Key 和账户信息
+**Plugins**
 
-**面板**
+- Community plugins add new metrics (for example Docker containers or API usage). Install them from the plugin
+  store in the dashboard; each plugin can have its own page
+- The dashboard can only deliver a plugin package to a host. A plugin is identified by the SHA-256 of its package
+  and runs only after the host administrator runs `acagent plugin trust <sha256>` on that host
+- Plugin pages run in a sandbox: they can read monitoring data, but cannot change anything in the dashboard and
+  cannot read credentials, API keys or account information
 
-- 管理员和只读成员两种权限组，API Key 继承创建者的权限
-- 数据保留时长可在面板里调整，可手动清理过期数据和压缩数据库
-- 桌面和手机都可使用，支持明暗两种配色
+**Dashboard**
 
-**传输**
+- Two roles, administrator and read-only member; API keys inherit their creator's role
+- Data retention is adjustable in the dashboard, with manual cleanup and database compaction
+- Works on desktop and mobile, with light and dark themes
 
-- 一条 WSS 长连接加 Protobuf 二进制帧，Agent 只需要出站访问 443 端口
-- 兼容 CDN 和反向代理；可配置多个入口，按延迟择优，故障时自动切换
-- 断线期间本地缓存，重连后补发，Server 按序号去重
+**Transport**
 
-## 快速开始
+- A single WSS connection carrying Protobuf binary frames; the agent only needs outbound access to port 443
+- Works behind CDNs and reverse proxies; multiple endpoints with latency-based selection and automatic failover
+- Data is buffered locally while disconnected and resent on reconnect; the server deduplicates by sequence number
 
-### 1. 部署 Server
+## Quick start
+
+### 1. Run the server
 
 **Docker**
 
@@ -77,30 +89,30 @@ docker run -d --name acserver --restart unless-stopped \
   -p 8080:8080 -v acserver-data:/data \
   ghcr.io/axt-team/acserver:latest
 
-docker logs acserver   # 首次启动时打印随机生成的 admin 密码
+docker logs acserver   # prints the generated admin password on first start
 ```
 
-也可以用 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)：`docker compose -f deploy/docker-compose.yml up -d`。
+Or use [`deploy/docker-compose.yml`](deploy/docker-compose.yml): `docker compose -f deploy/docker-compose.yml up -d`.
 
-**二进制**
+**Binary**
 
-从 [Releases](https://github.com/AxT-Team/ACAgent/releases) 下载 `acserver_<版本>_linux_<架构>.tar.gz`：
+Download `acserver_<version>_linux_<arch>.tar.gz` from [Releases](https://github.com/AxT-Team/ACAgent/releases):
 
 ```bash
 tar xzf acserver_*_linux_amd64.tar.gz && cd acserver_*_linux_amd64
 sudo install -m 0755 acserver /usr/local/bin/acserver
 sudo install -d /etc/acserver
-sudo cp config.example.yaml /etc/acserver/config.yaml   # 修改 public_url 和 admin.password
+sudo cp config.example.yaml /etc/acserver/config.yaml   # set public_url and admin.password
 sudo cp acserver.service /etc/systemd/system/
 sudo systemctl enable --now acserver
 ```
 
-Server 本身不处理 TLS。用 Caddy、Nginx 或 CDN 为它提供 HTTPS，然后打开面板登录。
-反向代理、CDN 和完整配置见 [部署指南](docs/DEPLOY.md)。
+The server does not terminate TLS. Put Caddy, Nginx or a CDN in front of it for HTTPS, then open the dashboard and
+sign in. See the [deployment guide](docs/DEPLOY.md) for reverse proxies, CDNs and the full configuration.
 
-### 2. 安装 Agent
+### 2. Install the agent
 
-在面板 **主机 → 添加主机** 生成安装命令，在目标服务器上执行：
+In the dashboard, go to **Hosts → Add host** to generate an install command, then run it on the target server:
 
 ```bash
 curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
@@ -108,34 +120,37 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
   --token aca_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-脚本会下载 Agent、校验 SHA-256、写入配置并启动 systemd 服务。升级时重新执行同一条命令，
-卸载时执行 `curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --uninstall`。
+The script downloads the agent, verifies its SHA-256, writes the configuration and starts the systemd service.
+Run the same command again to upgrade. To uninstall, run
+`curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --uninstall`.
 
-### 3. 配置告警
+### 3. Set up alerts
 
-在 **通知渠道** 添加 Telegram、邮件或 Webhook 并发送测试消息，然后在 **告警规则** 中关联渠道。
+Add a Telegram, email or webhook channel under **Notification channels** and send a test message, then attach the
+channel to rules under **Alert rules**.
 
-## 支持的平台
+## Supported platforms
 
-| 程序 | 平台 |
+| Program | Platforms |
 | --- | --- |
-| `acserver` | Linux（amd64、arm64、armv7、386）、Windows、macOS、FreeBSD；Docker 镜像支持 linux/amd64、arm64、arm/v7 |
-| `acagent` | 一键安装脚本支持 Linux（amd64、arm64、armv7、386）；Windows、macOS、FreeBSD 提供二进制，需手动运行 |
+| `acserver` | Linux (amd64, arm64, armv7, 386), Windows, macOS, FreeBSD; Docker image for linux/amd64, arm64, arm/v7 |
+| `acagent` | The install script supports Linux (amd64, arm64, armv7, 386); binaries for Windows, macOS and FreeBSD are run manually |
 
-每个 Release 都附带 `SHA256SUMS`。
+Every release includes `SHA256SUMS`.
 
-## 文档
+## Documentation
 
-| 文档 | 内容 |
+| Document | Contents |
 | --- | --- |
-| [部署指南](docs/DEPLOY.md) | Server 与 Agent 的安装、配置、反向代理、CDN、数据维护、备份与升级 |
-| [架构](docs/ARCHITECTURE.md) | 组件、数据流、存储、监控与告警的工作方式 |
-| [通信协议](docs/PROTOCOL.md) | Agent 与 Server 之间的消息与投递规则 |
-| [安全模型](docs/SECURITY.md) | 威胁模型、Agent 的约束、面板与状态页的防护 |
-| [插件](docs/PLUGINS.md) | 使用插件、信任模型、开发与发布插件 |
-| [参与开发](CONTRIBUTING.md) | 本地开发、构建与提交规范 |
+| [Deployment](docs/DEPLOY.md) | Installing and configuring the server and agent, reverse proxies, CDNs, data maintenance, backup and upgrades |
+| [Architecture](docs/ARCHITECTURE.md) | Components, data flow, storage, and how monitoring and alerting work |
+| [Protocol](docs/PROTOCOL.md) | Messages and delivery rules between the agent and the server |
+| [Security](docs/SECURITY.md) | Threat model, agent constraints, dashboard and status page protections |
+| [Plugins](docs/PLUGINS.md) | Using plugins, the trust model, writing and publishing plugins |
+| [Contributing](CONTRIBUTING.md) | Local development, builds and contribution guidelines |
 
-## 安全问题
+## Reporting security issues
 
-请不要在公开 Issue 中报告安全漏洞，使用 GitHub 的 [私密漏洞报告](https://github.com/AxT-Team/ACAgent/security/advisories/new)。
-详见 [安全模型](docs/SECURITY.md#10-漏洞报告)。
+Please do not report security vulnerabilities in public issues. Use GitHub's
+[private vulnerability reporting](https://github.com/AxT-Team/ACAgent/security/advisories/new) instead.
+See [Security](docs/SECURITY.md#10-漏洞报告) for details.
