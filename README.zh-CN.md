@@ -157,6 +157,7 @@ docker run -d --name acserver --restart unless-stopped \
   ghcr.io/axt-team/acserver:latest
 
 docker logs acserver   # 首次启动时打印随机生成的 admin 密码
+docker exec acserver acserver passwd admin   # 随时生成并打印新的随机密码
 ```
 
 也可以用 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)：`docker compose -f deploy/docker-compose.yml up -d`。
@@ -190,6 +191,14 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 脚本会下载 Agent、校验 SHA-256、写入配置并启动 systemd 服务。升级时重新执行同一条命令，
 卸载时执行 `curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --uninstall`。
 
+Windows 在同一个弹窗里把系统选为 Windows，在以管理员身份打开的 PowerShell 中执行生成的命令，Agent 会注册为 Windows 服务：
+
+```powershell
+& ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) `
+  -Endpoint 'wss://probe.example.com/agent/ws' `
+  -Token 'aca_xxxxxxxxxxxxxxxxxxxxxxxx'
+```
+
 ### 3. 配置告警
 
 在 **通知渠道** 添加 Telegram、邮件或 Webhook 并发送测试消息，然后在 **告警规则** 中关联渠道。
@@ -199,7 +208,7 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 | 程序 | 平台 |
 | --- | --- |
 | `acserver` | Linux（amd64、arm64、armv7、386）、Windows、macOS、FreeBSD；Docker 镜像支持 linux/amd64、arm64、arm/v7 |
-| `acagent` | 一键安装脚本支持 Linux（amd64、arm64、armv7、386）；Windows、macOS、FreeBSD 提供二进制，需手动运行 |
+| `acagent` | 一键安装脚本支持 Linux（amd64、arm64、armv7、386）和 Windows（amd64、arm64）；macOS、FreeBSD 提供二进制，需手动运行 |
 
 每个 Release 都附带 `SHA256SUMS`。
 

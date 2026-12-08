@@ -34,7 +34,7 @@ the agent service. Only trust plugins whose source you have checked.
 // administrator on the host.
 func pluginCommand(args []string) int {
 	fs := flag.NewFlagSet("plugin", flag.ContinueOnError)
-	configPath := fs.String("config", "/etc/acagent/config.yaml", "config file path")
+	configPath := fs.String("config", config.DefaultPath(), "config file path")
 	fs.Usage = func() { fmt.Fprint(os.Stderr, pluginUsage) }
 	if err := fs.Parse(args); err != nil {
 		return 2

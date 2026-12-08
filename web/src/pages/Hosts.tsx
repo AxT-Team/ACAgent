@@ -19,7 +19,7 @@ import { useToast } from "../components/feedback/Toast";
 import { HostCard } from "../components/HostCard";
 import { CopyBox } from "../components/ui/CopyBox";
 import { Empty } from "../components/ui/Empty";
-import { Field, Segmented } from "../components/ui/Field";
+import { Field, FieldBlock, Segmented, type SegmentOption } from "../components/ui/Field";
 import { Flag } from "../components/ui/Flag";
 import { OsIcon } from "../components/ui/Glyphs";
 import { ListGroup } from "../components/ui/ListGroup";
@@ -112,9 +112,7 @@ export function HostsPage() {
       <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">{t("主机")}</h1>
-          <p className="page-sub">
-            {tx("共 {0} 台，{1} 台在线", <b>{all.length}</b>, <b>{onlineCount}</b>)}
-          </p>
+          <p className="page-sub">{tx("共 {0} 台，{1} 台在线", <b>{all.length}</b>, <b>{onlineCount}</b>)}</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
@@ -144,7 +142,7 @@ export function HostsPage() {
           <Empty
             icon={<Server size={16} />}
             title={t("还没有接入主机")}
-            hint={t("添加后会生成一条安装命令，在目标服务器上以 root 执行即可。Agent 只主动外连，不需要开放端口。")}
+            hint={t("添加后会生成安装命令，Linux 和 Windows 都可以一键安装。Agent 只主动外连，不需要开放端口。")}
             action={
               <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
                 {t("添加主机")}
@@ -289,6 +287,7 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
   const toast = useToast();
   const [name, setName] = useState("");
   const [group, setGroup] = useState("");
+  const [os, setOs] = useState<InstallOs>("linux");
   const [creds, setCreds] = useState<AgentCredentials | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -297,6 +296,7 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
     setCreds(null);
     setName("");
     setGroup("");
+    setOs("linux");
     setError("");
     onClose();
   };
@@ -343,9 +343,12 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
       }
     >
       {creds ? (
-        <Credentials creds={creds} />
+        <Credentials creds={creds} os={os} />
       ) : (
         <div className="form">
+          <FieldBlock label={t("系统")} hint={installOsHint(os)} full>
+            <Segmented value={os} onChange={setOs} options={installOsOptions} fill />
+          </FieldBlock>
           <Field label={t("名称")} hint={t("在面板中显示，之后可以修改")}>
             <input
               className="input"
@@ -378,51 +381,92 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
 
 type CredTab = "install" | "manual";
 
-export function Credentials({ creds }: { creds: AgentCredentials }) {
-  const [tab, setTab] = useState<CredTab>("install");
+export type InstallOs = "linux" | "windows" | "other";
+
+const installOsOptions: SegmentOption<InstallOs>[] = [
+  { value: "linux", label: "Linux", icon: <OsIcon os="linux" platform="" size={14} /> },
+  { value: "windows", label: "Windows", icon: <OsIcon os="windows" platform="" size={14} /> },
+  { value: "other", label: "macOS / FreeBSD", icon: <OsIcon os="darwin" platform="" size={14} /> },
+];
+
+function installOsHint(os: InstallOs): string {
+  if (os === "windows") return t("Windows 10 / Server 2016 及以上，生成 PowerShell 安装命令");
+  if (os === "other") return t("没有安装脚本，生成配置文件后手动运行");
+  return t("amd64、arm64、armv7、386，需要 systemd");
+}
+
+// installOsOf maps the OS an agent reported to the installer to show.
+export function installOsOf(os: string): InstallOs {
+  if (os === "windows") return "windows";
+  if (os === "" || os === "linux") return "linux";
+  return "other";
+}
+
+export function Credentials({ creds, os = "linux" }: { creds: AgentCredentials; os?: InstallOs }) {
+  const [tab, setTab] = useState<CredTab>(os === "other" ? "manual" : "install");
   const [deepFiles, setDeepFiles] = useState(false);
   const [deepProcs, setDeepProcs] = useState(false);
-  const flags = [deepFiles && "--deep-files /var/log,/var/cache", deepProcs && "--deep-processes"].filter(Boolean);
-  const install = [creds.install, ...flags].join(" ");
+  const windows = os === "windows";
+  const flags = windows
+    ? [deepProcs && "-DeepProcesses"].filter(Boolean)
+    : [deepFiles && "--deep-files /var/log,/var/cache", deepProcs && "--deep-processes"].filter(Boolean);
+  const install = [windows ? creds.install_windows : creds.install, ...flags].join(" ");
+  const files = deepFiles && !windows;
   const deepYaml = [
-    (deepFiles || deepProcs) && "deep:",
-    deepFiles && "  files:\n    enabled: true\n    allow_paths:\n      - /var/log\n      - /var/cache",
+    (files || deepProcs) && "deep:",
+    files && "  files:\n    enabled: true\n    allow_paths:\n      - /var/log\n      - /var/cache",
     deepProcs && "  processes:\n    enabled: true",
   ]
     .filter(Boolean)
     .join("\n");
   const config = deepYaml ? `${creds.config}${deepYaml}\n` : creds.config;
+  const manualHint =
+    os === "windows"
+      ? t("写入 C:\\ProgramData\\acagent\\config.yaml 后重启 acagent 服务。")
+      : os === "other"
+        ? t("从 Release 下载对应平台的压缩包，把下面的内容保存为配置文件，然后运行 acagent -config <配置文件>。")
+        : t("写入 /etc/acagent/config.yaml 后重启 acagent 服务。");
   return (
     <div className="stack">
       <div className="notice">
         <KeyRound size={14} />
         <span>{t("Token 只显示这一次，关闭后无法再次查看。丢失可以在主机详情页重置。")}</span>
       </div>
-      <Segmented
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "install", label: t("一键安装") },
-          { value: "manual", label: t("手动配置") },
-        ]}
-      />
+      {os !== "other" && (
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "install", label: t("一键安装") },
+            { value: "manual", label: t("手动配置") },
+          ]}
+        />
+      )}
       {tab === "install" ? (
         <>
-          <p className="text-2 small">{t("在目标服务器上以 root 执行，会安装二进制、写入配置并注册 systemd 服务。")}</p>
-          <CopyBox text={install} prompt />
+          <p className="text-2 small">
+            {windows
+              ? t(
+                  "在目标服务器上以管理员身份打开 PowerShell 执行，会安装二进制、写入配置并注册为开机自启的 Windows 服务。",
+                )
+              : t("在目标服务器上以 root 执行，会安装二进制、写入配置并注册 systemd 服务。")}
+          </p>
+          <CopyBox text={install} prompt={windows ? "PS>" : "$"} />
         </>
       ) : (
         <>
-          <p className="text-2 small">{t("写入 /etc/acagent/config.yaml 后重启 acagent 服务。")}</p>
+          <p className="text-2 small">{manualHint}</p>
           <CopyBox text={config} />
         </>
       )}
-      <Switch
-        checked={deepFiles}
-        onChange={setDeepFiles}
-        label={t("开启文件统计")}
-        hint={t("允许统计 /var/log 和 /var/cache 的大小，只读取元数据")}
-      />
+      {!windows && (
+        <Switch
+          checked={deepFiles}
+          onChange={setDeepFiles}
+          label={t("开启文件统计")}
+          hint={t("允许统计 /var/log 和 /var/cache 的大小，只读取元数据")}
+        />
+      )}
       <Switch
         checked={deepProcs}
         onChange={setDeepProcs}

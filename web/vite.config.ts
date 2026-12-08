@@ -12,6 +12,7 @@ export default defineConfig({
     proxy: {
       "/api": { target: backend, ws: true, changeOrigin: false },
       "/install.sh": backend,
+      "/install.ps1": backend,
     },
   },
   build: {

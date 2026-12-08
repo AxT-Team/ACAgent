@@ -41,11 +41,13 @@ interface SegmentedProps<T extends string> {
   options: SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
+  /** stretch to the container width with equal-width segments */
+  fill?: boolean;
 }
 
-export function Segmented<T extends string>({ options, value, onChange }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ options, value, onChange, fill }: SegmentedProps<T>) {
   return (
-    <div className="segmented">
+    <div className={fill ? "segmented fill" : "segmented"}>
       {options.map((o) => (
         <button
           key={o.value}

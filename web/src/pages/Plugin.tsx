@@ -496,7 +496,7 @@ function HostsSection({ plugin }: { plugin: Plugin }) {
               <p>
                 {t("在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。")}
               </p>
-              <CopyBox text={trustCommand(plugin.id)} prompt />
+              <CopyBox text={trustCommand(plugin.id)} prompt="$" />
             </li>
             <li>
               <p>

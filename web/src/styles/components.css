@@ -309,6 +309,15 @@
     color 0.12s;
 }
 
+.segmented.fill {
+  display: flex;
+}
+
+.segmented.fill button {
+  flex: 1 0 auto;
+  justify-content: center;
+}
+
 .segmented button:hover {
   color: var(--text);
 }

@@ -36,12 +36,24 @@ type Plugins struct {
 	MaxPackageMB int    `yaml:"max_package_mb"`
 }
 
+// DefaultPath is where the installers write the config file.
+func DefaultPath() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(programData(), "acagent", "config.yaml")
+	}
+	return "/etc/acagent/config.yaml"
+}
+
+func programData() string {
+	if base := os.Getenv("ProgramData"); base != "" {
+		return base
+	}
+	return `C:\ProgramData`
+}
+
 func defaultPluginPaths() (dir, trustFile string) {
 	if runtime.GOOS == "windows" {
-		base := os.Getenv("ProgramData")
-		if base == "" {
-			base = `C:\ProgramData`
-		}
+		base := programData()
 		return filepath.Join(base, "acagent", "plugins"), filepath.Join(base, "acagent", "trusted-plugins")
 	}
 	return "/var/lib/acagent/plugins", "/etc/acagent/trusted-plugins"

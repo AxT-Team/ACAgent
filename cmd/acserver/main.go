@@ -37,7 +37,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage:\n  acserver [-config path]                     run the server\n")
-		fmt.Fprintf(os.Stderr, "  acserver [-config path] passwd <user> <pw>  create user or reset password\n\n")
+		fmt.Fprintf(os.Stderr, "  acserver [-config path] passwd <user> [pw]  create user or reset password, a random one if pw is omitted\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -74,8 +74,14 @@ func main() {
 }
 
 func passwd(cfg *config.Config, username, password string) error {
-	if username == "" || len(password) < 8 {
-		return errors.New("usage: passwd <user> <password>, password must be at least 8 characters")
+	if username == "" {
+		return errors.New("usage: passwd <user> [password]")
+	}
+	generated := password == ""
+	if generated {
+		password = auth.RandomToken(12)
+	} else if len(password) < 8 {
+		return errors.New("password must be at least 8 characters")
 	}
 	st, err := store.Open(cfg.DataDir)
 	if err != nil {
@@ -89,7 +95,11 @@ func passwd(cfg *config.Config, username, password string) error {
 	if err := st.DeleteUserSessions(ctx, username); err != nil {
 		return err
 	}
-	fmt.Println("password updated for", username)
+	if generated {
+		fmt.Printf("password for %s: %s\n", username, password)
+	} else {
+		fmt.Println("password updated for", username)
+	}
 	return nil
 }
 
@@ -181,8 +191,13 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 // ensureAdmin creates the first user on an empty database.
 func ensureAdmin(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) error {
 	n, err := st.CountUsers(ctx)
-	if err != nil || n > 0 {
+	if err != nil {
 		return err
+	}
+	if n > 0 {
+		// the database survived (e.g. a Docker volume), so no new password
+		log.Info("existing database, no initial password generated; reset one with: acserver passwd "+cfg.Admin.Username, "users", n)
+		return nil
 	}
 	password := cfg.Admin.Password
 	if password == "" {

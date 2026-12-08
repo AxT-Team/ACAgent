@@ -39,6 +39,8 @@ docker run -d --name acserver --restart unless-stopped \
 ```
 
 首次启动时数据库为空，acserver 创建管理员 `admin` 并把随机密码打印到日志：`docker logs acserver`。
+删除容器不会删除数据卷，重新创建的容器沿用原来的数据库，不会再生成密码。忘记密码时执行
+`docker exec acserver acserver passwd admin` 生成新密码；要从空库开始，先执行 `docker volume rm acserver-data`。
 
 `-p` 的格式是“宿主机端口:容器端口”。容器内默认监听 8080，只想换宿主机端口时改左边即可，例如
 `-p 3100:8080`。要改容器内的监听端口，设置环境变量 `ACSERVER_LISTEN`，并让右边与它一致，例如
@@ -88,12 +90,13 @@ sudo systemctl enable --now acserver
 ### 重置密码
 
 ```bash
-sudo acserver -config /etc/acserver/config.yaml passwd admin '新密码'
+sudo acserver passwd admin            # 生成随机密码并打印出来
+sudo acserver passwd admin '新密码'    # 或指定密码，至少 8 个字符
 # Docker
-docker exec acserver acserver -config /etc/acserver/config.yaml passwd admin '新密码'
+docker exec acserver acserver passwd admin
 ```
 
-密码至少 8 个字符。
+重置后该用户已登录的会话全部失效。用户不存在时会创建为管理员。
 
 ## 反向代理与 HTTPS
 
@@ -173,6 +176,34 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 
 重新执行安装命令即升级，已有配置里的 `deep:` 部分会保留。
 
+### 一键安装（Windows）
+
+在 **主机 → 添加主机** 里把系统选为 Windows，生成的命令在以管理员身份打开的 PowerShell 中执行（Windows 10 /
+Server 2016 及以上，amd64 或 arm64）：
+
+```powershell
+& ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) `
+  -Endpoint 'wss://probe.example.com/agent/ws' `
+  -Token 'aca_xxxxxxxxxxxxxxxxxxxxxxxx'
+```
+
+脚本会下载 `acagent-windows-<架构>.exe` 并校验 SHA-256，安装到 `C:\Program Files\ACAgent`，把配置写入
+`C:\ProgramData\acagent\config.yaml`，注册开机自启的 `acagent` 服务（失败后自动重启），并把安装目录加入系统
+`PATH`，之后可以直接执行 `acagent plugin trust <sha256>`。`C:\ProgramData\acagent` 只有 Administrators 和
+SYSTEM 能访问，日志写在其中的 `acagent.log`。服务以 LocalSystem 运行。
+
+| 参数 | 说明 |
+| --- | --- |
+| `-Endpoint <url>` | Agent 连接的地址，必填 |
+| `-Token <token>` | 面板生成的主机 token，必填 |
+| `-Download <url>` | 从其他地址下载二进制（目录地址，下面放 `acagent-windows-<架构>.exe`） |
+| `-DeepFiles 'C:\logs,D:\data'` | 开启文件统计，并允许统计这些目录 |
+| `-DeepProcesses` | 开启进程监控 |
+| `-DeepCmdline` | 进程监控同时上报命令行（自动脱敏） |
+| `-Uninstall` | 卸载 |
+
+重新执行安装命令即升级，已有配置里的 `deep:` 部分会保留。
+
 ### 手动安装
 
 ```bash
@@ -185,7 +216,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now acagent
 ```
 
-Windows、macOS 和 FreeBSD 没有安装脚本，解压后运行 `acagent -config <配置文件>`，
+macOS 和 FreeBSD 没有安装脚本，解压后运行 `acagent -config <配置文件>`，
 用系统自带的服务管理工具设为开机启动。
 
 ## Server 配置

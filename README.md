@@ -166,6 +166,7 @@ docker run -d --name acserver --restart unless-stopped \
   ghcr.io/axt-team/acserver:latest
 
 docker logs acserver   # prints the generated admin password on first start
+docker exec acserver acserver passwd admin   # prints a new random password at any time
 ```
 
 Or use [`deploy/docker-compose.yml`](deploy/docker-compose.yml): `docker compose -f deploy/docker-compose.yml up -d`.
@@ -200,6 +201,15 @@ The script downloads the agent, verifies its SHA-256, writes the configuration a
 Run the same command again to upgrade. To uninstall, run
 `curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --uninstall`.
 
+On Windows, choose **Windows** in the same dialog and run the generated command in PowerShell as Administrator. It
+installs the agent as a Windows service:
+
+```powershell
+& ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) `
+  -Endpoint 'wss://probe.example.com/agent/ws' `
+  -Token 'aca_xxxxxxxxxxxxxxxxxxxxxxxx'
+```
+
 ### 3. Set up alerts
 
 Add a Telegram, email or webhook channel under **Notification channels** and send a test message, then attach the
@@ -210,7 +220,7 @@ channel to rules under **Alert rules**.
 | Program | Platforms |
 | --- | --- |
 | `acserver` | Linux (amd64, arm64, armv7, 386), Windows, macOS, FreeBSD; Docker image for linux/amd64, arm64, arm/v7 |
-| `acagent` | The install script supports Linux (amd64, arm64, armv7, 386); binaries for Windows, macOS and FreeBSD are run manually |
+| `acagent` | Install scripts for Linux (amd64, arm64, armv7, 386) and Windows (amd64, arm64); binaries for macOS and FreeBSD are run manually |
 
 Every release includes `SHA256SUMS`.
 

@@ -51,6 +51,11 @@ for target in $TARGETS; do
 			sum "$OUT/acagent-linux-$arch"
 		fi
 
+		if [ "$os" = windows ] && [ "$prog" = acagent ]; then
+			cp "$stage/$name/acagent.exe" "$OUT/acagent-windows-$arch.exe"
+			sum "$OUT/acagent-windows-$arch.exe"
+		fi
+
 		if [ "$os" = windows ]; then
 			(cd "$stage" && zip -qr - "$name") >"$OUT/$name.zip"
 		else

@@ -23,6 +23,8 @@ type agentCredentials struct {
 	Token   string    `json:"token"`
 	Config  string    `json:"config"`
 	Install string    `json:"install"`
+	// InstallWindows is run in an elevated PowerShell.
+	InstallWindows string `json:"install_windows"`
 }
 
 var metricRanges = map[string]struct {
@@ -118,7 +120,9 @@ func (s *Server) credentials(r *http.Request, a *store.Agent, token string) agen
 	wsURL := strings.Replace(strings.Replace(base, "https://", "wss://", 1), "http://", "ws://", 1) + "/agent/ws"
 	cfg := fmt.Sprintf("server:\n  endpoints:\n    - %s\n  selection: auto\n  token: %s\n", wsURL, token)
 	install := fmt.Sprintf("curl -fsSL %s/install.sh | sudo bash -s -- --endpoint %s --token %s", base, wsURL, token)
-	return agentCredentials{Agent: s.view(a), Token: token, Config: cfg, Install: install}
+	installWindows := fmt.Sprintf("[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; "+
+		"& ([scriptblock]::Create((irm %s/install.ps1))) -Endpoint '%s' -Token '%s'", base, wsURL, token)
+	return agentCredentials{Agent: s.view(a), Token: token, Config: cfg, Install: install, InstallWindows: installWindows}
 }
 
 func (s *Server) patchAgent(w http.ResponseWriter, r *http.Request) {

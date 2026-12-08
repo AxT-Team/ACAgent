@@ -4,7 +4,8 @@ import { t } from "../../i18n";
 
 interface CopyBoxProps {
   text: string;
-  prompt?: boolean;
+  /** shell prompt shown before the text, e.g. "$" */
+  prompt?: string;
 }
 
 export function CopyBox({ text, prompt }: CopyBoxProps) {
@@ -22,7 +23,7 @@ export function CopyBox({ text, prompt }: CopyBoxProps) {
         {copied ? <Check size={13} /> : <Copy size={13} />}
         {copied ? t("已复制") : t("复制")}
       </button>
-      {prompt && <span className="prompt">$ </span>}
+      {prompt && <span className="prompt">{prompt} </span>}
       {text}
     </div>
   );

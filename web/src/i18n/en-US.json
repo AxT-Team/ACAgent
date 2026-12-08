@@ -404,7 +404,6 @@
   "搜索名称、分组、系统、IP…": "Search name, group, OS, IP…",
   "列表": "List",
   "卡片": "Cards",
-  "添加后会生成一条安装命令，在目标服务器上以 root 执行即可。Agent 只主动外连，不需要开放端口。": "An install command is generated after adding. Run it as root on the target server. The agent only connects outbound, so no ports need to be opened.",
   "没有匹配的主机": "No matching hosts",
   "换个关键字试试": "Try another keyword",
   "{0} 核": "{0} cores",
@@ -1054,5 +1053,12 @@
   "{0}（{1}）": "{0} ({1})",
   "（{0}）": " ({0})",
   "{0}，{1}": "{0}, {1}",
-  "ID（sha256）": "ID (sha256)"
+  "ID（sha256）": "ID (sha256)",
+  "添加后会生成安装命令，Linux 和 Windows 都可以一键安装。Agent 只主动外连，不需要开放端口。": "You get an install command after adding the host; Linux and Windows install with one command. The agent only connects out, so no port needs to be opened.",
+  "Windows 10 / Server 2016 及以上，生成 PowerShell 安装命令": "Windows 10 / Server 2016 or later; generates a PowerShell install command",
+  "没有安装脚本，生成配置文件后手动运行": "No install script; generates a config file to run the agent manually",
+  "amd64、arm64、armv7、386，需要 systemd": "amd64, arm64, armv7 and 386; requires systemd",
+  "写入 C:\\ProgramData\\acagent\\config.yaml 后重启 acagent 服务。": "Write this to C:\\ProgramData\\acagent\\config.yaml, then restart the acagent service.",
+  "从 Release 下载对应平台的压缩包，把下面的内容保存为配置文件，然后运行 acagent -config <配置文件>。": "Download the archive for your platform from Releases, save the following as the config file, then run acagent -config <config file>.",
+  "在目标服务器上以管理员身份打开 PowerShell 执行，会安装二进制、写入配置并注册为开机自启的 Windows 服务。": "Run this on the target server in PowerShell as Administrator. It installs the binary, writes the config and registers a Windows service that starts on boot."
 }

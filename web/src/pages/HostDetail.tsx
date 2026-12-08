@@ -29,7 +29,7 @@ import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
 import { fileStateKind, filesSnippet, processesSnippet } from "../lib/deep";
 import { ago, bytes, dateTime, duration, pct, rate, splitRate } from "../lib/format";
-import { Credentials } from "./Hosts";
+import { Credentials, installOsOf } from "./Hosts";
 import { t } from "../i18n";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d";
@@ -149,8 +149,9 @@ export function HostDetailPage() {
   const remove = async () => {
     const ok = await confirm({
       title: t("删除 {0}", a.name),
-      message:
-        t("主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。"),
+      message: t(
+        "主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。",
+      ),
       confirm: t("删除"),
       danger: true,
     });
@@ -372,7 +373,7 @@ export function HostDetailPage() {
         />
       )}
       <Modal open={creds !== null} crumb={a.name} title={t("新的安装凭据")} onClose={() => setCreds(null)}>
-        {creds && <Credentials creds={creds} />}
+        {creds && <Credentials creds={creds} os={installOsOf(a.host_info?.os ?? "")} />}
       </Modal>
     </div>
   );
@@ -451,7 +452,9 @@ function DeepSection({ agent }: { agent: Agent }) {
             <dt>{t("白名单")}</dt>
             <dd>
               {t("{0} 条", proc?.rules ?? 0)}
-              {proc?.baseline_at ? <span className="muted"> {t("· {0} 建立快照", dateTime(proc.baseline_at))}</span> : null}
+              {proc?.baseline_at ? (
+                <span className="muted"> {t("· {0} 建立快照", dateTime(proc.baseline_at))}</span>
+              ) : null}
             </dd>
             <dt>{t("命令行")}</dt>
             <dd>{features?.process_cmdline ? t("上报，已脱敏") : <span className="muted">{t("不上报")}</span>}</dd>
