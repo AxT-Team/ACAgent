@@ -67,3 +67,19 @@ func TestTrustedProxies(t *testing.T) {
 		t.Error("an invalid entry must be rejected")
 	}
 }
+
+func TestEnvOverrides(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	if err := os.WriteFile(path, []byte("listen: \":8080\"\ndata_dir: /data\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ACSERVER_LISTEN", ":3100")
+	t.Setenv("ACSERVER_PUBLIC_URL", "https://probe.example.com")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Listen != ":3100" || cfg.DataDir != "/data" || cfg.PublicURL != "https://probe.example.com" {
+		t.Errorf("got listen=%q data_dir=%q public_url=%q", cfg.Listen, cfg.DataDir, cfg.PublicURL)
+	}
+}

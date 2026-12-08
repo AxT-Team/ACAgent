@@ -93,11 +93,26 @@ func Load(path string) (*Config, error) {
 	} else if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
+	cfg.applyEnv()
 	cfg.applyDefaults()
 	if err := cfg.setTrustedProxies(); err != nil {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// applyEnv lets ACSERVER_LISTEN, ACSERVER_DATA_DIR and ACSERVER_PUBLIC_URL
+// override the file, so a container can change them without its own config.
+func (c *Config) applyEnv() {
+	for name, field := range map[string]*string{
+		"ACSERVER_LISTEN":     &c.Listen,
+		"ACSERVER_DATA_DIR":   &c.DataDir,
+		"ACSERVER_PUBLIC_URL": &c.PublicURL,
+	} {
+		if v := os.Getenv(name); v != "" {
+			*field = v
+		}
+	}
 }
 
 func (c *Config) setTrustedProxies() error {

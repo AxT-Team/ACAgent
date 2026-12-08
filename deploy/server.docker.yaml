@@ -1,5 +1,6 @@
 # Default config baked into the Docker image.
 # Mount your own file at /etc/acserver/config.yaml to override it.
+# ACSERVER_LISTEN, ACSERVER_DATA_DIR and ACSERVER_PUBLIC_URL override the values below.
 listen: ":8080"
 data_dir: "/data"
 # Public URL used when generating agent install commands.

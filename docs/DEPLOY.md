@@ -40,8 +40,20 @@ docker run -d --name acserver --restart unless-stopped \
 
 首次启动时数据库为空，acserver 创建管理员 `admin` 并把随机密码打印到日志：`docker logs acserver`。
 
+`-p` 的格式是“宿主机端口:容器端口”。容器内默认监听 8080，只想换宿主机端口时改左边即可，例如
+`-p 3100:8080`。要改容器内的监听端口，设置环境变量 `ACSERVER_LISTEN`，并让右边与它一致，例如
+`-e ACSERVER_LISTEN=:3100 -p 3100:3100`。
+
+| 环境变量 | 对应配置项 |
+| --- | --- |
+| `ACSERVER_LISTEN` | `listen` |
+| `ACSERVER_DATA_DIR` | `data_dir` |
+| `ACSERVER_PUBLIC_URL` | `public_url` |
+
+环境变量优先于配置文件，二进制部署同样适用。
+
 镜像内置的配置是 [`deploy/server.docker.yaml`](../deploy/server.docker.yaml)。要自定义，挂载自己的文件到
-`/etc/acserver/config.yaml`，并保持 `listen: ":8080"` 和 `data_dir: "/data"`：
+`/etc/acserver/config.yaml`，并保持 `data_dir: "/data"`：
 
 ```bash
 -v /opt/acserver/config.yaml:/etc/acserver/config.yaml:ro

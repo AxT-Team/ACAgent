@@ -5,11 +5,17 @@ services:
     image: ghcr.io/axt-team/acserver:latest
     container_name: acserver
     restart: unless-stopped
+    # "host port:container port". To use another host port change only the
+    # left side, e.g. "3100:8080". To change the port inside the container,
+    # set ACSERVER_LISTEN and keep the right side the same, e.g. ":3100" with "3100:3100".
     ports:
       - "8080:8080"
+    # environment:
+    #   ACSERVER_LISTEN: ":8080"
+    #   ACSERVER_PUBLIC_URL: "https://probe.example.com"
     volumes:
       - acserver-data:/data
-      # your own config; keep listen ":8080" and data_dir "/data"
+      # your own config; keep data_dir "/data"
       # - ./config.yaml:/etc/acserver/config.yaml:ro
 
 volumes:
