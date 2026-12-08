@@ -11,8 +11,7 @@ import { Card } from "../components/ui/Card";
 import { CheckList } from "../components/ui/CheckList";
 import { CopyBox } from "../components/ui/CopyBox";
 import { Empty } from "../components/ui/Empty";
-import { Section } from "../components/ui/Section";
-import { Switch } from "../components/ui/Switch";
+import { Segmented } from "../components/ui/Field";
 import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
@@ -84,22 +83,48 @@ export function PluginPage() {
 // sent, how its hosts are doing, and uninstalling it.
 export function PluginSettingsPage() {
   const { name } = useParams();
-  const { plugins, loading } = usePlugins();
+  const { plugins, loading, reload } = usePlugins();
   const { isAdmin } = useAuth();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const navigate = useNavigate();
   const plugin = plugins.find((p) => p.name === name);
 
   if (!plugin) {
     return loading ? null : <Navigate to="/plugins" replace />;
   }
 
+  const remove = async () => {
+    const ok = await confirm({
+      title: `卸载 ${plugin.title}`,
+      message: plugin.panel_only
+        ? "面板会删除这个插件包和它的页面。"
+        : "面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。",
+      confirm: "卸载",
+      danger: true,
+    });
+    if (!ok) {
+      return;
+    }
+    await api.del(`/api/plugins/${plugin.id}`);
+    await reload();
+    toast(`已卸载 ${plugin.title}`);
+    navigate("/plugins");
+  };
+
+  const targets = plugin.enabled ? plugin.targets : [];
+  const running = targets.filter((t) => targetState(t) === "running").length;
+  const waiting = targets.filter((t) => t.state === "untrusted").length;
+  const latest = targets.reduce((ts, t) => Math.max(ts, t.report?.ts ?? 0), 0);
+
   return (
-    <div className="page">
+    <div className="page pc-page">
       <div className="page-head page-head-row">
-        <div className="ps-head">
-          <span className="plugin-icon ps-icon">
+        <div className="pc-head">
+          <span className="plugin-icon pc-icon">
             <Puzzle size={18} />
           </span>
-          <div style={{ minWidth: 0 }}>
+          <div className="pc-head-text">
             <h1 className="page-title">
               {plugin.title} <span className="plugin-version">{plugin.version}</span>
             </h1>
@@ -119,6 +144,17 @@ export function PluginSettingsPage() {
               <ExternalLink size={14} />
             </a>
           )}
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn-icon pc-remove"
+              onClick={() => void remove()}
+              data-tip="卸载插件"
+              aria-label="卸载插件"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
           <Link className="btn" to={pluginPath(plugin)}>
             <AppWindow size={14} />
             插件页面
@@ -126,34 +162,92 @@ export function PluginSettingsPage() {
         </div>
       </div>
 
-      <div className="notice plugin-risk">
-        <ShieldAlert size={14} />
-        <span className="plugin-risk-text">
-          <b>第三方插件，ACAgent 官方不审核</b>
+      <section className="pc-summary" aria-label="插件概况">
+        {!plugin.panel_only && (
+          <div className="pc-stats">
+            <div className="pc-stat">
+              <div className="pc-stat-label">运行方式</div>
+              <div className="pc-stat-value text">{plugin.mode === "daemon" ? "常驻进程" : `每 ${plugin.interval_s} 秒`}</div>
+              <div className="pc-stat-foot">
+                {plugin.mode === "daemon" ? "持续运行，逐行上报" : "定时运行一次并上报"}
+              </div>
+            </div>
+            <div className="pc-stat">
+              <div className="pc-stat-label">下发范围</div>
+              <div className="pc-stat-value">
+                {targets.length}
+                <span className="pc-stat-unit">台</span>
+              </div>
+              <div className="pc-stat-foot">
+                {!plugin.enabled ? "还没有下发" : plugin.all_agents ? "全部主机，含以后新增" : "指定的主机"}
+              </div>
+            </div>
+            <div className="pc-stat">
+              <div className="pc-stat-label">运行中</div>
+              <div className="pc-stat-value" style={running > 0 ? { color: "var(--green)" } : undefined}>
+                {running}
+                <span className="pc-stat-unit">/ {targets.length}</span>
+              </div>
+              <div className="pc-stat-foot">{latest ? `最近上报 ${ago(latest)}` : "还没有上报"}</div>
+            </div>
+            <div className="pc-stat">
+              <div className="pc-stat-label">待信任</div>
+              <div className="pc-stat-value" style={waiting > 0 ? { color: "var(--amber)" } : undefined}>
+                {waiting}
+                <span className="pc-stat-unit">台</span>
+              </div>
+              <div className="pc-stat-foot">{waiting > 0 ? "要在主机本机执行信任命令" : "没有主机在等待"}</div>
+            </div>
+          </div>
+        )}
+        <dl className={`pc-meta ${plugin.panel_only ? "bare" : ""}`}>
+          <div className="id">
+            <dt>ID（sha256）</dt>
+            <dd className="mono">{plugin.id}</dd>
+          </div>
+          <div>
+            <dt>名称</dt>
+            <dd className="mono">{plugin.name}</dd>
+          </div>
+          <div>
+            <dt>作者（未验证）</dt>
+            <dd>{plugin.author || "未填写"}</dd>
+          </div>
+          {plugin.panel_only && (
+            <div>
+              <dt>运行方式</dt>
+              <dd>只有页面，不在主机上运行</dd>
+            </div>
+          )}
+          <div>
+            <dt>大小</dt>
+            <dd>{bytes(plugin.size)}</dd>
+          </div>
+          <div>
+            <dt>安装时间</dt>
+            <dd>{dateTime(plugin.installed_at)}</dd>
+          </div>
+          <div className="src">
+            <dt>来源</dt>
+            <dd className="mono">{plugin.source === "upload" ? "手动上传" : plugin.source}</dd>
+          </div>
+        </dl>
+        <div className="pc-risk">
+          <ShieldAlert size={14} />
           <span>
-            作者“{plugin.author || "未填写"}”由插件自己填写，未经验证。
+            第三方插件，ACAgent 官方不审核，作者由插件自己填写。
             {!plugin.panel_only && "它在主机上以 Agent 服务的权限运行。"}
             {plugin.has_page && "它的页面可以读取面板里的监控数据并联网。"}
           </span>
-        </span>
-      </div>
-
-      <div className="st-layout ps-layout">
-        <div className="st-main">
-          {plugin.panel_only ? (
-            <PackageSection plugin={plugin} />
-          ) : (
-            <>
-              {isAdmin && <ManageSection key={plugin.id} plugin={plugin} />}
-              <HostsSection plugin={plugin} />
-            </>
-          )}
         </div>
-        <aside className="st-side">
-          {!plugin.panel_only && <PackageSection plugin={plugin} />}
-          {isAdmin && <RemoveSection plugin={plugin} />}
-        </aside>
-      </div>
+      </section>
+
+      {!plugin.panel_only && (
+        <div className={`pc-grid ${isAdmin ? "" : "solo"}`}>
+          {isAdmin && <ManageSection key={plugin.id} plugin={plugin} />}
+          <HostsSection plugin={plugin} />
+        </div>
+      )}
     </div>
   );
 }
@@ -344,115 +438,82 @@ function HostsSection({ plugin }: { plugin: Plugin }) {
   const targets = plugin.enabled ? plugin.targets : [];
   const waiting = targets.filter((t) => t.state === "untrusted").length;
   const off = targets.some((t) => targetState(t) === "disabled");
-  const running = targets.filter((t) => targetState(t) === "running").length;
   return (
-    <>
-      {(waiting > 0 || off) && (
-        <Section
-          title="在主机上信任"
-          className="ps-trust"
-          note="面板只能把插件包发给主机，不能让它运行。每台主机都要由管理员在本机确认一次。"
-        >
-          <ol className="ps-steps">
-            {off && (
-              <li>
-                <div className="ps-step-text">
-                  显示“主机未开启插件”的主机，先在 Agent 配置文件（默认 <code>/etc/acagent/config.yaml</code>
-                  ）里加上这两行，然后重启 Agent。
-                </div>
-                <CopyBox text={pluginsSnippet} />
-              </li>
-            )}
-            <li>
-              <div className="ps-step-text">
-                在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。
-              </div>
-              <CopyBox text={trustCommand(plugin.id)} prompt />
-            </li>
-            <li>
-              <div className="ps-step-text">
-                信任的是这个 sha256 对应的内容，以主机上命令打印的信息为准。两边的 ID 或内容对不上就不要信任；撤销用{" "}
-                <code>acagent plugin untrust</code>。
-              </div>
-            </li>
-          </ol>
-        </Section>
-      )}
-      <Section
-        title="主机"
-        count={targets.length}
-        className="ps-hosts"
-        aside={
-          targets.length > 0 && (
-            <span className="ps-tally">
-              {running} 台运行中{waiting > 0 && <span className="plugin-waiting">，{waiting} 台待信任</span>}
-            </span>
-          )
-        }
-      >
-        {targets.length === 0 ? (
+    <section className="pc-panel pc-hosts">
+      <header className="pc-panel-head">
+        <h2 className="pc-panel-title">
+          主机状态
+          <span className="pc-panel-count">{targets.length}</span>
+        </h2>
+        <p className="pc-panel-note">面板只负责把插件包发给主机，运行与否由主机决定。</p>
+      </header>
+      {targets.length === 0 ? (
+        <div className="pc-empty">
           <Empty
             icon={<Puzzle size={16} />}
             title={plugin.enabled ? "还没有选择主机" : "插件还没有下发"}
-            hint="打开“下发到主机”并选择主机后，这里显示每台主机的状态。"
+            hint="选择下发范围并保存后，这里显示每台主机的状态。"
           />
-        ) : (
-          targets.map((t) => {
+        </div>
+      ) : (
+        <div className="pc-hostlist">
+          {targets.map((t) => {
             const state = targetState(t);
             const error = t.error || (t.report && !t.report.ok ? t.report.error : "");
             return (
-              <div key={t.agent_id} className="st-item ps-host">
+              <div key={t.agent_id} className="pc-host">
                 <span className={`plugin-dot ${t.online ? "ok" : ""}`} title={t.online ? "在线" : "离线"} />
-                <div className="st-item-main">
-                  <div className="st-item-title">
-                    <Link to={`/hosts/${t.agent_id}`} className="ellipsis">
-                      {t.agent_name}
-                    </Link>
-                  </div>
-                  <div className={`st-item-sub ${error ? "ps-host-error" : ""}`} title={error || undefined}>
-                    {error || (t.report ? `上报于 ${ago(t.report.ts)}` : t.online ? "还没有上报" : "离线")}
-                  </div>
-                </div>
+                <Link to={`/hosts/${t.agent_id}`} className="pc-host-name ellipsis">
+                  {t.agent_name}
+                </Link>
+                <span className={`pc-host-sub ellipsis ${error ? "err" : ""}`} title={error || undefined}>
+                  {error || (t.report ? `上报于 ${ago(t.report.ts)}` : t.online ? "还没有上报" : "离线")}
+                </span>
                 <Badge tone={hostStateTone[state]} dot={state === "running"}>
                   {hostStateLabel[state]}
                 </Badge>
               </div>
             );
-          })
-        )}
-      </Section>
-    </>
+          })}
+        </div>
+      )}
+      {(waiting > 0 || off) && (
+        <div className="pc-trust">
+          <div className="pc-trust-title">
+            <ShieldAlert size={14} />
+            在主机上信任
+          </div>
+          <ol className="pc-steps">
+            {off && (
+              <li>
+                <p>
+                  显示“主机未开启插件”的主机，先在 Agent 配置文件（默认 <code>/etc/acagent/config.yaml</code>
+                  ）里加上这两行，然后重启 Agent。
+                </p>
+                <CopyBox text={pluginsSnippet} />
+              </li>
+            )}
+            <li>
+              <p>
+                在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入
+                yes。
+              </p>
+              <CopyBox text={trustCommand(plugin.id)} prompt />
+            </li>
+            <li>
+              <p>
+                信任的是这个 sha256 对应的内容，以主机上命令打印的信息为准。两边的 ID 或内容对不上就不要信任；撤销用{" "}
+                <code>acagent plugin untrust</code>。
+              </p>
+            </li>
+          </ol>
+        </div>
+      )}
+    </section>
   );
 }
 
-function PackageSection({ plugin }: { plugin: Plugin }) {
-  return (
-    <Section title="插件包" className="ps-package">
-      <dl className="kv ps-kv">
-        <dt>ID</dt>
-        <dd className="mono plugin-sha">{plugin.id}</dd>
-        <dt>名称</dt>
-        <dd className="mono">{plugin.name}</dd>
-        <dt>作者</dt>
-        <dd>{plugin.author || "未填写"}（未验证）</dd>
-        <dt>运行方式</dt>
-        <dd>
-          {plugin.panel_only
-            ? "只有页面，不在主机上运行"
-            : plugin.mode === "daemon"
-              ? "常驻进程"
-              : `每 ${plugin.interval_s} 秒运行一次`}
-        </dd>
-        <dt>大小</dt>
-        <dd>{bytes(plugin.size)}</dd>
-        <dt>来源</dt>
-        <dd className="mono plugin-sha">{plugin.source === "upload" ? "手动上传" : plugin.source}</dd>
-        <dt>安装时间</dt>
-        <dd>{dateTime(plugin.installed_at)}</dd>
-      </dl>
-    </Section>
-  );
-}
+type Scope = "off" | "some" | "all";
 
 function ManageSection({ plugin }: { plugin: Plugin }) {
   const { reload } = usePlugins();
@@ -529,110 +590,72 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
     }
   };
 
-  return (
-    <>
-      {!plugin.panel_only && (
-        <Section
-          title="下发"
-          className="ps-send"
-          note="选择哪些主机运行这个插件。下发不等于运行：每台主机还要在本机信任。"
-        >
-          <div className="st-row ps-first">
-            <Switch
-              checked={enabled}
-              onChange={setEnabled}
-              label="下发到主机"
-              hint="关闭后，所有主机会停止并删除这个插件。"
-            />
-          </div>
-          {enabled && (
-            <div className="st-row">
-              <Switch checked={all} onChange={setAll} label="全部主机" hint="包括以后新增的主机。" />
-            </div>
-          )}
-          {enabled && !all && (
-            <div className="st-row st-row-stack">
-              <div className="st-row-label">
-                主机 <span className="muted">已选 {selected.length} 台</span>
-              </div>
-              <CheckList
-                items={hosts.map((a) => ({
-                  id: a.id,
-                  label: a.name,
-                  meta: a.host_info.features?.plugins ? undefined : "未开启插件",
-                }))}
-                value={selected}
-                onChange={setSelected}
-                empty="还没有主机"
-              />
-            </div>
-          )}
-          <div className="st-row st-row-stack">
-            <div className="st-row-text">
-              <div className="st-row-label">插件配置</div>
-              <div className="st-row-hint">
-                一个 JSON 对象，原样交给插件（环境变量 <code>ACAGENT_PLUGIN_CONFIG</code> 指向的文件），含义由插件决定。
-              </div>
-            </div>
-            <textarea
-              className="textarea mono"
-              rows={5}
-              value={config}
-              onChange={(e) => setConfig(e.target.value)}
-              spellCheck={false}
-            />
-          </div>
-          <div className="st-row ps-save">
-            <span className="st-row-hint">
-              {widens ? "会多出要下发的主机，需要再确认一次风险。" : "保存后立即生效。"}
-            </span>
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
-              {widens ? "下发…" : "保存"}
-            </button>
-          </div>
-        </Section>
-      )}
-    </>
-  );
-}
-
-function RemoveSection({ plugin }: { plugin: Plugin }) {
-  const { reload } = usePlugins();
-  const confirm = useConfirm();
-  const toast = useToast();
-  const navigate = useNavigate();
-
-  const remove = async () => {
-    const ok = await confirm({
-      title: `卸载 ${plugin.title}`,
-      message:
-        "面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。",
-      confirm: "卸载",
-      danger: true,
-    });
-    if (!ok) {
-      return;
-    }
-    await api.del(`/api/plugins/${plugin.id}`);
-    await reload();
-    toast(`已卸载 ${plugin.title}`);
-    navigate("/plugins");
+  const scope: Scope = !enabled ? "off" : all ? "all" : "some";
+  const setScope = (s: Scope) => {
+    setEnabled(s !== "off");
+    setAll(s === "all");
+  };
+  const scopeHint: Record<Scope, string> = {
+    off: "所有主机会停止并删除这个插件。",
+    some: "只发给下面选中的主机。",
+    all: "发给全部主机，包括以后新增的主机。",
   };
 
   return (
-    <Section title="卸载" className="ps-remove">
-      <div className="st-row ps-first">
-        <div className="st-row-text">
-          <div className="st-row-label">卸载插件</div>
-          <div className="st-row-hint">
-            {plugin.panel_only ? "从面板移除这个插件。" : "从面板和所有主机上移除，上报的数据一并删除。"}
-          </div>
-        </div>
-        <button type="button" className="btn btn-danger btn-sm" onClick={() => void remove()}>
-          <Trash2 size={13} />
-          卸载
-        </button>
+    <section className="pc-panel pc-manage">
+      <header className="pc-panel-head">
+        <h2 className="pc-panel-title">下发与配置</h2>
+        <p className="pc-panel-note">下发不等于运行：每台主机还要在本机信任。</p>
+      </header>
+      <div className="pc-field">
+        <div className="pc-field-label">下发范围</div>
+        <Segmented<Scope>
+          options={[
+            { value: "off", label: "不下发" },
+            { value: "some", label: "指定主机" },
+            { value: "all", label: "全部主机" },
+          ]}
+          value={scope}
+          onChange={setScope}
+        />
+        <div className="pc-field-hint">{scopeHint[scope]}</div>
       </div>
-    </Section>
+      {scope === "some" && (
+        <div className="pc-field">
+          <div className="pc-field-label">
+            主机 <span className="muted">已选 {selected.length} 台</span>
+          </div>
+          <CheckList
+            items={hosts.map((a) => ({
+              id: a.id,
+              label: a.name,
+              meta: a.host_info.features?.plugins ? undefined : "未开启插件",
+            }))}
+            value={selected}
+            onChange={setSelected}
+            empty="还没有主机"
+          />
+        </div>
+      )}
+      <div className="pc-field">
+        <div className="pc-field-label">插件配置</div>
+        <textarea
+          className="textarea mono pc-config"
+          rows={6}
+          value={config}
+          onChange={(e) => setConfig(e.target.value)}
+          spellCheck={false}
+        />
+        <div className="pc-field-hint">
+          一个 JSON 对象，原样交给插件（环境变量 <code>ACAGENT_PLUGIN_CONFIG</code> 指向的文件），含义由插件决定。
+        </div>
+      </div>
+      <footer className="pc-save">
+        <span>{widens ? "会多出要下发的主机，需要再确认一次风险。" : "保存后立即生效。"}</span>
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
+          {widens ? "下发…" : "保存"}
+        </button>
+      </footer>
+    </section>
   );
 }

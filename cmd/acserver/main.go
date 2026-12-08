@@ -141,6 +141,7 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 
 	secureCookie := strings.HasPrefix(cfg.PublicURL, "https://")
 	apiServer := api.New(cfg, st, h, monitors, fileWatches, processes, pluginSvc, auth.NewManager(st, secureCookie, cfg.AllowedOrigins), notifier, web.Dist(), log.With("module", "api"))
+	apiServer.Version = version
 	gw := gateway.New(st, h, monitors, fileWatches, processes, pluginSvc, cfg.Agent.ReportIntervalS, apiServer.ClientIP, log.With("module", "gateway"))
 
 	mux := http.NewServeMux()

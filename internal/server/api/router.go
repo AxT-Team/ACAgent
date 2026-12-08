@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
 	"github.com/AxT-Team/ACAgent/internal/server/config"
@@ -43,10 +44,14 @@ type Server struct {
 	log      *slog.Logger
 	domains  atomic.Pointer[map[string]string] // status domain -> group slug
 	throttle *auth.Throttle                    // password guessing
+	started  time.Time
+
+	// Version is the build version shown on the settings page.
+	Version string
 }
 
 func New(cfg *config.Config, st *store.Store, h *hub.Hub, m *monitor.Service, f *files.Service, p *procmon.Service, pl *plugins.Service, a *auth.Manager, n *notify.Worker, static fs.FS, log *slog.Logger) *Server {
-	return &Server{cfg: cfg, store: st, hub: h, monitors: m, files: f, procs: p, plugins: pl, auth: a, notifier: n, static: static, log: log, throttle: auth.NewThrottle()}
+	return &Server{cfg: cfg, store: st, hub: h, monitors: m, files: f, procs: p, plugins: pl, auth: a, notifier: n, static: static, log: log, throttle: auth.NewThrottle(), started: time.Now(), Version: "dev"}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -68,6 +73,7 @@ func (s *Server) Handler() http.Handler {
 	route("GET /api/auth/me", s.me)
 	route("POST /api/auth/password", s.changePassword)
 	route("GET /api/overview", s.overview)
+	route("GET /api/about", s.about)
 	route("GET /api/ws", s.browserWS)
 	route("GET /api/prefs/{key}", s.getPref)
 	route("PUT /api/prefs/{key}", s.putPref)

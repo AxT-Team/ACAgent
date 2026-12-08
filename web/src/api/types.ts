@@ -573,3 +573,11 @@ export interface PluginStore {
   plugins: PluginIndexEntry[];
   error: string;
 }
+
+export interface About {
+  version: string;
+  go_version: string;
+  os: string;
+  arch: string;
+  started_at: number;
+}

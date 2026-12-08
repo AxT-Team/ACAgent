@@ -1288,6 +1288,9 @@ function route(method: string, path: string, body: unknown): unknown {
   }
   if (p === "/api/auth/logout") return undefined;
   if (p === "/api/overview") return overview();
+  if (p === "/api/about") {
+    return { version: "0.1.0", go_version: "go1.24.3", os: "linux", arch: "amd64", started_at: Date.now() - 19 * 86400_000 - 5 * 3600_000 };
+  }
   if (p === "/api/public/status") {
     const doc = publicStatus();
     const ids = monitors.filter((x) => x.monitor.public).map((x) => x.monitor.id);

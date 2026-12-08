@@ -775,7 +775,7 @@ button.chip.on {
 .set-actions > [data-tip]:last-child:hover::after,
 .grp-theme[data-tip]:hover::after,
 .plugin-row-actions > [data-tip]:last-child:hover::after,
-.st-item-actions > [data-tip]:last-child:hover::after,
+.sx-acts > [data-tip]:last-child:hover::after,
 .page-actions > [data-tip]:last-child:hover::after {
   right: 0;
   left: auto;

@@ -1,18 +1,17 @@
-import { Check, Eye, KeyRound, LogOut, Minus, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { BookOpen, Check, Eye, Code, KeyRound, LogOut, Minus, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api } from "../api/client";
-import type { ApiKey, CreatedApiKey, Role, User } from "../api/types";
+import type { About, Agent, ApiKey, CreatedApiKey, Role, User } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { CopyBox } from "../components/ui/CopyBox";
 import { Empty } from "../components/ui/Empty";
 import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
-import { Section } from "../components/ui/Section";
+import { LogoMark } from "../components/ui/Logo";
 import { useApi } from "../hooks/useApi";
 import { roleMeta, useAuth } from "../hooks/useAuth";
-import { ago, dateTime } from "../lib/format";
-import { setThemePref, useThemePref, type ThemePref } from "../lib/theme";
+import { ago, dateTime, duration } from "../lib/format";
 
 const roles: Role[] = ["admin", "viewer"];
 
@@ -28,139 +27,223 @@ const capabilities: { label: string; viewer: boolean | string }[] = [
 ];
 
 function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
-  return <span className={`st-avatar ${size}`}>{name.slice(0, 1)}</span>;
+  return <span className={`sx-avatar ${size}`}>{name.slice(0, 1)}</span>;
 }
 
-// Row is one setting: what it is on the left, its control on the right.
-function Row({ label, hint, children }: { label: string; hint?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="st-row">
-      <div className="st-row-text">
-        <div className="st-row-label">{label}</div>
-        {hint && <div className="st-row-hint">{hint}</div>}
-      </div>
-      {children && <div className="st-row-control">{children}</div>}
-    </div>
-  );
-}
+const repo = "https://github.com/AxT-Team/ACAgent";
 
 export function SettingsPage() {
   const { user, isAdmin, logout } = useAuth();
   const users = useApi<User[]>(isAdmin ? "/api/users" : null);
-  const list = users.data ?? [];
+  const keys = useApi<ApiKey[]>("/api/keys");
+  const about = useApi<About>("/api/about");
+  const [changing, setChanging] = useState(false);
+  const members = users.data ?? [];
+  const keyList = keys.data ?? [];
   if (!user) {
     return null;
   }
+  const self = members.find((u) => u.id === user.id);
+  const expired = keyList.filter((k) => k.expires_at && k.expires_at < Date.now()).length;
+
+  const facts: { label: string; value: ReactNode; foot: ReactNode }[] = [];
+  if (isAdmin) {
+    facts.push({
+      label: "成员",
+      value: members.length,
+      foot: `${members.filter((u) => u.role === "admin").length} 位管理员`,
+    });
+    facts.push({
+      label: "登录会话",
+      value: members.reduce((n, u) => n + (u.sessions ?? 0), 0),
+      foot: self?.sessions ? `其中 ${self.sessions} 个是你的` : "所有成员合计",
+    });
+  }
+  facts.push({
+    label: isAdmin ? "API Key" : "我的 API Key",
+    value: keyList.length,
+    foot: expired > 0 ? <span className="sx-bad">{expired} 个已过期</span> : "都在有效期内",
+  });
+  facts.push({
+    label: "面板版本",
+    value: <span className="sx-fact-text">{about.data?.version ?? "—"}</span>,
+    foot: about.data ? `已运行 ${uptime(about.data.started_at)}` : "正在读取",
+  });
+
   return (
-    <div className="page st-page">
+    <div className="page sx-page">
       <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">设置</h1>
-          <p className="page-sub">
-            以 <b>{user.username}</b> 登录，{roleMeta[user.role]?.label}
-          </p>
-        </div>
-        <div className="page-actions">
-          <button type="button" className="btn" onClick={() => void logout()}>
-            <LogOut size={14} />
-            退出登录
-          </button>
+          <p className="page-sub">{isAdmin ? "账户、成员、API Key 和面板信息" : "账户、API Key 和面板信息"}</p>
         </div>
       </div>
-      <div className="st-layout">
-        <div className="st-main">
-          {isAdmin && <MembersSection list={list} reload={() => void users.reload()} />}
-          <KeysSection />
-        </div>
-        <aside className="st-side">
-          <AccountSection />
-          {isAdmin && <RolesSection list={list} />}
-        </aside>
-      </div>
-    </div>
-  );
-}
 
-function AccountSection() {
-  const { user } = useAuth();
-  if (!user) {
-    return null;
-  }
-  return (
-    <Section title="账户" className="st-account">
-      <div className="st-identity">
-        <Avatar name={user.username} size="lg" />
-        <div className="st-identity-main">
-          <div className="st-identity-name">{user.username}</div>
-          <div className="st-identity-role">
-            {roleMeta[user.role]?.label}
-            <span className="st-dot" />
-            {user.role === "admin" ? "可以修改所有配置" : "可以查看，不能修改配置"}
+      <section className="sx-hero" aria-label="账户">
+        <div className="sx-me">
+          <Avatar name={user.username} size="lg" />
+          <div className="sx-me-main">
+            <div className="sx-me-name">
+              <span className="ellipsis">{user.username}</span>
+              <span className={`sx-role ${user.role}`}>{roleMeta[user.role]?.label}</span>
+            </div>
+            <div className="sx-me-sub">
+              {user.role === "admin" ? "可以修改所有配置" : "可以查看，不能修改配置"}
+              {self?.last_login_at ? ` · ${ago(self.last_login_at)}登录` : ""}
+            </div>
+          </div>
+          <div className="sx-me-actions">
+            <button type="button" className="btn" onClick={() => setChanging(true)}>
+              <KeyRound size={14} />
+              修改密码
+            </button>
+            <button type="button" className="btn" onClick={() => void logout()}>
+              <LogOut size={14} />
+              退出登录
+            </button>
           </div>
         </div>
-      </div>
-      <PasswordRow />
-      <div className="st-row st-row-stack">
-        <div className="st-row-text">
-          <div className="st-row-label">配色</div>
-          <div className="st-row-hint">只对这个浏览器生效，公开状态页用它自己的主题。</div>
+        <div className={`sx-facts n${facts.length}`}>
+          {facts.map((f) => (
+            <div key={f.label} className="sx-fact">
+              <div className="sx-fact-label">{f.label}</div>
+              <div className="sx-fact-value">{f.value}</div>
+              <div className="sx-fact-foot">{f.foot}</div>
+            </div>
+          ))}
         </div>
-        <ThemePicker />
-      </div>
-    </Section>
-  );
-}
+      </section>
 
-function ThemePicker() {
-  const pref = useThemePref();
-  const options: { value: ThemePref; label: string }[] = [
-    { value: "system", label: "跟随系统" },
-    { value: "dark", label: "深色" },
-    { value: "light", label: "浅色" },
-  ];
-  return (
-    <div className="st-themes" role="radiogroup" aria-label="配色">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={pref === o.value}
-          className={`st-theme ${pref === o.value ? "on" : ""}`}
-          onClick={() => setThemePref(o.value)}
-        >
-          <span className={`st-swatch ${o.value}`} aria-hidden>
-            <span className="st-swatch-half dark">
-              <i />
-              <b />
-              <b />
-            </span>
-            <span className="st-swatch-half light">
-              <i />
-              <b />
-              <b />
-            </span>
-          </span>
-          <span className="st-theme-label">{o.label}</span>
-        </button>
-      ))}
+      {isAdmin && <Members list={members} reload={() => void users.reload()} />}
+      <Keys list={keyList} reload={() => void keys.reload()} />
+
+      <div className={`sx-bottom ${isAdmin ? "" : "solo"}`}>
+        {isAdmin && <Roles list={members} />}
+        <AboutPanel about={about.data} />
+      </div>
+
+      {changing && <PasswordModal onClose={() => setChanging(false)} />}
     </div>
   );
 }
 
-function PasswordRow() {
+function uptime(startedAt: number): string {
+  return duration(Math.max(60, Math.floor((Date.now() - startedAt) / 1000)));
+}
+
+// Block is a titled part of the page: the heading sits on the page itself
+// and what follows is not boxed in.
+function Block({
+  title,
+  count,
+  note,
+  action,
+  children,
+}: {
+  title: string;
+  count?: number;
+  note?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="sx-block">
+      <header className="sx-block-head">
+        <h2 className="sx-block-title">
+          {title}
+          {count !== undefined && <span className="sx-block-count">{count}</span>}
+        </h2>
+        {note && <p className="sx-block-note">{note}</p>}
+        {action && <div className="sx-block-action">{action}</div>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function AboutPanel({ about }: { about: About | null }) {
+  const agents = useApi<Agent[]>("/api/agents");
+  const versions = new Map<string, number>();
+  for (const a of agents.data ?? []) {
+    const v = a.version || "未知";
+    versions.set(v, (versions.get(v) ?? 0) + 1);
+  }
+  const spread = [...versions.entries()].sort((a, b) => b[1] - a[1]);
+  return (
+    <Block title="关于">
+      <div className="sx-about">
+        <div className="sx-about-brand">
+          <span className="sx-about-mark">
+            <LogoMark size={26} />
+          </span>
+          <div className="sx-about-id">
+            <div className="sx-about-name">
+              ACAgent
+              <span className="sx-about-version">{about?.version ?? "—"}</span>
+            </div>
+            <div className="sx-about-tag">轻量的主机监控、可用性检查和状态页</div>
+          </div>
+        </div>
+        <dl className="sx-about-facts">
+          <div>
+            <dt>面板版本</dt>
+            <dd className="mono">{about?.version ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>运行平台</dt>
+            <dd className="mono">{about ? `${about.os}/${about.arch}` : "—"}</dd>
+          </div>
+          <div>
+            <dt>Go 版本</dt>
+            <dd className="mono">{about?.go_version ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>启动时间</dt>
+            <dd>{about ? dateTime(about.started_at) : "—"}</dd>
+          </div>
+          <div className="wide">
+            <dt>主机 Agent</dt>
+            <dd>
+              {spread.length === 0 ? (
+                <span className="muted">还没有主机</span>
+              ) : (
+                <span className="sx-versions">
+                  {spread.map(([v, n]) => (
+                    <span key={v} className="sx-version">
+                      <span className="mono">{v}</span>
+                      <em>{n} 台</em>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </dd>
+          </div>
+        </dl>
+        <div className="sx-about-links">
+          <a href={repo} target="_blank" rel="noreferrer noopener">
+            <Code size={13} />
+            源代码
+          </a>
+          <a href={`${repo}/blob/main/docs/PLUGINS.md`} target="_blank" rel="noreferrer noopener">
+            <BookOpen size={13} />
+            插件开发
+          </a>
+          <a href={`${repo}/blob/main/docs/SECURITY.md`} target="_blank" rel="noreferrer noopener">
+            <ShieldCheck size={13} />
+            安全说明
+          </a>
+        </div>
+      </div>
+    </Block>
+  );
+}
+
+function PasswordModal({ onClose }: { onClose: () => void }) {
   const toast = useToast();
-  const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ current: "", password: "", confirm: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const mismatch = form.confirm !== "" && form.confirm !== form.password;
-
-  const close = () => {
-    setOpen(false);
-    setForm({ current: "", password: "", confirm: "" });
-    setError("");
-  };
 
   const submit = async () => {
     setError("");
@@ -175,7 +258,7 @@ function PasswordRow() {
     setSaving(true);
     try {
       await api.post("/api/auth/password", { current: form.current, password: form.password });
-      close();
+      onClose();
       toast("密码已更新，其他设备上的登录已退出");
     } catch (err) {
       setError((err as Error).message);
@@ -184,29 +267,31 @@ function PasswordRow() {
     }
   };
 
-  if (!open) {
-    return (
-      <Row label="密码" hint="修改后，其他设备上的登录都会退出。">
-        <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>
-          修改密码
-        </button>
-      </Row>
-    );
-  }
-
   return (
-    <form
-      className="st-row st-row-stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
+    <Modal
+      open
+      size="small"
+      crumb="账户"
+      title="修改密码"
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saving || !form.current || !form.password || !form.confirm}
+            onClick={() => void submit()}
+          >
+            {saving ? "保存中…" : "更新密码"}
+          </button>
+        </>
+      }
     >
-      <div className="st-row-text">
-        <div className="st-row-label">修改密码</div>
-        <div className="st-row-hint">新密码至少 8 位。</div>
-      </div>
-      <div className="st-pw">
+      <div className="set-form">
         <Field label="当前密码">
           <input
             className="input"
@@ -217,7 +302,7 @@ function PasswordRow() {
             onChange={(e) => setForm({ ...form, current: e.target.value })}
           />
         </Field>
-        <Field label="新密码">
+        <Field label="新密码" hint="至少 8 位。修改后，其他设备上的登录都会退出。">
           <input
             className="input"
             type="password"
@@ -239,24 +324,12 @@ function PasswordRow() {
           />
         </Field>
         {error && <div className="error-text">{error}</div>}
-        <div className="st-pw-actions">
-          <button type="button" className="btn btn-sm" onClick={close}>
-            取消
-          </button>
-          <button
-            type="submit"
-            className="btn btn-primary btn-sm"
-            disabled={saving || !form.current || !form.password || !form.confirm}
-          >
-            {saving ? "保存中…" : "更新密码"}
-          </button>
-        </div>
       </div>
-    </form>
+    </Modal>
   );
 }
 
-function MembersSection({ list, reload }: { list: User[]; reload: () => void }) {
+function Members({ list, reload }: { list: User[]; reload: () => void }) {
   const { user: me } = useAuth();
   const confirm = useConfirm();
   const toast = useToast();
@@ -312,41 +385,36 @@ function MembersSection({ list, reload }: { list: User[]; reload: () => void }) 
 
   return (
     <>
-      <Section
+      <Block
         title="成员"
         count={list.length}
-        className="st-members"
-        aside={
+        action={
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
             <Plus size={13} />
             添加成员
           </button>
         }
       >
-        <div className="st-list">
+        <div className="sx-table sx-members" role="table">
+          <div className="sx-tr sx-th" role="row">
+            <span role="columnheader">成员</span>
+            <span role="columnheader">权限组</span>
+            <span role="columnheader">最近登录</span>
+            <span role="columnheader">会话</span>
+            <span role="columnheader" />
+          </div>
           {list.map((u) => {
             const self = u.id === me?.id;
             return (
-              <div key={u.id} className="st-item st-member">
-                <Avatar name={u.username} />
-                <div className="st-item-main">
-                  <div className="st-item-title">
-                    <span className="ellipsis">{u.username}</span>
-                    {self && <span className="st-you">你</span>}
-                  </div>
-                  <div className="st-item-sub">
-                    {u.last_login_at ? `${ago(u.last_login_at)}登录` : "从未登录"}
-                    {u.sessions ? (
-                      <>
-                        <span className="st-dot" />
-                        {u.sessions} 个会话
-                      </>
-                    ) : null}
-                  </div>
+              <div key={u.id} className="sx-tr" role="row">
+                <div className="sx-who" role="cell">
+                  <Avatar name={u.username} />
+                  <span className="sx-who-name ellipsis">{u.username}</span>
+                  {self && <span className="sx-you">你</span>}
                 </div>
-                <div className="st-member-role">
+                <div className="sx-cell-role" role="cell">
                   {self ? (
-                    <span className="st-role-fixed" data-tip="不能修改自己的权限组">
+                    <span className="sx-role-fixed" data-tip="不能修改自己的权限组">
                       {roleMeta[u.role]?.label}
                     </span>
                   ) : (
@@ -364,7 +432,13 @@ function MembersSection({ list, reload }: { list: User[]; reload: () => void }) 
                     </select>
                   )}
                 </div>
-                <div className="st-item-actions">
+                <div className="sx-cell-login" role="cell" data-label="最近登录">
+                  {u.last_login_at ? ago(u.last_login_at) : <span className="muted">从未登录</span>}
+                </div>
+                <div className="sx-cell-sessions" role="cell" data-label="会话">
+                  {u.sessions ? u.sessions : <span className="muted">0</span>}
+                </div>
+                <div className="sx-acts" role="cell">
                   {!self && (
                     <>
                       <button
@@ -405,7 +479,7 @@ function MembersSection({ list, reload }: { list: User[]; reload: () => void }) 
             );
           })}
         </div>
-      </Section>
+      </Block>
 
       {creating && (
         <UserModal
@@ -430,41 +504,36 @@ function MembersSection({ list, reload }: { list: User[]; reload: () => void }) 
   );
 }
 
-function RolesSection({ list }: { list: User[] }) {
+function Roles({ list }: { list: User[] }) {
   const count = (r: Role) => list.filter((u) => u.role === r).length;
   return (
-    <Section title="权限组" className="st-roles" note="两个固定的权限组。调整后立即生效，不能修改自己的权限组。">
-      <div className="st-matrix" role="table">
-        <div className="st-matrix-row head" role="row">
-          <span role="columnheader" />
-          {roles.map((r) => (
-            <span key={r} role="columnheader">
-              {roleMeta[r].label}
-              <em>{count(r)}</em>
-            </span>
-          ))}
-        </div>
-        {capabilities.map((c) => (
-          <div key={c.label} className="st-matrix-row" role="row">
-            <span role="cell">{c.label}</span>
-            {roles.map((r) => {
-              const grant = r === "admin" ? true : c.viewer;
-              return (
-                <span key={r} role="cell" className={grant ? "yes" : "no"}>
-                  {typeof grant === "string" ? (
-                    <small>{grant}</small>
-                  ) : grant ? (
-                    <Check size={14} aria-label="可以" />
-                  ) : (
-                    <Minus size={14} aria-label="不可以" />
-                  )}
-                </span>
-              );
-            })}
+    <Block title="权限组" note="两个固定的权限组，调整后立即生效。">
+      <div className="sx-roles">
+        {roles.map((r) => (
+          <div key={r} className={`sx-rolecard ${r}`}>
+            <div className="sx-rolecard-head">
+              <span className="sx-rolecard-icon">{r === "admin" ? <ShieldCheck size={15} /> : <Eye size={15} />}</span>
+              <span className="sx-rolecard-name">{roleMeta[r].label}</span>
+              <span className="sx-rolecard-count">{count(r)} 人</span>
+            </div>
+            <ul className="sx-caps">
+              {capabilities.map((c) => {
+                const grant = r === "admin" ? true : c.viewer;
+                return (
+                  <li key={c.label} className={grant ? "yes" : "no"}>
+                    {grant ? <Check size={13} aria-label="可以" /> : <Minus size={13} aria-label="不可以" />}
+                    <span>
+                      {c.label}
+                      {typeof grant === "string" && <em>{grant}</em>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         ))}
       </div>
-    </Section>
+    </Block>
   );
 }
 
@@ -555,18 +624,16 @@ function expiry(k: ApiKey): ReactNode {
     return <span className="muted">永不过期</span>;
   }
   if (k.expires_at < Date.now()) {
-    return <span className="st-expired">已过期</span>;
+    return <span className="sx-bad">已过期</span>;
   }
-  return `${dateTime(k.expires_at)} 到期`;
+  return dateTime(k.expires_at);
 }
 
-function KeysSection() {
+function Keys({ list, reload }: { list: ApiKey[]; reload: () => void }) {
   const confirm = useConfirm();
   const toast = useToast();
   const { isAdmin } = useAuth();
-  const keys = useApi<ApiKey[]>("/api/keys");
   const [creating, setCreating] = useState(false);
-  const list = keys.data ?? [];
 
   const revoke = async (k: ApiKey) => {
     const ok = await confirm({
@@ -578,33 +645,29 @@ function KeysSection() {
     if (ok) {
       await api.del(`/api/keys/${k.id}`);
       toast(`已吊销 ${k.name}`);
-      void keys.reload();
+      reload();
     }
   };
 
-  const createButton = (
-    <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
-      <Plus size={13} />
-      创建 Key
-    </button>
-  );
-
   return (
     <>
-      <Section
+      <Block
         title={isAdmin ? "API Key" : "我的 API Key"}
         count={list.length}
-        className="st-keys"
-        aside={createButton}
         note={
           <>
-            请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>。Key 继承创建者的权限组，不能用来管理账户或其他
-            Key。
+            请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>，Key 继承创建者的权限组。
           </>
+        }
+        action={
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
+            <Plus size={13} />
+            创建 Key
+          </button>
         }
       >
         {list.length === 0 ? (
-          <div className="st-empty">
+          <div className="sx-empty">
             <Empty
               icon={<KeyRound size={16} />}
               title="还没有 API Key"
@@ -612,28 +675,36 @@ function KeysSection() {
             />
           </div>
         ) : (
-          <div className="st-list">
+          <div className={`sx-table sx-keys ${isAdmin ? "" : "own"}`} role="table">
+            <div className="sx-tr sx-th" role="row">
+              <span role="columnheader">名称</span>
+              {isAdmin && <span role="columnheader">创建者</span>}
+              <span role="columnheader">创建时间</span>
+              <span role="columnheader">最近使用</span>
+              <span role="columnheader">有效期</span>
+              <span role="columnheader" />
+            </div>
             {list.map((k) => (
-              <div key={k.id} className="st-item st-key">
-                <div className="st-item-main">
-                  <div className="st-item-title">
-                    <span className="ellipsis">{k.name}</span>
-                    <code className="st-prefix">{k.prefix}…</code>
-                  </div>
-                  <div className="st-item-sub">
-                    {isAdmin && (
-                      <>
-                        {k.username}
-                        <span className="st-dot" />
-                      </>
-                    )}
-                    {dateTime(k.created_at)} 创建
-                    <span className="st-dot" />
-                    {k.last_used_at ? `${ago(k.last_used_at)}使用` : "从未使用"}
-                  </div>
+              <div key={k.id} className="sx-tr" role="row">
+                <div className="sx-key-name" role="cell">
+                  <span className="ellipsis">{k.name}</span>
+                  <code className="sx-prefix">{k.prefix}…</code>
                 </div>
-                <div className="st-key-expiry">{expiry(k)}</div>
-                <div className="st-item-actions">
+                {isAdmin && (
+                  <div className="sx-cell-owner ellipsis" role="cell" data-label="创建者">
+                    {k.username}
+                  </div>
+                )}
+                <div className="sx-cell-created" role="cell" data-label="创建时间">
+                  {dateTime(k.created_at)}
+                </div>
+                <div className="sx-cell-used" role="cell" data-label="最近使用">
+                  {k.last_used_at ? ago(k.last_used_at) : <span className="muted">从未使用</span>}
+                </div>
+                <div className="sx-cell-expiry" role="cell" data-label="有效期">
+                  {expiry(k)}
+                </div>
+                <div className="sx-acts" role="cell">
                   <button
                     type="button"
                     className="btn btn-ghost btn-icon btn-sm"
@@ -648,8 +719,8 @@ function KeysSection() {
             ))}
           </div>
         )}
-      </Section>
-      {creating && <KeyModal onClose={() => setCreating(false)} onCreated={() => void keys.reload()} />}
+      </Block>
+      {creating && <KeyModal onClose={() => setCreating(false)} onCreated={reload} />}
     </>
   );
 }
