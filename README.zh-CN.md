@@ -57,21 +57,12 @@
 
 ## 工作方式
 
-```mermaid
-flowchart LR
-  subgraph host["每台主机"]
-    plugin["插件<br/>本机信任后才运行"] -- "stdout JSON" --> agent["acagent<br/>只出站"]
-  end
-  agent -- "WSS + Protobuf · 443" --> server
-  subgraph srv["acserver · 单个二进制"]
-    server["API · 可用性检查 · 告警引擎"] --> db[("SQLite")]
-  end
-  server --> ui["面板"]
-  server --> status["公开状态页"]
-  server --> notify["Telegram · 邮件 · Webhook"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/architecture-zh-CN-dark.webp">
+  <img src="docs/assets/screenshots/architecture-zh-CN-light.webp" alt="ACAgent 架构">
+</picture>
 
-| | |
+| 项目 | 说明 |
 | --- | --- |
 | **传输** | 一条 WSS 长连接加 Protobuf 二进制帧，兼容 CDN 和反向代理 |
 | **上报** | 默认每 5 秒一次，打开主机详情页时每秒一次 |

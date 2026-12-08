@@ -59,21 +59,12 @@
 
 ## How it works
 
-```mermaid
-flowchart LR
-  subgraph host["Each host"]
-    plugin["Plugins<br/>run after local trust"] -- "stdout JSON" --> agent["acagent<br/>outbound only"]
-  end
-  agent -- "WSS + Protobuf · 443" --> server
-  subgraph srv["acserver · single binary"]
-    server["API · uptime checks · alert engine"] --> db[("SQLite")]
-  end
-  server --> ui["Dashboard"]
-  server --> status["Public status pages"]
-  server --> notify["Telegram · Email · Webhook"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/architecture-en-US-dark.webp">
+  <img src="docs/assets/screenshots/architecture-en-US-light.webp" alt="ACAgent architecture">
+</picture>
 
-| | |
+| Topic | Details |
 | --- | --- |
 | **Transport** | One WSS connection with Protobuf frames; works behind CDNs and reverse proxies |
 | **Reporting** | Every 5 s by default, every second while a host's detail page is open |
