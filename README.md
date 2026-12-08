@@ -14,6 +14,7 @@
 <p align="center">
   <a href="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml"><img src="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/AxT-Team/ACAgent/releases"><img src="https://img.shields.io/github/v/release/AxT-Team/ACAgent?include_prereleases" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/AxT-Team/ACAgent" alt="License"></a>
 </p>
 
 ACAgent puts host monitoring (CPU, memory, disk, network, load) and uptime monitoring (HTTP, TCP, Ping, DNS,
@@ -154,3 +155,7 @@ Every release includes `SHA256SUMS`.
 Please do not report security vulnerabilities in public issues. Use GitHub's
 [private vulnerability reporting](https://github.com/AxT-Team/ACAgent/security/advisories/new) instead.
 See [Security](docs/SECURITY.md#10-漏洞报告) for details.
+
+## License
+
+ACAgent is licensed under the [Apache License 2.0](LICENSE).

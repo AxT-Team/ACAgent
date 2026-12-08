@@ -44,7 +44,7 @@ for target in $TARGETS; do
 			cp deploy/agent.example.yaml "$stage/$name/config.example.yaml"
 		fi
 		[ "$os" = linux ] && cp "deploy/$prog.service" "$stage/$name/"
-		cp README.md "$stage/$name/"
+		cp README.md LICENSE "$stage/$name/"
 
 		if [ "$os" = linux ] && [ "$prog" = acagent ]; then
 			cp "$stage/$name/acagent" "$OUT/acagent-linux-$arch"

@@ -14,6 +14,7 @@
 <p align="center">
   <a href="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml"><img src="https://github.com/AxT-Team/ACAgent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/AxT-Team/ACAgent/releases"><img src="https://img.shields.io/github/v/release/AxT-Team/ACAgent?include_prereleases" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/AxT-Team/ACAgent" alt="License"></a>
 </p>
 
 ACAgent 把主机监控（CPU、内存、磁盘、网络、负载）和可用性监控（HTTP、TCP、Ping、DNS、TLS 证书、心跳）
@@ -141,3 +142,7 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 
 请不要在公开 Issue 中报告安全漏洞，使用 GitHub 的 [私密漏洞报告](https://github.com/AxT-Team/ACAgent/security/advisories/new)。
 详见 [安全模型](docs/SECURITY.md#10-漏洞报告)。
+
+## 许可证
+
+ACAgent 基于 [Apache License 2.0](LICENSE) 开源。
