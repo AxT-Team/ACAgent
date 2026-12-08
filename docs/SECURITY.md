@@ -1,7 +1,7 @@
 # ACAgent 安全模型
 
-> 定位：内部使用的轻量探针，**不追求高安全等级**，但必须保证不会出现远程代码执行 / 远程终端类漏洞。
-> 本文说明威胁模型、核心防线和具体措施。
+本文说明 ACAgent 的威胁模型、核心防线和具体措施。ACAgent 不追求高安全等级的设计（例如双向签名协议、
+硬件密钥），但保证 Agent 上不存在远程代码执行、远程终端这类能力。
 
 ## 1. 背景
 
@@ -17,7 +17,7 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 | 被监控服务器 | 通过面板 / Agent 在主机上执行命令 | Agent 不具备执行能力（§3） |
 | 管理后台 | 弱口令、撞库、会话劫持、CSRF | argon2id、登录限速、安全 Cookie、CSRF 防护（§5） |
 | Agent token | 泄露后冒充主机上报假数据 | 每主机独立 token、仅存哈希、可一键重置（§4） |
-| 通知凭据 | Bot Token / SMTP 密码泄露 | 接口不回显、只读成员不可见；加密存储尚未实现（§6） |
+| 通知凭据 | Bot Token / SMTP 密码泄露 | 接口不回显、只读成员不可见；数据目录需按机密保管（§6） |
 | 监控数据 | 状态页泄露内网信息 | 状态页只读、显式勾选公开、脱敏（§7） |
 | 内网 | 利用 Agent 做 SSRF 探测内网 | Agent 本地开关和网段黑名单（§3.3） |
 | 主机文件 / 进程信息 | 通过深入监控枚举文件、窥探进程参数 | 默认关闭、本地逐项开启、目录白名单、只读元数据、命令行默认不上报并脱敏（§3.4） |
@@ -38,8 +38,9 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
   - `syscall` 中的 `Exec` / `ForkExec`
   - `plugin`
   - 任何脚本解释器（Lua、JS、Starlark 等）
-- 通过 `golangci-lint` 的 `depguard` 规则和 CI 中的额外检查脚本（扫描编译后的依赖列表）强制执行，
-  违反即构建失败。
+- CI 中的 [`scripts/check-agent-imports.sh`](../scripts/check-agent-imports.sh) 用 `go list -deps` 检查 Agent
+  一方代码的全部导入，出现 `os/exec`、`plugin`、`syscall/js`（插件模块的 `os/exec` 除外）即失败。
+  第三方依赖 gopsutil 的内部包为少数平台的兜底逻辑链接了 `os/exec`，ACAgent 自身的代码不调用它。
 
 ### 3.2 协议层面
 
@@ -107,31 +108,33 @@ ACAgent 的核心原则：**即使 Server 被完全攻破，攻击者也无法�
 
 ### 3.5 运行权限
 
-Agent 以独立的非 root 系统用户 `acagent` 运行，systemd 单元示例：
+Agent 以 systemd 动态分配的非 root 用户运行，随附的单元（[`deploy/acagent.service`](../deploy/acagent.service)）：
 
 ```ini
 [Service]
-User=acagent
-Group=acagent
-ExecStart=/usr/local/bin/acagent --config /etc/acagent/config.yaml
+ExecStart=/usr/local/bin/acagent -config /etc/acagent/config.yaml
 Restart=always
 RestartSec=5
-
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-PrivateDevices=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectControlGroups=true
-RestrictSUIDSGID=true
-LockPersonality=true
-MemoryDenyWriteExecute=true
-ReadWritePaths=/var/lib/acagent
-CapabilityBoundingSet=CAP_NET_RAW
+DynamicUser=yes
+StateDirectory=acagent
 AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+MemoryMax=128M
 ```
+
+`StateDirectory` 提供唯一可写的目录 `/var/lib/acagent`，只在开启插件时用于保存插件包和插件数据。
 
 不需要 ICMP 探测时可以去掉 `CAP_NET_RAW`（或使用 Linux 的非特权 ping，配置 `net.ipv4.ping_group_range`）。
 深入监控不需要额外权限：文件统计只能看到该用户可读的目录，`PrivateTmp` 下 Agent 看到的是自己的空 `/tmp`。
@@ -206,20 +209,18 @@ AmbientCapabilities=CAP_NET_RAW
 | --- | --- |
 | 账号 | 本地账号，无 SSO；第一个管理员在数据库为空时按配置文件的 `admin` 段创建（未设置密码则随机生成并打印到日志），之后可用 `acserver passwd <user> <password>` 重置，Web 端不存在"初始化"接口 |
 | 密码 | argon2id 哈希，最小长度 8 |
-| 二次验证 | 计划中：可选 TOTP（RFC 6238）。**尚未实现** |
+| 二次验证 | 暂不支持 TOTP 等二次验证，建议给面板域名加 IP 白名单或放在 VPN 后 |
 | 登录保护 | 按 IP 和用户名双维度计数：同一 IP 前 5 次、同一账户前 10 次失败不受限，之后每次失败都要等待一段时间才能再试，等待时间从 1 秒起逐次翻倍，IP 最长 15 分钟、账户最长 5 分钟（账户上限较低，避免他人借此长时间锁住管理员）；登录成功或 1 小时内没有新的失败后清零。等待期间的请求直接返回 429，不做密码校验。修改密码时校验当前密码也计入同一限制。不存在的账户同样执行一次 argon2 校验，响应时间与密码错误一致 |
 | 会话 | 随机 session token，Cookie 设置 `HttpOnly`、`Secure`、`SameSite=Strict`，服务端存哈希，可在设置页查看和注销所有会话 |
 | CSRF | `SameSite=Strict` + 所有写请求必须带 `X-Requested-With` 自定义头并校验 `Origin` |
 | 权限组 | 管理员 / 只读成员两级。路由统一注册：GET 对所有登录账户开放，其余方法默认只允许管理员，只读成员只能改自己的密码、偏好和自己的 API Key；新增的写接口不显式放行就只有管理员能用。只读成员看不到通知渠道设置、推送 Token 和 HTTP 请求头 / 请求体。API Key 继承创建者的权限组；不能修改自己的权限组，因此始终至少有一位管理员 |
 | XSS | React 默认转义；控制台不渲染任何自定义 HTML；设置 CSP `default-src 'self'`。状态页自定义代码见 §7 |
 | 安全响应头 | `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin`、`X-Frame-Options: DENY` |
-| 审计 | 计划中：登录、配置变更、token 重置、通知渠道修改等写入审计日志。**尚未实现** |
 | 来源 IP | 仅在请求的 TCP 对端属于 `trusted_proxies` 时才读取 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` / `X-Forwarded-Host`；`X-Forwarded-For` 从右向左取第一个不是可信代理的地址，客户端自己填写的前缀不会被采用 |
 
 ## 6. 敏感配置
 
-- **尚未实现**：Telegram Bot Token、SMTP 密码等计划使用 Server 主密钥（AES-256-GCM）加密后存入数据库。
-  目前这些字段以明文保存在 SQLite 中，数据目录和备份需要按机密对待。
+- Telegram Bot Token、SMTP 密码等通知凭据以明文保存在 SQLite 中，数据目录和备份需要按机密对待。
 - API 返回这些字段时只返回是否已设置，不回显明文；修改时留空表示不变。
 - 日志中不打印 token、密码、Cookie。
 
@@ -258,11 +259,12 @@ AmbientCapabilities=CAP_NET_RAW
 
 ## 9. 供应链与发布
 
-- 依赖尽量少，并在 `go.mod` 中锁定版本；CI 运行 `govulncheck` 和 `npm audit`（仅提示）。
-- Release 产物附带 `SHA256SUMS`，安装脚本强制校验。
-- 后续开源时可增加签名（如 cosign / minisign），安装脚本校验签名。
+- 依赖保持精简，版本锁定在 `go.mod` / `go.sum` 和 `web/package-lock.json` 中。
+- 发布产物由 GitHub Actions 从公开的工作流构建，附带 `SHA256SUMS`。
+- 安装脚本在 Release 中存在 `.sha256` 文件时校验下载的 Agent 二进制。
 
 ## 10. 漏洞报告
 
-项目开源后，如发现安全问题，请不要直接提交公开 Issue，而是通过 GitHub 的 Private Vulnerability Reporting
-或邮件联系维护者。
+发现安全问题时，请不要提交公开 Issue，通过 GitHub 的
+[私密漏洞报告](https://github.com/AxT-Team/ACAgent/security/advisories/new) 联系维护者。
+请附上受影响的版本、复现步骤和影响范围。我们会在确认后修复并发布公告。

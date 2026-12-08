@@ -1,6 +1,6 @@
 # ACAgent 通信协议
 
-> 状态：草案（v1）。正式定义以 `proto/` 目录下的 `.proto` 文件为准。
+消息定义以 [`proto/acagent.proto`](../proto/acagent.proto) 为准，本文说明它们怎么配合使用。
 
 本文描述 acagent 与 acserver 之间的通信协议。浏览器与 acserver 之间使用普通的 JSON REST API
 和 JSON WebSocket，不在本文范围内。
@@ -9,8 +9,7 @@
 
 | 项 | 约定 |
 | --- | --- |
-| 主通道 | `wss://<host>/api/agent/ws`，WebSocket 二进制帧，每帧一个 `Envelope` |
-| 备用通道（M5） | `POST https://<host>/api/agent/push`，请求体为 `EnvelopeBatch`，响应体为 `EnvelopeBatch` |
+| 通道 | `wss://<host>/agent/ws`，WebSocket 二进制帧，每帧一个 `Envelope` |
 | 鉴权 | HTTP 头 `Authorization: Bearer <agent_token>`，握手阶段校验，失败返回 401 且不升级 |
 | 协议版本 | HTTP 头 `X-ACAgent-Protocol: 1`，Server 不支持时返回 426 |
 | 单帧上限 | 1 MB，超出直接断开连接 |
@@ -64,285 +63,24 @@
 - `process_watch` 为空表示 Server 不需要进程列表；本地未开启 `deep.processes` 时 Agent 忽略该字段。
 - Agent 在 `HostInfo.features` 中报告本地开启了哪些深入监控项，Server 只用它在面板上提示，不能修改。
 
-## 5. Protobuf 定义草案
+## 5. 消息定义
 
-```protobuf
-syntax = "proto3";
+所有消息都包在 `Envelope` 的 `oneof body` 里，每个 WebSocket 帧一个 `Envelope`。主要结构：
 
-package acagent.v1;
+| 消息 | 主要字段 |
+| --- | --- |
+| `Hello` | Agent 版本、主机信息、本地任务版本、当前入口的 RTT |
+| `HostInfo` | 系统、内核、架构、CPU 型号与核数、内存与磁盘总量、虚拟化类型、`AgentFeatures`（本地开启的深入监控项） |
+| `MetricsReport` | `seq`、`MetricSample[]`（CPU、负载、内存、各挂载点、网络、连接数、进程数、温度等）、`dropped_count` |
+| `ProbeResults` | `seq`、`ProbeResult[]`（任务 ID、是否成功、延迟、状态码、错误） |
+| `FileReports` / `ProcessSnapshot` | 文件统计结果；按程序合并的进程列表 |
+| `PluginStatus` / `PluginReport` | 每个插件的状态；插件输出的一条 JSON |
+| `HelloAck` | 服务器时间、上报间隔、任务版本、`resume_from_seq` |
+| `TaskSync` | 版本号、`ProbeTask[]`（`HttpSpec` / `TcpSpec` / `IcmpSpec` / `DnsSpec` / `TlsSpec`）、`FileTask[]`、`ProcessWatch`、`PluginTask[]` |
+| `SetReportInterval` | 临时上报间隔和持续时间 |
+| `Ack` / `Ping` / `Pong` | 确认序号；心跳 |
 
-option go_package = "github.com/AxT-Team/ACAgent/proto/acagentv1";
-
-// ---------- 外层封装 ----------
-
-message Envelope {
-  oneof body {
-    // Agent -> Server
-    Hello hello = 1;
-    HostInfo host_info = 2;
-    MetricsReport metrics = 3;
-    ProbeResults probe_results = 4;
-    Ping ping = 5;
-    FileReports file_reports = 6;
-    ProcessSnapshot processes = 7;
-
-    // Server -> Agent
-    HelloAck hello_ack = 16;
-    Ack ack = 17;
-    TaskSync task_sync = 18;
-    SetReportInterval set_report_interval = 19;
-    Pong pong = 20;
-  }
-}
-
-message EnvelopeBatch {
-  repeated Envelope items = 1;
-}
-
-// ---------- Agent -> Server ----------
-
-message Hello {
-  string agent_version = 1;
-  uint64 last_acked_seq = 2;
-  uint64 tasks_version = 3;
-  int64 agent_time_unix_ms = 4;
-  HostInfo host_info = 5;
-  string endpoint = 6;          // 当前使用的入口，便于面板展示
-  uint32 endpoint_rtt_ms = 7;
-}
-
-message HostInfo {
-  uint64 seq = 1;
-  string hostname = 2;
-  string os = 3;                // linux / freebsd / windows
-  string platform = 4;          // ubuntu 24.04 等
-  string kernel = 5;
-  string arch = 6;
-  string cpu_model = 7;
-  uint32 cpu_cores = 8;
-  uint64 mem_total = 9;
-  uint64 swap_total = 10;
-  uint64 disk_total = 11;
-  string virtualization = 12;
-  int64 boot_time_unix = 13;
-  AgentFeatures features = 14;  // 本地开启的深入监控项
-}
-
-// Agent 本地配置中开启的深入监控项，只能在主机上修改，Server 只能读取。
-message AgentFeatures {
-  bool files = 1;
-  repeated string file_roots = 2;  // 允许统计的目录（deep.files.allow_paths）
-  bool processes = 3;
-  bool process_cmdline = 4;        // 是否上报命令行
-}
-
-message MetricsReport {
-  uint64 seq = 1;
-  repeated MetricSample samples = 2;
-  uint64 dropped_count = 3;
-}
-
-message MetricSample {
-  int64 ts_unix_ms = 1;
-  float cpu_percent = 2;
-  float load1 = 3;
-  float load5 = 4;
-  float load15 = 5;
-  uint64 mem_used = 6;
-  uint64 swap_used = 7;
-  uint64 disk_used = 8;
-  repeated DiskUsage disks = 9;
-  uint64 disk_read_bps = 10;
-  uint64 disk_write_bps = 11;
-  uint64 net_in_bps = 12;
-  uint64 net_out_bps = 13;
-  uint64 net_in_total = 14;     // 自开机以来累计
-  uint64 net_out_total = 15;
-  uint32 tcp_conns = 16;
-  uint32 udp_conns = 17;
-  uint32 process_count = 18;
-  uint64 uptime_seconds = 19;
-  repeated Temperature temperatures = 20;
-}
-
-message DiskUsage {
-  string mountpoint = 1;
-  uint64 used = 2;
-  uint64 total = 3;
-}
-
-message Temperature {
-  string sensor = 1;
-  float celsius = 2;
-}
-
-message ProbeResults {
-  uint64 seq = 1;
-  repeated ProbeResult results = 2;
-}
-
-message ProbeResult {
-  string task_id = 1;
-  int64 ts_unix_ms = 2;
-  bool ok = 3;
-  uint32 latency_ms = 4;
-  uint32 status_code = 5;       // http 状态码
-  float packet_loss = 6;        // icmp 丢包率 0~1
-  int64 cert_expire_unix = 7;   // tls 证书到期时间
-  string error = 8;             // 截断到 256 字节
-}
-
-message Ping {
-  int64 agent_time_unix_ms = 1;
-}
-
-message FileReports {
-  uint64 seq = 1;
-  repeated FileReport reports = 2;
-}
-
-// 只包含文件元数据（大小、数量、修改时间），不包含任何文件内容。
-message FileReport {
-  string task_id = 1;
-  int64 ts_unix_ms = 2;
-  bool ok = 3;
-  uint64 total_bytes = 4;
-  uint64 file_count = 5;
-  uint64 dir_count = 6;
-  repeated FileEntry top_files = 7;  // 最大的若干个文件
-  bool truncated = 8;                // 达到条目上限或超时，结果偏小
-  uint32 denied_count = 9;           // 无权限读取的目录数
-  uint32 duration_ms = 10;
-  string error = 11;                 // 固定的错误代码，见 filescan 包
-}
-
-message FileEntry {
-  string path = 1;                   // 相对于任务路径，截断到 256 字节
-  uint64 size = 2;
-  int64 mtime_unix = 3;
-}
-
-message ProcessSnapshot {
-  uint64 seq = 1;
-  int64 ts_unix_ms = 2;
-  uint32 total = 3;                  // 进程总数（不含内核线程）
-  repeated ProcessGroup groups = 4;  // 按 可执行文件 + 用户 合并
-  bool truncated = 5;
-}
-
-message ProcessGroup {
-  string name = 1;
-  string exe = 2;                    // 可执行文件路径；无权限时取 argv[0]（仅绝对路径），否则为空
-  bool exe_deleted = 3;              // 可执行文件已被删除
-  string user = 4;
-  uint32 count = 5;                  // 实例数
-  float cpu_percent = 6;             // 合计，单核满载为 100
-  uint64 rss = 7;                    // 合计
-  int32 pid = 8;                     // 最新启动的实例
-  int32 ppid = 9;
-  string parent = 10;                // 父进程名
-  int64 start_unix_ms = 11;
-  string cmdline = 12;               // 仅本地开启 include_cmdline 时上报，已脱敏并截断
-}
-
-// ---------- Server -> Agent ----------
-
-message HelloAck {
-  int64 server_time_unix_ms = 1;
-  uint32 report_interval_s = 2;
-  uint64 resume_from_seq = 3;
-  uint64 tasks_version = 4;
-}
-
-message Ack {
-  uint64 up_to_seq = 1;
-}
-
-message TaskSync {
-  uint64 version = 1;
-  repeated ProbeTask tasks = 2;
-  repeated FileTask file_tasks = 3;
-  ProcessWatch process_watch = 4;    // 为空表示 Server 不需要进程列表
-}
-
-// 统计一个文件或目录的大小和数量。只读取元数据，不打开文件内容，
-// 路径必须位于 Agent 本地 deep.files.allow_paths 之内。
-message FileTask {
-  string id = 1;
-  uint32 interval_s = 2;             // >= 60
-  uint32 timeout_s = 3;              // 1 ~ 60
-  string path = 4;                   // 绝对路径
-  repeated string patterns = 5;      // 可选，按文件名匹配的通配符，最多 8 个
-  uint32 max_depth = 6;              // 0 不限（仍受 Agent 本地上限约束），<= 64
-  uint32 min_age_s = 7;              // 只统计修改时间早于该秒数的文件
-  uint32 top_n = 8;                  // 回传最大的前 N 个文件，0 ~ 10
-}
-
-message ProcessWatch {
-  uint32 interval_s = 1;             // 15 ~ 3600，不低于 Agent 本地下限
-}
-
-message ProbeTask {
-  string id = 1;
-  uint32 interval_s = 2;        // >= 20
-  uint32 timeout_s = 3;         // 1 ~ 30
-
-  oneof spec {
-    HttpSpec http = 10;
-    TcpSpec tcp = 11;
-    IcmpSpec icmp = 12;
-    DnsSpec dns = 13;
-    TlsSpec tls = 14;
-  }
-}
-
-message HttpSpec {
-  string url = 1;               // 仅 http / https
-  string method = 2;            // GET / HEAD / POST
-  map<string, string> headers = 3;
-  string body = 4;              // POST 时可选，<= 4 KB
-  uint32 expect_status_min = 5;
-  uint32 expect_status_max = 6;
-  string keyword = 7;
-  bool keyword_invert = 8;
-  bool follow_redirects = 9;    // 最多 5 次，且仅 http / https
-  bool ignore_tls_error = 10;
-}
-
-message TcpSpec {
-  string host = 1;
-  uint32 port = 2;
-}
-
-message IcmpSpec {
-  string host = 1;
-  uint32 count = 2;             // 1 ~ 10
-  float max_loss = 3;
-}
-
-message DnsSpec {
-  string name = 1;
-  string record_type = 2;       // A / AAAA / CNAME / MX / TXT / NS
-  string resolver = 3;          // 可选，host:port
-  string expect = 4;            // 可选
-}
-
-message TlsSpec {
-  string host = 1;
-  uint32 port = 2;
-  string sni = 3;
-  uint32 warn_days = 4;
-}
-
-message SetReportInterval {
-  uint32 interval_s = 1;        // 1 ~ 60
-  uint32 duration_s = 2;        // 生效时长，到期恢复默认；<= 600
-}
-
-message Pong {
-  int64 server_time_unix_ms = 1;
-}
-```
+修改协议后执行 `make proto` 重新生成 Go 代码。
 
 ## 6. 版本演进规则
 
