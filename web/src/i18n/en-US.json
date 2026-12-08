@@ -1062,5 +1062,14 @@
   "amd64、arm64、armv7、386，需要 systemd": "amd64, arm64, armv7 and 386; requires systemd",
   "写入 C:\\ProgramData\\acagent\\config.yaml 后重启 acagent 服务。": "Write this to C:\\ProgramData\\acagent\\config.yaml, then restart the acagent service.",
   "从 Release 下载对应平台的压缩包，把下面的内容保存为配置文件，然后运行 acagent -config <配置文件>。": "Download the archive for your platform from Releases, save the following as the config file, then run acagent -config <config file>.",
-  "在目标服务器上以管理员身份打开 PowerShell 执行，会安装二进制、写入配置并注册为开机自启的 Windows 服务。": "Run this on the target server in PowerShell as Administrator. It installs the binary, writes the config and registers a Windows service that starts on boot."
+  "在目标服务器上以管理员身份打开 PowerShell 执行，会安装二进制、写入配置并注册为开机自启的 Windows 服务。": "Run this on the target server in PowerShell as Administrator. It installs the binary, writes the config and registers a Windows service that starts on boot.",
+  "请求体": "Request body",
+  "最多 4 KB，按原样发送": "Up to 4 KB, sent as is",
+  "请求头": "Request headers",
+  "可以带上绕过人机验证的令牌或 Cookie。填写 Host 后，URL 可以直接写某个 CDN 节点的 IP，证书仍按 Host 校验，用来分别检测每个节点。": "Send a token or cookie that lets the check pass a CAPTCHA or bot challenge. With a Host header, the URL can point at a single CDN node by IP while the certificate is still checked against Host, so each node can be monitored separately.",
+  "名称，如 Host": "Name, e.g. Host",
+  "请求头名称": "Header name",
+  "值": "Value",
+  "请求头的值": "Header value",
+  "添加请求头": "Add header"
 }

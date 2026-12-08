@@ -82,6 +82,15 @@ func validateHTTP(s *pb.HttpSpec) error {
 		if strings.ContainsAny(k+v, "\r\n") {
 			return errors.New("header contains newline")
 		}
+		if !validHeaderName(k) {
+			return fmt.Errorf("invalid header name %q", k)
+		}
+		if reservedHeaders[strings.ToLower(k)] {
+			return fmt.Errorf("header %s cannot be set", k)
+		}
+		if strings.EqualFold(k, "Host") && (v == "" || strings.ContainsAny(v, " \t/?#@")) {
+			return errors.New("invalid Host header")
+		}
 	}
 	if headerSize > maxHeaderSize {
 		return errors.New("headers too large")
@@ -117,4 +126,22 @@ func validateDNS(s *pb.DnsSpec) error {
 		return errors.New("unsupported record type")
 	}
 	return nil
+}
+
+// reservedHeaders are managed by the HTTP client itself.
+var reservedHeaders = map[string]bool{
+	"connection": true, "content-length": true, "keep-alive": true, "proxy-connection": true,
+	"te": true, "trailer": true, "transfer-encoding": true, "upgrade": true,
+}
+
+func validHeaderName(k string) bool {
+	if k == "" {
+		return false
+	}
+	for _, c := range k {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("!#$%&'*+-.^_`|~", c)) {
+			return false
+		}
+	}
+	return true
 }

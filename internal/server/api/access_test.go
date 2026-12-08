@@ -537,3 +537,33 @@ func TestDatabaseMaintenance(t *testing.T) {
 		t.Fatalf("after reset: %s", res.Body)
 	}
 }
+
+func TestMonitorHeadersAreReplacedAndMasked(t *testing.T) {
+	e := newEnv(t)
+	boss, guest := e.login("boss"), e.login("guest")
+	var created struct {
+		Agent struct {
+			ID string `json:"id"`
+		} `json:"agent"`
+	}
+	_ = json.Unmarshal(e.do(boss, "POST", "/api/agents", `{"name":"edge"}`).Body.Bytes(), &created)
+	spec := func(h string) string {
+		return `{"name":"cdn","type":"http","executor":"` + created.Agent.ID + `","interval_s":60,"spec":{"url":"https://1.2.3.4/","headers":` + h + `}}`
+	}
+	if res := e.do(boss, "POST", "/api/monitors", spec(`{"Host":"example.com","X-Token":"s3cret"}`)); res.Code != http.StatusOK {
+		t.Fatalf("create: %d %s", res.Code, res.Body)
+	}
+	if body := e.do(guest, "GET", "/api/monitors", "").Body.String(); strings.Contains(body, "s3cret") {
+		t.Fatal("viewer can read header values")
+	}
+	if res := e.do(boss, "PUT", "/api/monitors/1", spec(`{"X-Token":"`+secretMask+`"}`)); res.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", res.Code, res.Body)
+	}
+	m, err := e.store.GetMonitor(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Spec.Headers) != 1 || m.Spec.Headers["X-Token"] != "s3cret" {
+		t.Fatalf("headers after update: %v", m.Spec.Headers)
+	}
+}

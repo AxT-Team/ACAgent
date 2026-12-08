@@ -76,3 +76,43 @@ func TestValidateHTTPStatusRange(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPCustomHeadersAndHost(t *testing.T) {
+	var host, sni, bypass string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, sni, bypass = r.Host, r.TLS.ServerName, r.Header.Get("X-Bypass")
+	}))
+	defer srv.Close()
+
+	spec := &pb.HttpSpec{
+		Url:            srv.URL,
+		Headers:        map[string]string{"Host": "example.com", "X-Bypass": "secret"},
+		IgnoreTlsError: true,
+	}
+	if r := runHTTP(context.Background(), spec, nil); !r.OK {
+		t.Fatalf("request failed: %s", r.Error)
+	}
+	if host != "example.com" || sni != "example.com" || bypass != "secret" {
+		t.Errorf("host=%q sni=%q x-bypass=%q", host, sni, bypass)
+	}
+}
+
+func TestValidateHTTPHeaders(t *testing.T) {
+	for _, c := range []struct {
+		k, v string
+		ok   bool
+	}{
+		{"X-Bypass", "1", true},
+		{"Host", "example.com:8443", true},
+		{"Host", "a.com/x", false},
+		{"Bad Name", "1", false},
+		{"Content-Length", "1", false},
+	} {
+		task := &pb.ProbeTask{IntervalS: 60, TimeoutS: 10, Spec: &pb.ProbeTask_Http{Http: &pb.HttpSpec{
+			Url: "https://example.com", Headers: map[string]string{c.k: c.v},
+		}}}
+		if err := Validate(task); (err == nil) != c.ok {
+			t.Errorf("%s: %s -> err %v", c.k, c.v, err)
+		}
+	}
+}

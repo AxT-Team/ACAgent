@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -38,13 +39,22 @@ func runHTTP(ctx context.Context, s *pb.HttpSpec, guard *Guard) Result {
 	}
 	req.Header.Set("User-Agent", "ACAgent-Probe/1")
 	for k, v := range s.GetHeaders() {
+		if strings.EqualFold(k, "Host") {
+			req.Host = v
+			continue
+		}
 		req.Header.Set(k, v)
 	}
 
+	dialer := guard.dialer()
+	tlsConf := &tls.Config{InsecureSkipVerify: s.GetIgnoreTlsError()} //nolint:gosec // user opt-in
 	transport := &http.Transport{
-		DialContext:       guard.dialer().DialContext,
-		TLSClientConfig:   &tls.Config{InsecureSkipVerify: s.GetIgnoreTlsError()}, //nolint:gosec // user opt-in
+		DialContext:       dialer.DialContext,
+		TLSClientConfig:   tlsConf,
 		DisableKeepAlives: true,
+	}
+	if req.Host != "" && req.URL.Scheme == "https" {
+		transport.DialTLSContext = pinnedTLS(dialer, tlsConf, originAddr(req.URL), hostOnly(req.Host))
 	}
 	client := &http.Client{
 		Transport: transport,
@@ -90,6 +100,45 @@ func runHTTP(ctx context.Context, s *pb.HttpSpec, guard *Guard) Result {
 		result.OK = true
 	}
 	return result
+}
+
+// pinnedTLS dials like the default transport, except that for the URL's
+// own address the certificate is checked against the Host header rather
+// than the URL host. This lets a monitor reach one CDN node by its IP and
+// still verify the site's certificate.
+func pinnedTLS(d *net.Dialer, base *tls.Config, origin, name string) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		raw, err := d.DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		cfg := base.Clone()
+		cfg.ServerName = hostOnly(addr)
+		if addr == origin {
+			cfg.ServerName = name
+		}
+		conn := tls.Client(raw, cfg)
+		if err := conn.HandshakeContext(ctx); err != nil {
+			_ = raw.Close()
+			return nil, err
+		}
+		return conn, nil
+	}
+}
+
+func originAddr(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+func hostOnly(hostport string) string {
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		return h
+	}
+	return strings.Trim(hostport, "[]")
 }
 
 // statusRange fills in an unset bound of the accepted status codes. The

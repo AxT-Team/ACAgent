@@ -113,6 +113,8 @@ export type MonitorType = "http" | "tcp" | "icmp" | "dns" | "tls" | "push";
 export interface MonitorSpec {
   url?: string;
   method?: string;
+  headers?: Record<string, string>;
+  body?: string;
   keyword?: string;
   keyword_invert?: boolean;
   ignore_tls_error?: boolean;

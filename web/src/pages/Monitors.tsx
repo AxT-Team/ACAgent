@@ -21,7 +21,7 @@ import { useToast } from "../components/feedback/Toast";
 import { Beats } from "../components/ui/Beats";
 import { CopyBox } from "../components/ui/CopyBox";
 import { Empty } from "../components/ui/Empty";
-import { Field, Segmented } from "../components/ui/Field";
+import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { ListGroup } from "../components/ui/ListGroup";
 import { Modal } from "../components/ui/Modal";
 import { SearchInput } from "../components/ui/SearchInput";
@@ -288,11 +288,20 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
   const [error, setError] = useState("");
   const spec = m.spec ?? {};
   const setSpec = (patch: MonitorSpec) => setM({ ...m, spec: { ...spec, ...patch } });
+  const [headers, setHeaders] = useState<[string, string][]>(() => Object.entries(monitor.spec?.headers ?? {}));
+  const setHeader = (i: number, row: [string, string]) => setHeaders(headers.map((h, j) => (j === i ? row : h)));
 
   const save = async () => {
     try {
       const body = {
         ...m,
+        spec:
+          m.type === "http"
+            ? {
+                ...spec,
+                headers: Object.fromEntries(headers.map(([k, v]) => [k.trim(), v]).filter(([k]) => k)),
+              }
+            : spec,
         interval_s: Number(m.interval_s),
         timeout_s: Number(m.timeout_s),
         retries: Number(m.retries),
@@ -392,6 +401,60 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                   onChange={(e) => setSpec({ keyword: e.target.value })}
                 />
               </Field>
+              {spec.method === "POST" && (
+                <Field label={t("请求体")} full hint={t("最多 4 KB，按原样发送")}>
+                  <textarea
+                    className="textarea mono"
+                    rows={3}
+                    value={spec.body ?? ""}
+                    onChange={(e) => setSpec({ body: e.target.value })}
+                  />
+                </Field>
+              )}
+              <FieldBlock
+                label={t("请求头")}
+                full
+                hint={t(
+                  "可以带上绕过人机验证的令牌或 Cookie。填写 Host 后，URL 可以直接写某个 CDN 节点的 IP，证书仍按 Host 校验，用来分别检测每个节点。",
+                )}
+              >
+                <div className="kv-list">
+                  {headers.map(([k, v], i) => (
+                    <div className="kv-row" key={i}>
+                      <input
+                        className="input mono"
+                        value={k}
+                        placeholder={t("名称，如 Host")}
+                        aria-label={t("请求头名称")}
+                        onChange={(e) => setHeader(i, [e.target.value, v])}
+                      />
+                      <input
+                        className="input mono"
+                        value={v}
+                        placeholder={t("值")}
+                        aria-label={t("请求头的值")}
+                        onChange={(e) => setHeader(i, [k, e.target.value])}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        aria-label={t("删除")}
+                        onClick={() => setHeaders(headers.filter((_, j) => j !== i))}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm kv-add"
+                    onClick={() => setHeaders([...headers, ["", ""]])}
+                  >
+                    <Plus size={14} />
+                    {t("添加请求头")}
+                  </button>
+                </div>
+              </FieldBlock>
               <Switch
                 checked={!!spec.follow_redirects}
                 onChange={(v) => setSpec({ follow_redirects: v })}

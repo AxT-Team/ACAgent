@@ -91,8 +91,20 @@ func (s *Server) saveMonitor(w http.ResponseWriter, r *http.Request) {
 		m = existing
 	}
 	pushToken := m.PushToken
+	// headers are replaced, not merged; a masked value keeps the stored one
+	prevHeaders := m.Spec.Headers
+	m.Spec.Headers = nil
 	if !readJSON(w, r, m) {
 		return
+	}
+	for k, v := range m.Spec.Headers {
+		if v == secretMask {
+			if old, ok := prevHeaders[k]; ok {
+				m.Spec.Headers[k] = old
+			} else {
+				delete(m.Spec.Headers, k)
+			}
+		}
 	}
 	m.ID = id
 	m.PushToken = pushToken

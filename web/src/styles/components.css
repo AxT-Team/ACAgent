@@ -1429,3 +1429,19 @@ html[data-theme="light"] .os-icon.brand.bright {
   font-family: var(--mono);
   font-size: 10.5px;
 }
+
+/* key / value rows, e.g. HTTP request headers */
+.kv-list {
+  display: grid;
+  gap: 8px;
+}
+
+.kv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 34px;
+  gap: 8px;
+}
+
+.kv-add {
+  justify-self: start;
+}
