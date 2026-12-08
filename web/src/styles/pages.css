@@ -754,6 +754,7 @@ a.sv-row:hover {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
   padding: 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -796,6 +797,13 @@ a.sv-row:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.host-card-foot span:last-child {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .host-list-row {
