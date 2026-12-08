@@ -581,3 +581,26 @@ export interface About {
   arch: string;
   started_at: number;
 }
+
+// retention in hours
+export interface Retention {
+  raw: number;
+  minute: number;
+  results: number;
+  files: number;
+  events: number;
+}
+
+export interface DatabaseInfo {
+  stats: {
+    size: number;
+    wal_size: number;
+    free_size: number;
+    tables: { name: string; rows: number; oldest: number }[];
+    last_prune: number;
+    last_compact: number;
+  };
+  retention: Retention;
+  retention_config: Retention;
+  retention_custom: boolean;
+}

@@ -133,27 +133,33 @@ func (s *Store) RollupMinutes(ctx context.Context) error {
 	return nil
 }
 
-// Prune deletes data older than the configured retention.
-func (s *Store) Prune(ctx context.Context, raw, minute, results, files, events time.Duration) error {
+// Prune deletes data older than the retention and returns how many rows
+// it removed.
+func (s *Store) Prune(ctx context.Context, r Retention) (int64, error) {
 	now := time.Now()
 	queries := []struct {
 		sql string
 		age time.Duration
 	}{
-		{`DELETE FROM metrics_raw WHERE ts < ?`, raw},
-		{`DELETE FROM metrics_1m WHERE ts < ?`, minute},
-		{`DELETE FROM monitor_results WHERE ts < ?`, results},
-		{`DELETE FROM file_results WHERE ts < ?`, files},
-		{`DELETE FROM plugin_reports WHERE ts < ?`, results},
-		{`DELETE FROM alert_events WHERE started_at < ? AND state = 'resolved'`, events},
-		{`DELETE FROM process_events WHERE last_seen < ? AND active = 0 AND handled_at != 0`, events},
-		{`DELETE FROM notifications WHERE created_at < ? AND status != 'pending'`, events},
+		{`DELETE FROM metrics_raw WHERE ts < ?`, r.Raw},
+		{`DELETE FROM metrics_1m WHERE ts < ?`, r.Minute},
+		{`DELETE FROM monitor_results WHERE ts < ?`, r.Results},
+		{`DELETE FROM file_results WHERE ts < ?`, r.Files},
+		{`DELETE FROM plugin_reports WHERE ts < ?`, r.Results},
+		{`DELETE FROM alert_events WHERE started_at < ? AND state = 'resolved'`, r.Events},
+		{`DELETE FROM process_events WHERE last_seen < ? AND active = 0 AND handled_at != 0`, r.Events},
+		{`DELETE FROM notifications WHERE created_at < ? AND status != 'pending'`, r.Events},
 		{`DELETE FROM sessions WHERE expires_at < ?`, 0},
 	}
+	var deleted int64
 	for _, q := range queries {
-		if _, err := s.db.ExecContext(ctx, q.sql, now.Add(-q.age).UnixMilli()); err != nil {
-			return err
+		res, err := s.db.ExecContext(ctx, q.sql, now.Add(-q.age).UnixMilli())
+		if err != nil {
+			return deleted, err
 		}
+		n, _ := res.RowsAffected()
+		deleted += n
 	}
-	return nil
+	s.lastPrune.Store(now.UnixMilli())
+	return deleted, nil
 }

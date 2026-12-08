@@ -74,6 +74,11 @@ func (s *Server) Handler() http.Handler {
 	route("POST /api/auth/password", s.changePassword)
 	route("GET /api/overview", s.overview)
 	route("GET /api/about", s.about)
+	route("GET /api/database", s.database)
+	route("PUT /api/database/retention", s.setRetention)
+	route("DELETE /api/database/retention", s.resetRetention)
+	route("POST /api/database/prune", s.pruneDatabase)
+	route("POST /api/database/compact", s.compactDatabase)
 	route("GET /api/ws", s.browserWS)
 	route("GET /api/prefs/{key}", s.getPref)
 	route("PUT /api/prefs/{key}", s.putPref)
@@ -179,6 +184,7 @@ var (
 	}
 	adminReads = map[string]bool{
 		"GET /api/users":         true,
+		"GET /api/database":      true,
 		"GET /api/plugins/store": true, // makes the server fetch the index
 	}
 )

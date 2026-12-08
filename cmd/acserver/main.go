@@ -208,8 +208,7 @@ func maintenance(ctx context.Context, cfg *config.Config, st *store.Store, log *
 		}
 		runs++
 		if runs%60 == 1 {
-			r := cfg.Retention
-			if err := st.Prune(ctx, r.Raw, r.Minute, r.Results, r.Files, r.Events); err != nil {
+			if _, err := st.Prune(ctx, st.EffectiveRetention(ctx, api.ConfigRetention(cfg))); err != nil {
 				log.Error("prune", "err", err)
 			}
 		}

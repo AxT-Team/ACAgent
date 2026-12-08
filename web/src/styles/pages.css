@@ -3939,6 +3939,81 @@ a.sv-row:hover {
   background: var(--surface);
 }
 
+.sx-db {
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.sx-db-acts {
+  display: flex;
+  gap: 8px;
+}
+
+.sx-db-facts {
+  margin: 0 20px;
+  border-top: none;
+}
+
+.sx-db-value {
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.sx-kinds {
+  background: none;
+}
+
+.sx-kinds .sx-tr {
+  grid-template-columns: minmax(0, 1fr) 130px 130px 120px;
+  min-height: 58px;
+  padding-right: 20px;
+}
+
+.sx-kinds .sx-tr.sx-th {
+  min-height: 38px;
+  border-top: 1px solid var(--border);
+}
+
+.sx-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sx-kind-name {
+  font-weight: 500;
+}
+
+.sx-kind-desc {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sx-cell-keep .select {
+  width: 120px;
+}
+
+.sx-db-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.sx-db-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
 .sx-bottom {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);

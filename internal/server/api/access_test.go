@@ -106,6 +106,10 @@ func TestViewerIsReadOnly(t *testing.T) {
 		{"POST", "/api/users", `{"username":"x","password":"password1"}`},
 		{"PUT", "/api/users/1/role", `{"role":"viewer"}`},
 		{"GET", "/api/users", ""},
+		{"GET", "/api/database", ""},
+		{"PUT", "/api/database/retention", `{}`},
+		{"POST", "/api/database/prune", ""},
+		{"POST", "/api/database/compact", ""},
 	} {
 		if res := e.do(guest, c.method, c.path, c.body); res.Code != http.StatusForbidden {
 			t.Errorf("viewer %s %s: got %d, want 403", c.method, c.path, res.Code)
@@ -491,5 +495,45 @@ func TestPluginPageRequestsAreReadOnlyViewer(t *testing.T) {
 		if res := page(c.method, c.path); res.Code != http.StatusForbidden {
 			t.Fatalf("%s %s as plugin page: %d", c.method, c.path, res.Code)
 		}
+	}
+}
+
+func TestDatabaseMaintenance(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+
+	if res := e.do(boss, "PUT", "/api/database/retention", `{"raw":0,"minute":24,"results":24,"files":24,"events":24}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("out of range retention: %d %s", res.Code, res.Body)
+	}
+	if res := e.do(boss, "PUT", "/api/database/retention", `{"raw":48,"minute":240,"results":720,"files":240,"events":720}`); res.Code != http.StatusNoContent {
+		t.Fatalf("set retention: %d %s", res.Code, res.Body)
+	}
+	var got struct {
+		Retention struct{ Raw, Results int64 }
+		Custom    bool `json:"retention_custom"`
+		Stats     struct {
+			Size   int64
+			Tables []struct{ Name string }
+		}
+	}
+	res := e.do(boss, "GET", "/api/database", "")
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Retention.Raw != 48 || got.Retention.Results != 720 || !got.Custom || got.Stats.Size == 0 || len(got.Stats.Tables) == 0 {
+		t.Fatalf("database: %s", res.Body)
+	}
+	for _, p := range []string{"/api/database/prune", "/api/database/compact"} {
+		if res := e.do(boss, "POST", p, ""); res.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", p, res.Code, res.Body)
+		}
+	}
+	if res := e.do(boss, "DELETE", "/api/database/retention", ""); res.Code != http.StatusNoContent {
+		t.Fatalf("reset: %d %s", res.Code, res.Body)
+	}
+	res = e.do(boss, "GET", "/api/database", "")
+	_ = json.Unmarshal(res.Body.Bytes(), &got)
+	if got.Retention.Raw != 24 {
+		t.Fatalf("after reset: %s", res.Body)
 	}
 }

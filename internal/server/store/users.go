@@ -9,6 +9,7 @@ import (
 
 var (
 	ErrNotFound = errors.New("not found")
+	ErrBusy     = errors.New("busy")
 	ErrConflict = errors.New("already exists")
 )
 

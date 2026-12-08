@@ -30,6 +30,8 @@ import type {
   PluginHostState,
   PluginIndexEntry,
   PluginTarget,
+  DatabaseInfo,
+  Retention,
 } from "../api/types";
 
 const GB = 1024 ** 3;
@@ -1268,6 +1270,29 @@ function pluginRoute(method: string, p: string, body: unknown): unknown {
   return null;
 }
 
+const mockDb: DatabaseInfo = {
+  stats: {
+    size: 412 * 1024 * 1024,
+    wal_size: 6 * 1024 * 1024,
+    free_size: 57 * 1024 * 1024,
+    tables: [
+      { name: "metrics_raw", rows: 1_728_000, oldest: Date.now() - 24 * 3600_000 },
+      { name: "metrics_1m", rows: 201_600, oldest: Date.now() - 14 * 86400_000 },
+      { name: "monitor_results", rows: 1_296_000, oldest: Date.now() - 90 * 86400_000 },
+      { name: "file_results", rows: 86_400, oldest: Date.now() - 30 * 86400_000 },
+      { name: "plugin_reports", rows: 4_000, oldest: Date.now() - 3 * 86400_000 },
+      { name: "alert_events", rows: 214, oldest: Date.now() - 120 * 86400_000 },
+      { name: "process_events", rows: 1_530, oldest: Date.now() - 96 * 86400_000 },
+      { name: "notifications", rows: 642, oldest: Date.now() - 120 * 86400_000 },
+    ],
+    last_prune: Date.now() - 37 * 60_000,
+    last_compact: 0,
+  },
+  retention: { raw: 24, minute: 336, results: 2160, files: 720, events: 4320 },
+  retention_config: { raw: 24, minute: 336, results: 2160, files: 720, events: 4320 },
+  retention_custom: false,
+};
+
 function route(method: string, path: string, body: unknown): unknown {
   const url = new URL(path, window.location.origin);
   const p = url.pathname;
@@ -1289,7 +1314,30 @@ function route(method: string, path: string, body: unknown): unknown {
   if (p === "/api/auth/logout") return undefined;
   if (p === "/api/overview") return overview();
   if (p === "/api/about") {
-    return { version: "0.1.0", go_version: "go1.24.3", os: "linux", arch: "amd64", started_at: Date.now() - 19 * 86400_000 - 5 * 3600_000 };
+    return {
+      version: "0.1.0",
+      go_version: "go1.24.3",
+      os: "linux",
+      arch: "amd64",
+      started_at: Date.now() - 19 * 86400_000 - 5 * 3600_000,
+    };
+  }
+  if (p === "/api/database") return mockDb;
+  if (p === "/api/database/retention") {
+    mockDb.retention = method === "DELETE" ? { ...mockDb.retention_config } : (body as Retention);
+    mockDb.retention_custom = method !== "DELETE";
+    return undefined;
+  }
+  if (p === "/api/database/prune") {
+    mockDb.stats.last_prune = Date.now();
+    return { deleted: 18432 };
+  }
+  if (p === "/api/database/compact") {
+    const before = mockDb.stats.size;
+    mockDb.stats.size -= mockDb.stats.free_size;
+    mockDb.stats.free_size = 0;
+    mockDb.stats.last_compact = Date.now();
+    return { before, after: mockDb.stats.size };
   }
   if (p === "/api/public/status") {
     const doc = publicStatus();
