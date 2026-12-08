@@ -27,6 +27,8 @@ import {
   trustCommand,
 } from "../lib/plugins";
 import { useTheme } from "../lib/theme";
+import { t } from "../i18n";
+import { tx } from "../i18n/tx";
 
 function Head({ plugin, children }: { plugin: Plugin; children?: React.ReactNode }) {
   return (
@@ -35,13 +37,13 @@ function Head({ plugin, children }: { plugin: Plugin; children?: React.ReactNode
         <h1 className="page-title">
           {plugin.title} <span className="muted mono plugin-version">{plugin.version}</span>
         </h1>
-        <p className="page-sub">{plugin.description || "这个插件没有描述。"}</p>
+        <p className="page-sub">{plugin.description || t("这个插件没有描述。")}</p>
       </div>
       <div className="page-actions">
         {plugin.homepage && (
           <a className="btn" href={plugin.homepage} target="_blank" rel="noreferrer noopener">
             <ExternalLink size={14} />
-            主页
+            {t("主页")}
           </a>
         )}
         {children}
@@ -70,7 +72,7 @@ export function PluginPage() {
         {isAdmin && (
           <Link className="btn" to={pluginSettingsPath(plugin)}>
             <Settings2 size={14} />
-            设置
+            {t("设置")}
           </Link>
         )}
       </Head>
@@ -96,11 +98,11 @@ export function PluginSettingsPage() {
 
   const remove = async () => {
     const ok = await confirm({
-      title: `卸载 ${plugin.title}`,
+      title: t("卸载 {0}", plugin.title),
       message: plugin.panel_only
-        ? "面板会删除这个插件包和它的页面。"
-        : "面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。",
-      confirm: "卸载",
+        ? t("面板会删除这个插件包和它的页面。")
+        : t("面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。"),
+      confirm: t("卸载"),
       danger: true,
     });
     if (!ok) {
@@ -108,14 +110,14 @@ export function PluginSettingsPage() {
     }
     await api.del(`/api/plugins/${plugin.id}`);
     await reload();
-    toast(`已卸载 ${plugin.title}`);
+    toast(t("已卸载 {0}", plugin.title));
     navigate("/plugins");
   };
 
   const targets = plugin.enabled ? plugin.targets : [];
-  const running = targets.filter((t) => targetState(t) === "running").length;
-  const waiting = targets.filter((t) => t.state === "untrusted").length;
-  const latest = targets.reduce((ts, t) => Math.max(ts, t.report?.ts ?? 0), 0);
+  const running = targets.filter((tg) => targetState(tg) === "running").length;
+  const waiting = targets.filter((tg) => tg.state === "untrusted").length;
+  const latest = targets.reduce((ts, tg) => Math.max(ts, tg.report?.ts ?? 0), 0);
 
   return (
     <div className="page pc-page">
@@ -128,7 +130,7 @@ export function PluginSettingsPage() {
             <h1 className="page-title">
               {plugin.title} <span className="plugin-version">{plugin.version}</span>
             </h1>
-            <p className="page-sub">{plugin.description || "这个插件没有描述。"}</p>
+            <p className="page-sub">{plugin.description || t("这个插件没有描述。")}</p>
           </div>
         </div>
         <div className="page-actions">
@@ -138,8 +140,8 @@ export function PluginSettingsPage() {
               href={plugin.homepage}
               target="_blank"
               rel="noreferrer noopener"
-              data-tip="插件主页"
-              aria-label="插件主页"
+              data-tip={t("插件主页")}
+              aria-label={t("插件主页")}
             >
               <ExternalLink size={14} />
             </a>
@@ -149,95 +151,93 @@ export function PluginSettingsPage() {
               type="button"
               className="btn btn-icon pc-remove"
               onClick={() => void remove()}
-              data-tip="卸载插件"
-              aria-label="卸载插件"
+              data-tip={t("卸载插件")}
+              aria-label={t("卸载插件")}
             >
               <Trash2 size={14} />
             </button>
           )}
           <Link className="btn" to={pluginPath(plugin)}>
             <AppWindow size={14} />
-            插件页面
+            {t("插件页面")}
           </Link>
         </div>
       </div>
 
-      <section className="pc-summary" aria-label="插件概况">
+      <section className="pc-summary" aria-label={t("插件概况")}>
         {!plugin.panel_only && (
           <div className="pc-stats">
             <div className="pc-stat">
-              <div className="pc-stat-label">运行方式</div>
-              <div className="pc-stat-value text">{plugin.mode === "daemon" ? "常驻进程" : `每 ${plugin.interval_s} 秒`}</div>
+              <div className="pc-stat-label">{t("运行方式")}</div>
+              <div className="pc-stat-value text">{plugin.mode === "daemon" ? t("常驻进程") : t("每 {0} 秒", plugin.interval_s)}</div>
               <div className="pc-stat-foot">
-                {plugin.mode === "daemon" ? "持续运行，逐行上报" : "定时运行一次并上报"}
+                {plugin.mode === "daemon" ? t("持续运行，逐行上报") : t("定时运行一次并上报")}
               </div>
             </div>
             <div className="pc-stat">
-              <div className="pc-stat-label">下发范围</div>
+              <div className="pc-stat-label">{t("下发范围")}</div>
               <div className="pc-stat-value">
                 {targets.length}
-                <span className="pc-stat-unit">台</span>
+                <span className="pc-stat-unit">{t("台")}</span>
               </div>
               <div className="pc-stat-foot">
-                {!plugin.enabled ? "还没有下发" : plugin.all_agents ? "全部主机，含以后新增" : "指定的主机"}
+                {!plugin.enabled ? t("还没有下发") : plugin.all_agents ? t("全部主机，含以后新增") : t("指定的主机")}
               </div>
             </div>
             <div className="pc-stat">
-              <div className="pc-stat-label">运行中</div>
+              <div className="pc-stat-label">{t("运行中")}</div>
               <div className="pc-stat-value" style={running > 0 ? { color: "var(--green)" } : undefined}>
                 {running}
                 <span className="pc-stat-unit">/ {targets.length}</span>
               </div>
-              <div className="pc-stat-foot">{latest ? `最近上报 ${ago(latest)}` : "还没有上报"}</div>
+              <div className="pc-stat-foot">{latest ? t("最近上报 {0}", ago(latest)) : t("还没有上报")}</div>
             </div>
             <div className="pc-stat">
-              <div className="pc-stat-label">待信任</div>
+              <div className="pc-stat-label">{t("待信任")}</div>
               <div className="pc-stat-value" style={waiting > 0 ? { color: "var(--amber)" } : undefined}>
                 {waiting}
-                <span className="pc-stat-unit">台</span>
+                <span className="pc-stat-unit">{t("台")}</span>
               </div>
-              <div className="pc-stat-foot">{waiting > 0 ? "要在主机本机执行信任命令" : "没有主机在等待"}</div>
+              <div className="pc-stat-foot">{waiting > 0 ? t("要在主机本机执行信任命令") : t("没有主机在等待")}</div>
             </div>
           </div>
         )}
         <dl className={`pc-meta ${plugin.panel_only ? "bare" : ""}`}>
           <div className="id">
-            <dt>ID（sha256）</dt>
+            <dt>{t("ID（sha256）")}</dt>
             <dd className="mono">{plugin.id}</dd>
           </div>
           <div>
-            <dt>名称</dt>
+            <dt>{t("名称")}</dt>
             <dd className="mono">{plugin.name}</dd>
           </div>
           <div>
-            <dt>作者（未验证）</dt>
-            <dd>{plugin.author || "未填写"}</dd>
+            <dt>{t("作者（未验证）")}</dt>
+            <dd>{plugin.author || t("未填写")}</dd>
           </div>
           {plugin.panel_only && (
             <div>
-              <dt>运行方式</dt>
-              <dd>只有页面，不在主机上运行</dd>
+              <dt>{t("运行方式")}</dt>
+              <dd>{t("只有页面，不在主机上运行")}</dd>
             </div>
           )}
           <div>
-            <dt>大小</dt>
+            <dt>{t("大小")}</dt>
             <dd>{bytes(plugin.size)}</dd>
           </div>
           <div>
-            <dt>安装时间</dt>
+            <dt>{t("安装时间")}</dt>
             <dd>{dateTime(plugin.installed_at)}</dd>
           </div>
           <div className="src">
-            <dt>来源</dt>
-            <dd className="mono">{plugin.source === "upload" ? "手动上传" : plugin.source}</dd>
+            <dt>{t("来源")}</dt>
+            <dd className="mono">{plugin.source === "upload" ? t("手动上传") : plugin.source}</dd>
           </div>
         </dl>
         <div className="pc-risk">
           <ShieldAlert size={14} />
           <span>
-            第三方插件，ACAgent 官方不审核，作者由插件自己填写。
-            {!plugin.panel_only && "它在主机上以 Agent 服务的权限运行。"}
-            {plugin.has_page && "它的页面可以读取面板里的监控数据并联网。"}
+            {t("第三方插件，ACAgent 官方不审核，作者由插件自己填写。{0}{1}", !plugin.panel_only ? t("它在主机上以 Agent 服务的权限运行。") : "", plugin.has_page ? t("它的页面可以读取面板里的监控数据并联网。") : "")}
           </span>
         </div>
       </section>
@@ -257,8 +257,8 @@ function notSent(plugin: Plugin) {
     <div className="card">
       <Empty
         icon={<Puzzle size={16} />}
-        title={plugin.enabled ? "还没有选择主机" : "插件还没有下发"}
-        hint="在插件商店里打开这个插件的设置，选择要运行它的主机。"
+        title={plugin.enabled ? t("还没有选择主机") : t("插件还没有下发")}
+        hint={t("在插件商店里打开这个插件的设置，选择要运行它的主机。")}
       />
     </div>
   );
@@ -270,14 +270,14 @@ function Reports({ plugin }: { plugin: Plugin }) {
   }
   return (
     <div className="plugin-reports">
-      {plugin.targets.map((t) => (
+      {plugin.targets.map((tg) => (
         <Card
-          key={t.agent_id}
-          title={<Link to={`/hosts/${t.agent_id}`}>{t.agent_name}</Link>}
-          sub={t.report ? `${ago(t.report.ts)} · ${t.report.duration_ms} ms` : undefined}
-          actions={<StateBadge target={t} />}
+          key={tg.agent_id}
+          title={<Link to={`/hosts/${tg.agent_id}`}>{tg.agent_name}</Link>}
+          sub={tg.report ? `${ago(tg.report.ts)} · ${tg.report.duration_ms} ms` : undefined}
+          actions={<StateBadge target={tg} />}
         >
-          <ReportBody target={t} />
+          <ReportBody target={tg} />
         </Card>
       ))}
     </div>
@@ -298,10 +298,10 @@ function StateBadge({ target }: { target: PluginTarget }) {
 function ReportBody({ target }: { target: PluginTarget }) {
   const r = target.report;
   if (!r) {
-    return <div className="muted small">{target.state === "running" ? "等待第一次上报…" : "还没有数据"}</div>;
+    return <div className="muted small">{target.state === "running" ? t("等待第一次上报…") : t("还没有数据")}</div>;
   }
   if (!r.ok) {
-    return <div className="plugin-error mono">{r.error || "插件运行失败"}</div>;
+    return <div className="plugin-error mono">{r.error || t("插件运行失败")}</div>;
   }
   const data = r.data;
   if (data === null || typeof data !== "object" || Array.isArray(data)) {
@@ -402,12 +402,12 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
       type: "acagent:data",
       theme,
       plugin: { id: plugin.id, name: plugin.name, title: plugin.title, version: plugin.version, config },
-      hosts: plugin.targets.map((t) => ({
-        agent_id: t.agent_id,
-        agent_name: t.agent_name,
-        online: t.online,
-        state: targetState(t),
-        report: t.report && { ts: t.report.ts, ok: t.report.ok, data: t.report.data, error: t.report.error },
+      hosts: plugin.targets.map((tg) => ({
+        agent_id: tg.agent_id,
+        agent_name: tg.agent_name,
+        online: tg.online,
+        state: targetState(tg),
+        report: tg.report && { ts: tg.report.ts, ok: tg.report.ok, data: tg.report.data, error: tg.report.error },
       })),
     };
   }, [plugin, theme]);
@@ -436,38 +436,38 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
 
 function HostsSection({ plugin }: { plugin: Plugin }) {
   const targets = plugin.enabled ? plugin.targets : [];
-  const waiting = targets.filter((t) => t.state === "untrusted").length;
-  const off = targets.some((t) => targetState(t) === "disabled");
+  const waiting = targets.filter((tg) => tg.state === "untrusted").length;
+  const off = targets.some((tg) => targetState(tg) === "disabled");
   return (
     <section className="pc-panel pc-hosts">
       <header className="pc-panel-head">
         <h2 className="pc-panel-title">
-          主机状态
+          {t("主机状态")}
           <span className="pc-panel-count">{targets.length}</span>
         </h2>
-        <p className="pc-panel-note">面板只负责把插件包发给主机，运行与否由主机决定。</p>
+        <p className="pc-panel-note">{t("面板只负责把插件包发给主机，运行与否由主机决定。")}</p>
       </header>
       {targets.length === 0 ? (
         <div className="pc-empty">
           <Empty
             icon={<Puzzle size={16} />}
-            title={plugin.enabled ? "还没有选择主机" : "插件还没有下发"}
-            hint="选择下发范围并保存后，这里显示每台主机的状态。"
+            title={plugin.enabled ? t("还没有选择主机") : t("插件还没有下发")}
+            hint={t("选择下发范围并保存后，这里显示每台主机的状态。")}
           />
         </div>
       ) : (
         <div className="pc-hostlist">
-          {targets.map((t) => {
-            const state = targetState(t);
-            const error = t.error || (t.report && !t.report.ok ? t.report.error : "");
+          {targets.map((tg) => {
+            const state = targetState(tg);
+            const error = tg.error || (tg.report && !tg.report.ok ? tg.report.error : "");
             return (
-              <div key={t.agent_id} className="pc-host">
-                <span className={`plugin-dot ${t.online ? "ok" : ""}`} title={t.online ? "在线" : "离线"} />
-                <Link to={`/hosts/${t.agent_id}`} className="pc-host-name ellipsis">
-                  {t.agent_name}
+              <div key={tg.agent_id} className="pc-host">
+                <span className={`plugin-dot ${tg.online ? "ok" : ""}`} title={tg.online ? t("在线") : t("离线")} />
+                <Link to={`/hosts/${tg.agent_id}`} className="pc-host-name ellipsis">
+                  {tg.agent_name}
                 </Link>
                 <span className={`pc-host-sub ellipsis ${error ? "err" : ""}`} title={error || undefined}>
-                  {error || (t.report ? `上报于 ${ago(t.report.ts)}` : t.online ? "还没有上报" : "离线")}
+                  {error || (tg.report ? t("上报于 {0}", ago(tg.report.ts)) : tg.online ? t("还没有上报") : t("离线"))}
                 </span>
                 <Badge tone={hostStateTone[state]} dot={state === "running"}>
                   {hostStateLabel[state]}
@@ -481,29 +481,26 @@ function HostsSection({ plugin }: { plugin: Plugin }) {
         <div className="pc-trust">
           <div className="pc-trust-title">
             <ShieldAlert size={14} />
-            在主机上信任
+            {t("在主机上信任")}
           </div>
           <ol className="pc-steps">
             {off && (
               <li>
                 <p>
-                  显示“主机未开启插件”的主机，先在 Agent 配置文件（默认 <code>/etc/acagent/config.yaml</code>
-                  ）里加上这两行，然后重启 Agent。
+                  {tx("显示“主机未开启插件”的主机，先在 Agent 配置文件（默认 {0}）里加上这两行，然后重启 Agent。", <code>/etc/acagent/config.yaml</code>)}
                 </p>
                 <CopyBox text={pluginsSnippet} />
               </li>
             )}
             <li>
               <p>
-                在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入
-                yes。
+                {t("在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。")}
               </p>
               <CopyBox text={trustCommand(plugin.id)} prompt />
             </li>
             <li>
               <p>
-                信任的是这个 sha256 对应的内容，以主机上命令打印的信息为准。两边的 ID 或内容对不上就不要信任；撤销用{" "}
-                <code>acagent plugin untrust</code>。
+                {tx("信任的是这个 sha256 对应的内容，以主机上命令打印的信息为准。两边的 ID 或内容对不上就不要信任；撤销用 {0}。", <code>acagent plugin untrust</code>)}
               </p>
             </li>
           </ol>
@@ -527,7 +524,7 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
   const [saving, setSaving] = useState(false);
 
   const hosts = agents ?? [];
-  const before = new Set(plugin.enabled ? plugin.targets.map((t) => t.agent_id) : []);
+  const before = new Set(plugin.enabled ? plugin.targets.map((tg) => tg.agent_id) : []);
   const after = !enabled ? [] : all ? hosts.map((a) => a.id) : selected;
   const added = after.filter((id) => !before.has(id));
   const widens = added.length > 0 || (enabled && all && !(plugin.enabled && plugin.all_agents));
@@ -540,32 +537,32 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
       parsed = null;
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      toast("插件配置必须是一个 JSON 对象", "error");
+      toast(t("插件配置必须是一个 JSON 对象"), "error");
       return;
     }
     if (widens) {
       const names = added.map((id) => hosts.find((a) => a.id === id)?.name ?? id);
       const first = await confirm({
-        title: `把 ${plugin.title} 下发到主机`,
+        title: t("把 {0} 下发到主机", plugin.title),
         message: (
           <>
             {pluginRisk}
             <br />
             <br />
-            将下发到：{all ? "全部主机（包括以后新增的主机）" : names.join("、")}。
+            {t("将下发到：{0}。", all ? t("全部主机（包括以后新增的主机）") : names.join(t("、")))}
           </>
         ),
-        confirm: "我了解风险，继续",
+        confirm: t("我了解风险，继续"),
         danger: true,
       });
       if (!first) {
         return;
       }
       const second = await confirm({
-        title: "再次确认",
+        title: t("再次确认"),
         message:
-          "下发后，这些主机会下载插件包并等待信任。只有主机管理员在本机执行信任命令后插件才会运行；一旦运行，它造成的任何后果由你自己承担。确定要下发吗？",
-        confirm: "下发",
+          t("下发后，这些主机会下载插件包并等待信任。只有主机管理员在本机执行信任命令后插件才会运行；一旦运行，它造成的任何后果由你自己承担。确定要下发吗？"),
+        confirm: t("下发"),
         danger: true,
       });
       if (!second) {
@@ -582,7 +579,7 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
         accept_risk: widens,
       });
       await reload();
-      toast(widens ? "已下发，等待主机信任" : "已保存");
+      toast(widens ? t("已下发，等待主机信任") : t("已保存"));
     } catch (err) {
       toast((err as Error).message, "error");
     } finally {
@@ -596,24 +593,24 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
     setAll(s === "all");
   };
   const scopeHint: Record<Scope, string> = {
-    off: "所有主机会停止并删除这个插件。",
-    some: "只发给下面选中的主机。",
-    all: "发给全部主机，包括以后新增的主机。",
+    off: t("所有主机会停止并删除这个插件。"),
+    some: t("只发给下面选中的主机。"),
+    all: t("发给全部主机，包括以后新增的主机。"),
   };
 
   return (
     <section className="pc-panel pc-manage">
       <header className="pc-panel-head">
-        <h2 className="pc-panel-title">下发与配置</h2>
-        <p className="pc-panel-note">下发不等于运行：每台主机还要在本机信任。</p>
+        <h2 className="pc-panel-title">{t("下发与配置")}</h2>
+        <p className="pc-panel-note">{t("下发不等于运行：每台主机还要在本机信任。")}</p>
       </header>
       <div className="pc-field">
-        <div className="pc-field-label">下发范围</div>
+        <div className="pc-field-label">{t("下发范围")}</div>
         <Segmented<Scope>
           options={[
-            { value: "off", label: "不下发" },
-            { value: "some", label: "指定主机" },
-            { value: "all", label: "全部主机" },
+            { value: "off", label: t("不下发") },
+            { value: "some", label: t("指定主机") },
+            { value: "all", label: t("全部主机") },
           ]}
           value={scope}
           onChange={setScope}
@@ -623,22 +620,22 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
       {scope === "some" && (
         <div className="pc-field">
           <div className="pc-field-label">
-            主机 <span className="muted">已选 {selected.length} 台</span>
+            {t("主机")} <span className="muted">{t("已选 {0} 台", selected.length)}</span>
           </div>
           <CheckList
             items={hosts.map((a) => ({
               id: a.id,
               label: a.name,
-              meta: a.host_info.features?.plugins ? undefined : "未开启插件",
+              meta: a.host_info.features?.plugins ? undefined : t("未开启插件"),
             }))}
             value={selected}
             onChange={setSelected}
-            empty="还没有主机"
+            empty={t("还没有主机")}
           />
         </div>
       )}
       <div className="pc-field">
-        <div className="pc-field-label">插件配置</div>
+        <div className="pc-field-label">{t("插件配置")}</div>
         <textarea
           className="textarea mono pc-config"
           rows={6}
@@ -647,13 +644,13 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
           spellCheck={false}
         />
         <div className="pc-field-hint">
-          一个 JSON 对象，原样交给插件（环境变量 <code>ACAGENT_PLUGIN_CONFIG</code> 指向的文件），含义由插件决定。
+          {tx("一个 JSON 对象，原样交给插件（环境变量 {0} 指向的文件），含义由插件决定。", <code>ACAGENT_PLUGIN_CONFIG</code>)}
         </div>
       </div>
       <footer className="pc-save">
-        <span>{widens ? "会多出要下发的主机，需要再确认一次风险。" : "保存后立即生效。"}</span>
+        <span>{widens ? t("会多出要下发的主机，需要再确认一次风险。") : t("保存后立即生效。")}</span>
         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
-          {widens ? "下发…" : "保存"}
+          {widens ? t("下发…") : t("保存")}
         </button>
       </footer>
     </section>

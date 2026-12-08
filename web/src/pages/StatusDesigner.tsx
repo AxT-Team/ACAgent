@@ -25,6 +25,7 @@ import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { Switch } from "../components/ui/Switch";
 import { useScrollLock } from "../hooks/useMediaQuery";
 import { defaultSections, presets, resolveTheme, sectionMeta, themeExamples } from "../lib/statusTheme";
+import { t } from "../i18n";
 
 export type DesignTarget = { kind: "group"; group: StatusGroup } | { kind: "default" };
 
@@ -38,12 +39,12 @@ const maxImage = 200 * 1024;
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     if (file.size > maxImage) {
-      reject(new Error("图片不能超过 200 KB，更大的图片请填写图片地址"));
+      reject(new Error(t("图片不能超过 200 KB，更大的图片请填写图片地址")));
       return;
     }
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("读取图片失败"));
+    reader.onerror = () => reject(new Error(t("读取图片失败")));
     reader.readAsDataURL(file);
   });
 }
@@ -85,7 +86,7 @@ export function StatusDesigner({
   const dirty = saved !== null && JSON.stringify(saved) !== JSON.stringify(draft);
   const set = (patch: Partial<StatusTheme>) => setDraft((d) => ({ ...d, ...patch }));
   const resolved = resolveTheme(draft);
-  const name = group?.name ?? "默认状态页";
+  const name = group?.name ?? t("默认状态页");
   const src = group ? `/status/${group.slug}?preview=1` : "/status?preview=1";
   const publicURL = group ? (group.public ? `/status/${group.slug}` : null) : "/status";
 
@@ -153,7 +154,7 @@ export function StatusDesigner({
   }, [draft.js, frameJS]);
 
   const close = useCallback(async () => {
-    if (dirty && !(await confirm({ title: "放弃未保存的修改？", confirm: "放弃", danger: true }))) {
+    if (dirty && !(await confirm({ title: t("放弃未保存的修改？"), confirm: t("放弃"), danger: true }))) {
       return;
     }
     onClose();
@@ -182,7 +183,7 @@ export function StatusDesigner({
         setSaved(t);
         setDraft(t);
       }
-      toast(`已保存 ${name} 的外观`);
+      toast(t("已保存 {0} 的外观", name));
       onSaved();
     } catch (err) {
       setError((err as Error).message);
@@ -194,9 +195,9 @@ export function StatusDesigner({
   const reset = async () => {
     if (
       await confirm({
-        title: "恢复默认外观？",
-        message: "清除所有主题、品牌、布局和自定义代码设置，保存后生效。",
-        confirm: "恢复默认",
+        title: t("恢复默认外观？"),
+        message: t("清除所有主题、品牌、布局和自定义代码设置，保存后生效。"),
+        confirm: t("恢复默认"),
       })
     ) {
       setDraft({});
@@ -204,22 +205,22 @@ export function StatusDesigner({
   };
 
   return (
-    <div className="designer" role="dialog" aria-label="状态页设计" data-view={view}>
+    <div className="designer" role="dialog" aria-label={t("状态页设计")} data-view={view}>
       <header className="designer-top">
         <div className="designer-title">
-          <span className="muted designer-crumb">状态页设计</span>
+          <span className="muted designer-crumb">{t("状态页设计")}</span>
           <span className="muted designer-crumb">/</span>
           <b className="ellipsis">{name}</b>
-          {dirty && <Badge tone="amber">未保存</Badge>}
+          {dirty && <Badge tone="amber">{t("未保存")}</Badge>}
         </div>
         <div className="designer-device">
           <Segmented
             value={device}
             onChange={setDevice}
             options={[
-              { value: "desktop", icon: <Monitor size={14} />, title: "桌面" },
-              { value: "tablet", icon: <Tablet size={14} />, title: "平板" },
-              { value: "mobile", icon: <Smartphone size={14} />, title: "手机" },
+              { value: "desktop", icon: <Monitor size={14} />, title: t("桌面") },
+              { value: "tablet", icon: <Tablet size={14} />, title: t("平板") },
+              { value: "mobile", icon: <Smartphone size={14} />, title: t("手机") },
             ]}
           />
         </div>
@@ -229,27 +230,27 @@ export function StatusDesigner({
             value={view}
             onChange={setView}
             options={[
-              { value: "edit", label: "编辑", icon: <Paintbrush size={13} /> },
-              { value: "preview", label: "预览", icon: <Eye size={13} /> },
+              { value: "edit", label: t("编辑"), icon: <Paintbrush size={13} /> },
+              { value: "preview", label: t("预览"), icon: <Eye size={13} /> },
             ]}
           />
         </div>
         <div className="row designer-actions" style={{ gap: 8 }}>
           {publicURL && (
-            <a className="btn btn-ghost" href={publicURL} target="_blank" rel="noreferrer" aria-label="打开">
+            <a className="btn btn-ghost" href={publicURL} target="_blank" rel="noreferrer" aria-label={t("打开")}>
               <ExternalLink size={13} />
-              <span className="btn-label">打开</span>
+              <span className="btn-label">{t("打开")}</span>
             </a>
           )}
-          <button type="button" className="btn btn-ghost" onClick={reset} aria-label="恢复默认">
+          <button type="button" className="btn btn-ghost" onClick={reset} aria-label={t("恢复默认")}>
             <RotateCcw size={13} />
-            <span className="btn-label">恢复默认</span>
+            <span className="btn-label">{t("恢复默认")}</span>
           </button>
           <button type="button" className="btn" onClick={() => void close()}>
-            关闭
+            {t("关闭")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !dirty}>
-            {saving ? "保存中…" : "保存"}
+            {saving ? t("保存中…") : t("保存")}
           </button>
         </div>
       </header>
@@ -260,10 +261,10 @@ export function StatusDesigner({
             value={tab}
             onChange={setTab}
             options={[
-              { value: "theme", label: "主题", icon: <Paintbrush size={13} /> },
-              { value: "brand", label: "品牌", icon: <Type size={13} /> },
-              { value: "layout", label: "布局", icon: <LayoutTemplate size={13} /> },
-              { value: "code", label: "代码", icon: <Code size={13} /> },
+              { value: "theme", label: t("主题"), icon: <Paintbrush size={13} /> },
+              { value: "brand", label: t("品牌"), icon: <Type size={13} /> },
+              { value: "layout", label: t("布局"), icon: <LayoutTemplate size={13} /> },
+              { value: "code", label: t("代码"), icon: <Code size={13} /> },
             ]}
           />
           {error && <div className="error-text">{error}</div>}
@@ -275,7 +276,7 @@ export function StatusDesigner({
         <div className="designer-stage">
           <div className="designer-frame" style={{ width: deviceWidth[device] }}>
             {/* the page announces itself with acstatus:ready once its script runs */}
-            <iframe key={frameKey} ref={frame} src={src} title="状态页预览" />
+            <iframe key={frameKey} ref={frame} src={src} title={t("状态页预览")} />
           </div>
         </div>
       </div>
@@ -293,7 +294,7 @@ function ThemeTab({ draft, set }: TabProps) {
   const p = r.preset;
   return (
     <div className="designer-form">
-      <FieldBlock label="预设主题" hint="选择预设会清除下面的单项调整">
+      <FieldBlock label={t("预设主题")} hint={t("选择预设会清除下面的单项调整")}>
         <div className="preset-grid">
           {Object.entries(presets).map(([key, preset]) => (
             <button
@@ -313,31 +314,31 @@ function ThemeTab({ draft, set }: TabProps) {
         </div>
       </FieldBlock>
 
-      <FieldBlock label="配色">
+      <FieldBlock label={t("配色")}>
         <Segmented
           value={draft.mode || p.mode || "auto"}
           onChange={(v) => set({ mode: v })}
           options={[
-            { value: "auto", label: "跟随访客系统" },
-            { value: "light", label: "浅色" },
-            { value: "dark", label: "深色" },
+            { value: "auto", label: t("跟随访客系统") },
+            { value: "light", label: t("浅色") },
+            { value: "dark", label: t("深色") },
           ]}
         />
       </FieldBlock>
       <Switch
         checked={!!draft.mode_toggle}
         onChange={(v) => set({ mode_toggle: v })}
-        label="访客可切换浅色 / 深色"
-        hint="在页头显示切换按钮"
+        label={t("访客可切换浅色 / 深色")}
+        hint={t("在页头显示切换按钮")}
       />
 
-      <FieldBlock label="强调色" hint={draft.accent ? undefined : "当前跟随预设"}>
+      <FieldBlock label={t("强调色")} hint={draft.accent ? undefined : t("当前跟随预设")}>
         <div className="color-row">
           <input
             type="color"
             value={draft.accent || p.accent.dark}
             onChange={(e) => set({ accent: e.target.value })}
-            aria-label="选择强调色"
+            aria-label={t("选择强调色")}
           />
           <input
             className="input mono"
@@ -348,7 +349,7 @@ function ThemeTab({ draft, set }: TabProps) {
           />
           {draft.accent && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => set({ accent: "" })}>
-              跟随预设
+              {t("跟随预设")}
             </button>
           )}
         </div>
@@ -366,49 +367,49 @@ function ThemeTab({ draft, set }: TabProps) {
         </div>
       </FieldBlock>
 
-      <FieldBlock label="背景">
+      <FieldBlock label={t("背景")}>
         <Segmented
           value={draft.background || p.background || "plain"}
           onChange={(v) => set({ background: v })}
           options={[
-            { value: "plain", label: "纯色" },
-            { value: "gradient", label: "渐变" },
-            { value: "grid", label: "网格" },
-            { value: "dots", label: "圆点" },
+            { value: "plain", label: t("纯色") },
+            { value: "gradient", label: t("渐变") },
+            { value: "grid", label: t("网格") },
+            { value: "dots", label: t("圆点") },
           ]}
         />
       </FieldBlock>
-      <FieldBlock label="字体">
+      <FieldBlock label={t("字体")}>
         <Segmented
           value={draft.font || p.font || "sans"}
           onChange={(v) => set({ font: v })}
           options={[
-            { value: "sans", label: "默认" },
-            { value: "system", label: "系统" },
-            { value: "serif", label: "衬线" },
-            { value: "mono", label: "等宽" },
+            { value: "sans", label: t("默认") },
+            { value: "system", label: t("系统") },
+            { value: "serif", label: t("衬线") },
+            { value: "mono", label: t("等宽") },
           ]}
         />
       </FieldBlock>
-      <FieldBlock label="圆角">
+      <FieldBlock label={t("圆角")}>
         <Segmented
           value={draft.radius || p.radius || "normal"}
           onChange={(v) => set({ radius: v })}
           options={[
-            { value: "sharp", label: "直角" },
-            { value: "normal", label: "标准" },
-            { value: "round", label: "圆润" },
+            { value: "sharp", label: t("直角") },
+            { value: "normal", label: t("标准") },
+            { value: "round", label: t("圆润") },
           ]}
         />
       </FieldBlock>
-      <FieldBlock label="页面宽度">
+      <FieldBlock label={t("页面宽度")}>
         <Segmented
           value={draft.width || "normal"}
           onChange={(v) => set({ width: v })}
           options={[
-            { value: "narrow", label: "窄" },
-            { value: "normal", label: "标准" },
-            { value: "wide", label: "宽" },
+            { value: "narrow", label: t("窄") },
+            { value: "normal", label: t("标准") },
+            { value: "wide", label: t("宽") },
           ]}
         />
       </FieldBlock>
@@ -436,16 +437,16 @@ function ImageField({
         {value && <img className="image-thumb" src={value} alt="" />}
         <input
           className="input mono"
-          value={value?.startsWith("data:") ? "（已上传的图片）" : (value ?? "")}
+          value={value?.startsWith("data:") ? t("（已上传的图片）") : (value ?? "")}
           readOnly={value?.startsWith("data:")}
           placeholder="https://example.com/logo.svg"
           onChange={(e) => onChange(e.target.value)}
         />
-        <button type="button" className="btn btn-icon" onClick={() => input.current?.click()} data-tip="上传">
+        <button type="button" className="btn btn-icon" onClick={() => input.current?.click()} data-tip={t("上传")}>
           <Upload size={14} />
         </button>
         {value && (
-          <button type="button" className="btn btn-ghost btn-icon" onClick={() => onChange("")} data-tip="清除">
+          <button type="button" className="btn btn-ghost btn-icon" onClick={() => onChange("")} data-tip={t("清除")}>
             <X size={14} />
           </button>
         )}
@@ -478,7 +479,7 @@ function BrandTab({
     set({ links: links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   return (
     <div className="designer-form">
-      <Field label="标题" hint="显示在页头和浏览器标签页上，留空使用分组名称">
+      <Field label={t("标题")} hint={t("显示在页头和浏览器标签页上，留空使用分组名称")}>
         <input
           className="input"
           value={draft.title ?? ""}
@@ -489,26 +490,26 @@ function BrandTab({
       </Field>
       <ImageField
         label="Logo"
-        hint="显示在标题左侧，建议高度 56px 的 SVG 或 PNG"
+        hint={t("显示在标题左侧，建议高度 56px 的 SVG 或 PNG")}
         value={draft.logo_url}
         onChange={(v) => set({ logo_url: v })}
         onError={onError}
       />
       <ImageField
-        label="网站图标"
-        hint="浏览器标签页上的图标"
+        label={t("网站图标")}
+        hint={t("浏览器标签页上的图标")}
         value={draft.favicon_url}
         onChange={(v) => set({ favicon_url: v })}
         onError={onError}
       />
-      <FieldBlock label={`页头链接 · ${links.length}/8`} hint="例如官网、帮助中心、联系邮箱（mailto:）">
+      <FieldBlock label={t("页头链接 · {0}/8", links.length)} hint={t("例如官网、帮助中心、联系邮箱（mailto:）")}>
         <div className="link-list">
           {links.map((l, i) => (
             <div key={i} className="link-row">
               <input
                 className="input"
                 value={l.label}
-                placeholder="文字"
+                placeholder={t("文字")}
                 maxLength={32}
                 onChange={(e) => setLink(i, { label: e.target.value })}
               />
@@ -522,7 +523,7 @@ function BrandTab({
                 type="button"
                 className="btn btn-ghost btn-icon"
                 onClick={() => set({ links: links.filter((_, j) => j !== i) })}
-                aria-label="删除链接"
+                aria-label={t("删除链接")}
               >
                 <X size={14} />
               </button>
@@ -536,12 +537,12 @@ function BrandTab({
               onClick={() => set({ links: [...links, { label: "", url: "" }] })}
             >
               <Plus size={13} />
-              添加链接
+              {t("添加链接")}
             </button>
           )}
         </div>
       </FieldBlock>
-      <Field label="页脚文字" hint="例如版权信息或备案号">
+      <Field label={t("页脚文字")} hint={t("例如版权信息或备案号")}>
         <input
           className="input"
           value={draft.footer ?? ""}
@@ -553,13 +554,13 @@ function BrandTab({
       <Switch
         checked={!!draft.hide_powered}
         onChange={(v) => set({ hide_powered: v })}
-        label="隐藏 Powered by ACAgent"
+        label={t("隐藏 Powered by ACAgent")}
       />
       <Switch
         checked={!!draft.hide_console}
         onChange={(v) => set({ hide_console: v })}
-        label="隐藏“控制台”入口"
-        hint="绑定独立域名时不会显示该入口"
+        label={t("隐藏“控制台”入口")}
+        hint={t("绑定独立域名时不会显示该入口")}
       />
     </div>
   );
@@ -582,29 +583,29 @@ function LayoutTab({ draft, set, sections }: TabProps & { sections: StatusSectio
   };
   return (
     <div className="designer-form">
-      <Field label="公告" hint="显示在页面顶部，可写维护计划或故障说明；留空不显示">
+      <Field label={t("公告")} hint={t("显示在页面顶部，可写维护计划或故障说明；留空不显示")}>
         <textarea
           className="textarea"
           rows={3}
           maxLength={1000}
           value={draft.announcement ?? ""}
-          placeholder="11 月 20 日 02:00–04:00 进行数据库例行维护，期间支付接口可能短暂不可用。"
+          placeholder={t("11 月 20 日 02:00–04:00 进行数据库例行维护，期间支付接口可能短暂不可用。")}
           onChange={(e) => set({ announcement: e.target.value })}
         />
       </Field>
-      <FieldBlock label="公告样式">
+      <FieldBlock label={t("公告样式")}>
         <Segmented
           value={draft.announcement_tone || "info"}
           onChange={(v) => set({ announcement_tone: v })}
           options={[
-            { value: "info", label: "通知" },
-            { value: "success", label: "已恢复" },
-            { value: "warning", label: "维护" },
-            { value: "danger", label: "故障" },
+            { value: "info", label: t("通知") },
+            { value: "success", label: t("已恢复") },
+            { value: "warning", label: t("维护") },
+            { value: "danger", label: t("故障") },
           ]}
         />
       </FieldBlock>
-      <FieldBlock label="版块" hint="勾选要显示的版块并调整顺序，至少保留一个">
+      <FieldBlock label={t("版块")} hint={t("勾选要显示的版块并调整顺序，至少保留一个")}>
         <div className="section-order">
           {order.map((s, i) => (
             <div key={s} className={`section-order-row ${sections.includes(s) ? "" : "off"}`}>
@@ -635,24 +636,24 @@ function LayoutTab({ draft, set, sections }: TabProps & { sections: StatusSectio
           ))}
         </div>
       </FieldBlock>
-      <FieldBlock label="可用率天数">
+      <FieldBlock label={t("可用率天数")}>
         <Segmented
           value={String(draft.uptime_days || 90)}
           onChange={(v) => set({ uptime_days: Number(v) })}
           options={[
-            { value: "30", label: "30 天" },
-            { value: "60", label: "60 天" },
-            { value: "90", label: "90 天" },
+            { value: "30", label: t("30 天") },
+            { value: "60", label: t("60 天") },
+            { value: "90", label: t("90 天") },
           ]}
         />
       </FieldBlock>
-      <FieldBlock label="节点样式">
+      <FieldBlock label={t("节点样式")}>
         <Segmented
           value={draft.node_style || "detail"}
           onChange={(v) => set({ node_style: v })}
           options={[
-            { value: "detail", label: "详细（CPU / 内存 / 磁盘）" },
-            { value: "compact", label: "简洁卡片" },
+            { value: "detail", label: t("详细（CPU / 内存 / 磁盘）") },
+            { value: "compact", label: t("简洁卡片") },
           ]}
         />
       </FieldBlock>
@@ -700,7 +701,7 @@ function CodeField({
           className="btn btn-ghost btn-sm"
           onClick={() => onChange(value ? `${value}\n\n${example}` : example)}
         >
-          插入示例
+          {t("插入示例")}
         </button>
       </div>
     </FieldBlock>
@@ -713,56 +714,54 @@ function CodeTab({ draft, set }: TabProps) {
       <div className="notice">
         <Code size={14} />
         <span>
-          状态页由 acserver 在沙箱中提供：自定义 HTML 和 JavaScript 没有控制台的登录状态，读不到控制台的 Cookie
-          和本地存储，也无法调用管理 API，可以放心接入统计代码或做页面改造。
-          {import.meta.env.DEV && " 当前是开发服务器，预览中不会运行 HTML 和 JavaScript。"}
+          {t("状态页由 acserver 在沙箱中提供：自定义 HTML 和 JavaScript 没有控制台的登录状态，读不到控制台的 Cookie 和本地存储，也无法调用管理 API，可以放心接入统计代码或做页面改造。{0}", import.meta.env.DEV ? t(" 当前是开发服务器，预览中不会运行 HTML 和 JavaScript。") : "")}
         </span>
       </div>
       <CodeField
-        label="自定义 CSS"
-        hint="可覆盖 CSS 变量（--accent、--bg、--surface 等）或任何 .sp-* 类"
+        label={t("自定义 CSS")}
+        hint={t("可覆盖 CSS 变量（--accent、--bg、--surface 等）或任何 .sp-* 类")}
         value={draft.css}
         example={themeExamples.css}
         onChange={(v) => set({ css: v })}
       />
       <CodeField
-        label="页头 HTML"
-        hint="插入在页头下方，最多 16 KB"
+        label={t("页头 HTML")}
+        hint={t("插入在页头下方，最多 16 KB")}
         rows={4}
         value={draft.header_html}
         example={themeExamples.header}
         onChange={(v) => set({ header_html: v })}
       />
       <CodeField
-        label="页脚 HTML"
-        hint="插入在页脚上方，最多 16 KB"
+        label={t("页脚 HTML")}
+        hint={t("插入在页脚上方，最多 16 KB")}
         rows={4}
         value={draft.footer_html}
         example={themeExamples.header}
         onChange={(v) => set({ footer_html: v })}
       />
       <CodeField
-        label="自定义 JavaScript"
-        hint="页面加载后运行一次；修改后预览会自动刷新"
+        label={t("自定义 JavaScript")}
+        hint={t("页面加载后运行一次；修改后预览会自动刷新")}
         rows={10}
         value={draft.js}
         example={themeExamples.js}
         onChange={(v) => set({ js: v })}
       />
       <details className="code-ref">
-        <summary>可用的选择器和接口</summary>
+        <summary>{t("可用的选择器和接口")}</summary>
         <dl className="kv">
-          <dt>根元素</dt>
+          <dt>{t("根元素")}</dt>
           <dd className="mono">.sp[data-preset][data-bg][data-mode]</dd>
-          <dt>页头</dt>
+          <dt>{t("页头")}</dt>
           <dd className="mono">.sp-header .sp-brand .sp-logo .sp-title .sp-links</dd>
-          <dt>版块</dt>
+          <dt>{t("版块")}</dt>
           <dd className="mono">.sp-section[data-section=summary|uptime|services|nodes]</dd>
-          <dt>条目</dt>
+          <dt>{t("条目")}</dt>
           <dd className="mono">.sp-hero .sp-service[data-state] .sp-node[data-online] .sp-announcement</dd>
-          <dt>数据</dt>
+          <dt>{t("数据")}</dt>
           <dd className="mono">window.ACStatus.data</dd>
-          <dt>刷新事件</dt>
+          <dt>{t("刷新事件")}</dt>
           <dd className="mono">addEventListener("acstatus:update", e =&gt; e.detail)</dd>
         </dl>
       </details>

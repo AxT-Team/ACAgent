@@ -1,4 +1,5 @@
 import type { StatusSection, StatusTheme } from "../api/types";
+import { t } from "../i18n";
 
 type Vars = Record<string, string>;
 type Mode = "light" | "dark";
@@ -34,12 +35,12 @@ const surfaces = (
 
 export const presets: Record<string, Preset> = {
   default: {
-    label: "默认",
+    label: t("默认"),
     swatch: ["#08090a", "#16171a", "#3b82f6"],
     accent: { light: "#2563eb", dark: "#3b82f6" },
   },
   ocean: {
-    label: "海洋",
+    label: t("海洋"),
     swatch: ["#07111c", "#10213a", "#0ea5e9"],
     accent: { light: "#0284c7", dark: "#38bdf8" },
     background: "gradient",
@@ -49,7 +50,7 @@ export const presets: Record<string, Preset> = {
     },
   },
   forest: {
-    label: "森林",
+    label: t("森林"),
     swatch: ["#07110b", "#10211a", "#22c55e"],
     accent: { light: "#15803d", dark: "#4ade80" },
     vars: {
@@ -58,7 +59,7 @@ export const presets: Record<string, Preset> = {
     },
   },
   sunset: {
-    label: "日落",
+    label: t("日落"),
     swatch: ["#140b07", "#26150d", "#f97316"],
     accent: { light: "#ea580c", dark: "#fb923c" },
     background: "gradient",
@@ -68,7 +69,7 @@ export const presets: Record<string, Preset> = {
     },
   },
   grape: {
-    label: "葡萄",
+    label: t("葡萄"),
     swatch: ["#0e0a16", "#1c1430", "#a855f7"],
     accent: { light: "#9333ea", dark: "#c084fc" },
     vars: {
@@ -77,7 +78,7 @@ export const presets: Record<string, Preset> = {
     },
   },
   rose: {
-    label: "玫瑰",
+    label: t("玫瑰"),
     swatch: ["#14090c", "#26111a", "#f43f5e"],
     accent: { light: "#e11d48", dark: "#fb7185" },
     vars: {
@@ -86,7 +87,7 @@ export const presets: Record<string, Preset> = {
     },
   },
   paper: {
-    label: "纸张",
+    label: t("纸张"),
     swatch: ["#f7f3ea", "#fffdf8", "#b45309"],
     mode: "light",
     font: "serif",
@@ -103,7 +104,7 @@ export const presets: Record<string, Preset> = {
     },
   },
   terminal: {
-    label: "终端",
+    label: t("终端"),
     swatch: ["#000000", "#0a140a", "#22c55e"],
     mode: "dark",
     font: "mono",
@@ -121,7 +122,7 @@ export const presets: Record<string, Preset> = {
     },
   },
   midnight: {
-    label: "午夜",
+    label: t("午夜"),
     swatch: ["#05060f", "#11142a", "#818cf8"],
     mode: "dark",
     background: "dots",
@@ -133,10 +134,10 @@ export const presets: Record<string, Preset> = {
 };
 
 export const sectionMeta: Record<StatusSection, string> = {
-  summary: "状态概览",
-  uptime: "总体可用率",
-  services: "服务",
-  nodes: "节点",
+  summary: t("状态概览"),
+  uptime: t("总体可用率"),
+  services: t("服务"),
+  nodes: t("节点"),
 };
 
 export const defaultSections: StatusSection[] = ["summary", "uptime", "services", "nodes"];
@@ -217,30 +218,7 @@ export function safeHref(url: string): string | undefined {
 }
 
 export const themeExamples = {
-  css: `/* 卡片毛玻璃效果 */
-.sp-hero,
-.sp-service,
-.sp-node {
-  backdrop-filter: blur(8px);
-}
-
-/* 标题使用强调色渐变 */
-.sp-title {
-  background: linear-gradient(90deg, var(--accent), var(--text));
-  -webkit-background-clip: text;
-  color: transparent;
-}`,
-  js: `// 在页头显示访客本地时间，并在每次刷新后更新故障数量
-const clock = document.createElement("span");
-clock.className = "sp-clock";
-document.querySelector(".sp-links")?.prepend(clock);
-setInterval(() => (clock.textContent = new Date().toLocaleTimeString()), 1000);
-
-window.addEventListener("acstatus:update", (e) => {
-  const down = e.detail.monitors.filter((m) => m.state === "down").length;
-  document.title = (down ? "(" + down + ") " : "") + document.title.replace(/^\\(\\d+\\) /, "");
-});`,
-  header: `<div style="text-align:center;padding:10px;font-size:13px">
-  订阅故障通知：<a href="mailto:ops@example.com">ops@example.com</a>
-</div>`,
+  css: t("/* 卡片毛玻璃效果 */\n.sp-hero,\n.sp-service,\n.sp-node {\n  backdrop-filter: blur(8px);\n}\n\n/* 标题使用强调色渐变 */\n.sp-title {\n  background: linear-gradient(90deg, var(--accent), var(--text));\n  -webkit-background-clip: text;\n  color: transparent;\n}"),
+  js: t("// 在页头显示访客本地时间，并在每次刷新后更新故障数量\nconst clock = document.createElement(\"span\");\nclock.className = \"sp-clock\";\ndocument.querySelector(\".sp-links\")?.prepend(clock);\nsetInterval(() => (clock.textContent = new Date().toLocaleTimeString()), 1000);\n\nwindow.addEventListener(\"acstatus:update\", (e) => {\n  const down = e.detail.monitors.filter((m) => m.state === \"down\").length;\n  document.title = (down ? \"(\" + down + \") \" : \"\") + document.title.replace(/^\\(\\d+\\) /, \"\");\n});"),
+  header: t("<div style=\"text-align:center;padding:10px;font-size:13px\">\n  订阅故障通知：<a href=\"mailto:ops@example.com\">ops@example.com</a>\n</div>"),
 };

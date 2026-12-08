@@ -1,5 +1,6 @@
 import { Globe, Plug, Radio, ShieldCheck, Signpost, Webhook } from "lucide-react";
 import type { Monitor, MonitorType } from "../api/types";
+import { t } from "../i18n";
 
 export const monitorTypeMeta: Record<MonitorType, { label: string; icon: typeof Globe }> = {
   http: { label: "HTTP", icon: Globe },
@@ -23,6 +24,6 @@ export function monitorTarget(m: Pick<Monitor, "type" | "spec">): string {
     case "dns":
       return `${s.record_type ?? "A"} ${s.name}`;
     default:
-      return "被动心跳";
+      return t("被动心跳");
   }
 }

@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { t } from "../../i18n";
 
 export interface CheckItem<T> {
   id: T;
@@ -39,15 +40,15 @@ export function CheckList<T extends string | number>({ items, value, onChange, m
   };
 
   if (items.length === 0) {
-    return <div className="cz-list-empty">{empty ?? "暂无可选项"}</div>;
+    return <div className="cz-list-empty">{empty ?? t("暂无可选项")}</div>;
   }
   return (
     <div className="cz-listwrap">
       {items.length > 6 && (
         <div className="cz-list-tools">
-          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="筛选…" />
+          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("筛选…")} />
           <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>
-            {allOn ? "取消全选" : "全选"}
+            {allOn ? t("取消全选") : t("全选")}
           </button>
         </div>
       )}

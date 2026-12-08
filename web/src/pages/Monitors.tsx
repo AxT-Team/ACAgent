@@ -30,14 +30,16 @@ import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
 import { ago, uptimePct } from "../lib/format";
 import { beatsOf, monitorKind } from "../lib/status";
+import { t } from "../i18n";
+import { tx } from "../i18n/tx";
 
 const types: Record<MonitorType, { label: string; desc: string; icon: typeof Globe }> = {
-  http: { label: "HTTP(S)", desc: "状态码与关键字", icon: Globe },
-  tcp: { label: "TCP", desc: "端口连通性", icon: Plug },
-  icmp: { label: "Ping", desc: "延迟与丢包", icon: Radio },
-  dns: { label: "DNS", desc: "解析结果", icon: Signpost },
-  tls: { label: "TLS 证书", desc: "有效期与链路", icon: ShieldCheck },
-  push: { label: "Push", desc: "被动接收心跳", icon: Webhook },
+  http: { label: "HTTP(S)", desc: t("状态码与关键字"), icon: Globe },
+  tcp: { label: "TCP", desc: t("端口连通性"), icon: Plug },
+  icmp: { label: "Ping", desc: t("延迟与丢包"), icon: Radio },
+  dns: { label: "DNS", desc: t("解析结果"), icon: Signpost },
+  tls: { label: t("TLS 证书"), desc: t("有效期与链路"), icon: ShieldCheck },
+  push: { label: "Push", desc: t("被动接收心跳"), icon: Webhook },
 };
 
 const groupOrder: StatusKind[] = ["down", "pending", "up", "paused"];
@@ -57,7 +59,7 @@ function target(m: Partial<Monitor>): string {
     case "dns":
       return `${s.record_type ?? "A"} ${s.name}`;
     default:
-      return "等待心跳请求";
+      return t("等待心跳请求");
   }
 }
 
@@ -92,7 +94,7 @@ export function MonitorsPage() {
   }, [params, setParams]);
 
   const agentName = useCallback(
-    (id: string) => (id === "server" ? "面板服务器" : (agents.data?.find((a) => a.id === id)?.name ?? id)),
+    (id: string) => (id === "server" ? t("面板服务器") : (agents.data?.find((a) => a.id === id)?.name ?? id)),
     [agents.data],
   );
 
@@ -116,14 +118,14 @@ export function MonitorsPage() {
 
   const remove = async (m: Monitor) => {
     const ok = await confirm({
-      title: `删除 ${m.name}`,
-      message: "监控项和它的全部检查记录都会被删除。",
-      confirm: "删除",
+      title: t("删除 {0}", m.name),
+      message: t("监控项和它的全部检查记录都会被删除。"),
+      confirm: t("删除"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/monitors/${m.id}`);
-      toast(`已删除 ${m.name}`);
+      toast(t("已删除 {0}", m.name));
       void monitors.reload();
     }
   };
@@ -132,30 +134,30 @@ export function MonitorsPage() {
     <div className="page">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">可用性监控</h1>
+          <h1 className="page-title">{t("可用性监控")}</h1>
           <p className="page-sub">
-            共 <b>{all.length}</b> 项，<b>{counts.up}</b> 项正常
+            {tx("共 {0} 项，{1} 项正常", <b>{all.length}</b>, <b>{counts.up}</b>)}
           </p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
             <Plus size={14} />
-            新建监控
+            {t("新建监控")}
           </button>
         </div>
       </div>
 
       {all.length > 0 && (
         <div className="toolbar toolbar-row">
-          <SearchInput value={query} onChange={setQuery} placeholder="搜索名称或目标…" />
+          <SearchInput value={query} onChange={setQuery} placeholder={t("搜索名称或目标…")} />
           <Segmented
             value={filter}
             onChange={setFilter}
             options={[
-              { value: "all", label: "全部", count: all.length },
-              { value: "down", label: "故障", count: counts.down },
-              { value: "up", label: "正常", count: counts.up },
-              { value: "paused", label: "暂停", count: counts.paused },
+              { value: "all", label: t("全部"), count: all.length },
+              { value: "down", label: t("故障"), count: counts.down },
+              { value: "up", label: t("正常"), count: counts.up },
+              { value: "paused", label: t("暂停"), count: counts.paused },
             ]}
           />
         </div>
@@ -165,18 +167,18 @@ export function MonitorsPage() {
         <div className="card">
           <Empty
             icon={<Activity size={16} />}
-            title="还没有监控项"
-            hint="可以监控网站、端口、Ping、DNS 解析和证书有效期，也可以让定时任务通过 Push 上报心跳。"
+            title={t("还没有监控项")}
+            hint={t("可以监控网站、端口、Ping、DNS 解析和证书有效期，也可以让定时任务通过 Push 上报心跳。")}
             action={
               <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
-                新建监控
+                {t("新建监控")}
               </button>
             }
           />
         </div>
       ) : list.length === 0 ? (
         <div className="card">
-          <Empty icon={<Activity size={16} />} title="没有匹配的监控项" hint="换个关键字或筛选条件试试" />
+          <Empty icon={<Activity size={16} />} title={t("没有匹配的监控项")} hint={t("换个关键字或筛选条件试试")} />
         </div>
       ) : (
         <div className="list-card">
@@ -210,7 +212,7 @@ export function MonitorsPage() {
                         <Beats items={beatsOf(m.recent)} size={30} />
                         <div className="lrow-sub">
                           <TypeIcon size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
-                          {ago(status.last?.ts)} · 每 {m.interval_s}s
+                          {t("{0} · 每 {1}s", ago(status.last?.ts), m.interval_s)}
                         </div>
                       </div>
                       <div className="lrow-meta hide-sm">
@@ -238,7 +240,7 @@ export function MonitorsPage() {
                           type="button"
                           className="btn btn-ghost btn-icon btn-sm mon-edit"
                           onClick={() => setEditing(m)}
-                          title="编辑"
+                          title={t("编辑")}
                         >
                           <Pencil size={13} />
                         </button>
@@ -246,7 +248,7 @@ export function MonitorsPage() {
                           type="button"
                           className="btn btn-ghost btn-icon btn-sm"
                           onClick={() => remove(m)}
-                          title="删除"
+                          title={t("删除")}
                         >
                           <Trash2 size={13} />
                         </button>
@@ -266,7 +268,7 @@ export function MonitorsPage() {
           agents={agents.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
-            toast(`已保存 ${name}`);
+            toast(t("已保存 {0}", name));
             void monitors.reload();
           }}
         />
@@ -312,24 +314,24 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
   return (
     <Modal
       open
-      crumb="监控"
-      title={m.id ? m.name : "新建监控"}
+      crumb={t("监控")}
+      title={m.id ? m.name : t("新建监控")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save}>
-            {m.id ? "保存" : "创建"}
+            {m.id ? t("保存") : t("创建")}
           </button>
         </>
       }
     >
       <div className="form">
         <div className="form-section">
-          <div className="form-section-title">类型</div>
+          <div className="form-section-title">{t("类型")}</div>
           <div className="option-grid">
             {(Object.keys(types) as MonitorType[]).map((t) => {
               const T = types[t];
@@ -353,13 +355,13 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">目标</div>
-          <Field label="名称" full>
+          <div className="form-section-title">{t("目标")}</div>
+          <Field label={t("名称")} full>
             <input
               className="input"
               value={m.name ?? ""}
               onChange={(e) => setM({ ...m, name: e.target.value })}
-              placeholder="例如 官网首页"
+              placeholder={t("例如 官网首页")}
               autoFocus
             />
           </Field>
@@ -374,7 +376,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                   placeholder="https://example.com/health"
                 />
               </Field>
-              <Field label="方法">
+              <Field label={t("方法")}>
                 <select
                   className="select"
                   value={spec.method ?? "GET"}
@@ -385,7 +387,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                   <option>POST</option>
                 </select>
               </Field>
-              <Field label="关键字" hint="响应中需要包含的文本，可留空">
+              <Field label={t("关键字")} hint={t("响应中需要包含的文本，可留空")}>
                 <input
                   className="input"
                   value={spec.keyword ?? ""}
@@ -395,20 +397,20 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
               <Switch
                 checked={!!spec.follow_redirects}
                 onChange={(v) => setSpec({ follow_redirects: v })}
-                label="跟随重定向"
+                label={t("跟随重定向")}
               />
               <Switch
                 checked={!!spec.ignore_tls_error}
                 onChange={(v) => setSpec({ ignore_tls_error: v })}
-                label="忽略证书错误"
-                hint="自签证书的内网服务可以打开"
+                label={t("忽略证书错误")}
+                hint={t("自签证书的内网服务可以打开")}
               />
             </>
           )}
 
           {(m.type === "tcp" || m.type === "tls" || m.type === "icmp") && (
             <>
-              <Field label="主机">
+              <Field label={t("主机")}>
                 <input
                   className="input"
                   value={spec.host ?? ""}
@@ -417,7 +419,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                 />
               </Field>
               {m.type !== "icmp" ? (
-                <Field label="端口">
+                <Field label={t("端口")}>
                   <input
                     className="input"
                     type="number"
@@ -426,7 +428,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                   />
                 </Field>
               ) : (
-                <Field label="包数">
+                <Field label={t("包数")}>
                   <input
                     className="input"
                     type="number"
@@ -436,7 +438,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                 </Field>
               )}
               {m.type === "tls" && (
-                <Field label="提前告警天数" hint="剩余天数低于该值时判定为故障">
+                <Field label={t("提前告警天数")} hint={t("剩余天数低于该值时判定为故障")}>
                   <input
                     className="input"
                     type="number"
@@ -450,7 +452,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
 
           {m.type === "dns" && (
             <>
-              <Field label="域名">
+              <Field label={t("域名")}>
                 <input
                   className="input"
                   value={spec.name ?? ""}
@@ -458,7 +460,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                   placeholder="example.com"
                 />
               </Field>
-              <Field label="记录类型">
+              <Field label={t("记录类型")}>
                 <select
                   className="select"
                   value={spec.record_type ?? "A"}
@@ -469,7 +471,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                   ))}
                 </select>
               </Field>
-              <Field label="解析服务器" hint="留空使用系统默认">
+              <Field label={t("解析服务器")} hint={t("留空使用系统默认")}>
                 <input
                   className="input"
                   value={spec.resolver ?? ""}
@@ -477,7 +479,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
                   placeholder="1.1.1.1"
                 />
               </Field>
-              <Field label="期望结果" hint="可留空">
+              <Field label={t("期望结果")} hint={t("可留空")}>
                 <input
                   className="input"
                   value={spec.expect ?? ""}
@@ -490,23 +492,23 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
           {m.type === "push" &&
             (m.push_token ? (
               <div className="field full">
-                <span className="field-label">在定时任务中请求此地址，可加 ?status=down&amp;msg=xxx 主动上报故障</span>
+                <span className="field-label">{t("在定时任务中请求此地址，可加 ?status=down&amp;msg=xxx 主动上报故障")}</span>
                 <CopyBox text={`${window.location.origin}/api/push/${m.push_token}`} />
               </div>
             ) : (
               <div className="notice full">
                 <Webhook size={14} />
-                <span>创建后会生成一个专用的上报地址，超过检查间隔没有收到请求即判定为故障。</span>
+                <span>{t("创建后会生成一个专用的上报地址，超过检查间隔没有收到请求即判定为故障。")}</span>
               </div>
             ))}
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">调度</div>
+          <div className="form-section-title">{t("调度")}</div>
           {m.type !== "push" && (
-            <Field label="执行节点" hint="选择主机后由该主机上的 Agent 发起探测" full>
+            <Field label={t("执行节点")} hint={t("选择主机后由该主机上的 Agent 发起探测")} full>
               <select className="select" value={m.executor} onChange={(e) => setM({ ...m, executor: e.target.value })}>
-                <option value="server">面板服务器</option>
+                <option value="server">{t("面板服务器")}</option>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -515,7 +517,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
               </select>
             </Field>
           )}
-          <Field label="间隔（秒）" hint="最小 20 秒">
+          <Field label={t("间隔（秒）")} hint={t("最小 20 秒")}>
             <input
               className="input"
               type="number"
@@ -523,7 +525,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
               onChange={(e) => setM({ ...m, interval_s: Number(e.target.value) })}
             />
           </Field>
-          <Field label="超时（秒）">
+          <Field label={t("超时（秒）")}>
             <input
               className="input"
               type="number"
@@ -531,7 +533,7 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
               onChange={(e) => setM({ ...m, timeout_s: Number(e.target.value) })}
             />
           </Field>
-          <Field label="重试次数" hint="连续失败超过该次数才判定故障">
+          <Field label={t("重试次数")} hint={t("连续失败超过该次数才判定故障")}>
             <input
               className="input"
               type="number"
@@ -542,13 +544,13 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">可见性</div>
-          <Switch checked={!!m.enabled} onChange={(v) => setM({ ...m, enabled: v })} label="启用" />
+          <div className="form-section-title">{t("可见性")}</div>
+          <Switch checked={!!m.enabled} onChange={(v) => setM({ ...m, enabled: v })} label={t("启用")} />
           <Switch
             checked={!!m.public}
             onChange={(v) => setM({ ...m, public: v })}
-            label="在公开状态页展示"
-            hint="只展示名称、类型和可用率，不展示目标地址"
+            label={t("在公开状态页展示")}
+            hint={t("只展示名称、类型和可用率，不展示目标地址")}
           />
         </div>
         {error && <div className="error-text full">{error}</div>}

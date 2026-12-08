@@ -32,6 +32,8 @@ import { useApi } from "../hooks/useApi";
 import { mergeAgents, useLive } from "../hooks/useLive";
 import { ago, duration, pct, rate } from "../lib/format";
 import { monitorKind } from "../lib/status";
+import { t } from "../i18n";
+import { tx } from "../i18n/tx";
 
 type View = "list" | "grid";
 
@@ -56,12 +58,12 @@ function hostIssues(a: Agent, mons: Monitor[]): Issue[] {
     const mem = pct(l.mem_used, a.host_info.mem_total);
     const disk = pct(l.disk_used, a.host_info.disk_total);
     if (l.cpu >= 90) out.push({ tone: "red", text: `CPU ${l.cpu.toFixed(0)}%` });
-    if (mem >= 90) out.push({ tone: "red", text: `内存 ${mem.toFixed(0)}%` });
-    else if (mem >= 80) out.push({ tone: "amber", text: `内存 ${mem.toFixed(0)}%` });
-    if (disk >= 85) out.push({ tone: "amber", text: `磁盘 ${disk.toFixed(0)}%` });
+    if (mem >= 90) out.push({ tone: "red", text: t("内存 {0}%", mem.toFixed(0)) });
+    else if (mem >= 80) out.push({ tone: "amber", text: t("内存 {0}%", mem.toFixed(0)) });
+    if (disk >= 85) out.push({ tone: "amber", text: t("磁盘 {0}%", disk.toFixed(0)) });
   }
   const failing = mons.filter((m) => m.executor === a.id && monitorKind(m, m.status) === "down").length;
-  if (failing > 0) out.push({ tone: "red", text: `${failing} 项探测失败` });
+  if (failing > 0) out.push({ tone: "red", text: t("{0} 项探测失败", failing) });
   return out;
 }
 
@@ -93,7 +95,7 @@ export function HostsPage() {
 
   const groups = new Map<string, Agent[]>();
   for (const a of list) {
-    const key = a.group || "未分组";
+    const key = a.group || t("未分组");
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
 
@@ -109,29 +111,29 @@ export function HostsPage() {
     <div className="page page-wide">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">主机</h1>
+          <h1 className="page-title">{t("主机")}</h1>
           <p className="page-sub">
-            共 <b>{all.length}</b> 台，<b>{onlineCount}</b> 台在线
+            {tx("共 {0} 台，{1} 台在线", <b>{all.length}</b>, <b>{onlineCount}</b>)}
           </p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
             <Plus size={14} />
-            添加主机
+            {t("添加主机")}
           </button>
         </div>
       </div>
 
       {all.length > 0 && (
         <div className="toolbar toolbar-row">
-          <SearchInput value={query} onChange={setQuery} placeholder="搜索名称、分组、系统、IP…" />
+          <SearchInput value={query} onChange={setQuery} placeholder={t("搜索名称、分组、系统、IP…")} />
           <span className="spacer" />
           <Segmented
             value={view}
             onChange={setView}
             options={[
-              { value: "list", icon: <List size={14} />, title: "列表" },
-              { value: "grid", icon: <LayoutGrid size={14} />, title: "卡片" },
+              { value: "list", icon: <List size={14} />, title: t("列表") },
+              { value: "grid", icon: <LayoutGrid size={14} />, title: t("卡片") },
             ]}
           />
         </div>
@@ -141,11 +143,11 @@ export function HostsPage() {
         <div className="card">
           <Empty
             icon={<Server size={16} />}
-            title="还没有接入主机"
-            hint="添加后会生成一条安装命令，在目标服务器上以 root 执行即可。Agent 只主动外连，不需要开放端口。"
+            title={t("还没有接入主机")}
+            hint={t("添加后会生成一条安装命令，在目标服务器上以 root 执行即可。Agent 只主动外连，不需要开放端口。")}
             action={
               <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-                添加主机
+                {t("添加主机")}
               </button>
             }
           />
@@ -154,19 +156,19 @@ export function HostsPage() {
 
       {all.length > 0 && list.length === 0 && (
         <div className="card">
-          <Empty icon={<Server size={16} />} title="没有匹配的主机" hint="换个关键字试试" />
+          <Empty icon={<Server size={16} />} title={t("没有匹配的主机")} hint={t("换个关键字试试")} />
         </div>
       )}
 
       {list.length > 0 && view === "list" && (
         <div className="host-groups">
           {onlineList.length > 0 && (
-            <ListGroup title="在线" count={onlineList.length} icon={<StatusIcon state="up" size={13} />}>
+            <ListGroup title={t("在线")} count={onlineList.length} icon={<StatusIcon state="up" size={13} />}>
               {rows(onlineList)}
             </ListGroup>
           )}
           {offlineList.length > 0 && (
-            <ListGroup title="离线" count={offlineList.length} icon={<StatusIcon state="offline" size={13} />}>
+            <ListGroup title={t("离线")} count={offlineList.length} icon={<StatusIcon state="offline" size={13} />}>
               {rows(offlineList)}
             </ListGroup>
           )}
@@ -229,11 +231,11 @@ function HostListRow({ agent, issues }: { agent: Agent; issues: Issue[] }) {
             </span>
           )}
           <span>
-            {info.platform.replace(/^Microsoft\s+/, "") || "未知系统"} · {info.arch}
+            {info.platform.replace(/^Microsoft\s+/, "") || t("未知系统")} · {info.arch}
           </span>
           <span className="hide-md">
             <Cpu size={12} />
-            {info.cpu_cores} 核
+            {t("{0} 核", info.cpu_cores)}
           </span>
           {agent.remote_ip && (
             <span className="hide-md mono">
@@ -268,7 +270,7 @@ function HostListRow({ agent, issues }: { agent: Agent; issues: Issue[] }) {
           <span className="hl-time hide-sm">{duration(l.uptime)}</span>
         </>
       ) : (
-        <span className="hl-offline">最后在线 {ago(s.last_seen || agent.last_seen_at)}</span>
+        <span className="hl-offline">{t("最后在线 {0}", ago(s.last_seen || agent.last_seen_at))}</span>
       )}
 
       <ChevronRight size={16} className="hl-go" />
@@ -308,7 +310,7 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
       const result = await api.post<AgentCredentials>("/api/agents", { name, group });
       setCreds(result);
       onCreated();
-      toast(`已创建主机 ${result.agent.name}`);
+      toast(t("已创建主机 {0}", result.agent.name));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -319,22 +321,22 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
   return (
     <Modal
       open={open}
-      crumb="主机"
-      title={creds ? "安装 Agent" : "添加主机"}
+      crumb={t("主机")}
+      title={creds ? t("安装 Agent") : t("添加主机")}
       onClose={close}
       onSubmit={creds ? undefined : submit}
       footer={
         creds ? (
           <button type="button" className="btn btn-primary" onClick={close}>
-            完成
+            {t("完成")}
           </button>
         ) : (
           <>
             <button type="button" className="btn" onClick={close}>
-              取消
+              {t("取消")}
             </button>
             <button type="button" className="btn btn-primary" onClick={submit} disabled={!name.trim() || busy}>
-              {busy ? "创建中…" : "创建并生成安装命令"}
+              {busy ? t("创建中…") : t("创建并生成安装命令")}
             </button>
           </>
         )
@@ -344,7 +346,7 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
         <Credentials creds={creds} />
       ) : (
         <div className="form">
-          <Field label="名称" hint="在面板中显示，之后可以修改">
+          <Field label={t("名称")} hint={t("在面板中显示，之后可以修改")}>
             <input
               className="input"
               value={name}
@@ -353,13 +355,13 @@ function CreateHostModal({ open, groups, onClose, onCreated }: CreateHostModalPr
               autoFocus
             />
           </Field>
-          <Field label="分组" hint="可选，例如地区或用途">
+          <Field label={t("分组")} hint={t("可选，例如地区或用途")}>
             <input
               className="input"
               list="host-groups"
               value={group}
               onChange={(e) => setGroup(e.target.value)}
-              placeholder="香港"
+              placeholder={t("香港")}
             />
             <datalist id="host-groups">
               {groups.map((g) => (
@@ -394,38 +396,38 @@ export function Credentials({ creds }: { creds: AgentCredentials }) {
     <div className="stack">
       <div className="notice">
         <KeyRound size={14} />
-        <span>Token 只显示这一次，关闭后无法再次查看。丢失可以在主机详情页重置。</span>
+        <span>{t("Token 只显示这一次，关闭后无法再次查看。丢失可以在主机详情页重置。")}</span>
       </div>
       <Segmented
         value={tab}
         onChange={setTab}
         options={[
-          { value: "install", label: "一键安装" },
-          { value: "manual", label: "手动配置" },
+          { value: "install", label: t("一键安装") },
+          { value: "manual", label: t("手动配置") },
         ]}
       />
       {tab === "install" ? (
         <>
-          <p className="text-2 small">在目标服务器上以 root 执行，会安装二进制、写入配置并注册 systemd 服务。</p>
+          <p className="text-2 small">{t("在目标服务器上以 root 执行，会安装二进制、写入配置并注册 systemd 服务。")}</p>
           <CopyBox text={install} prompt />
         </>
       ) : (
         <>
-          <p className="text-2 small">写入 /etc/acagent/config.yaml 后重启 acagent 服务。</p>
+          <p className="text-2 small">{t("写入 /etc/acagent/config.yaml 后重启 acagent 服务。")}</p>
           <CopyBox text={config} />
         </>
       )}
       <Switch
         checked={deepFiles}
         onChange={setDeepFiles}
-        label="开启文件统计"
-        hint="允许统计 /var/log 和 /var/cache 的大小，只读取元数据"
+        label={t("开启文件统计")}
+        hint={t("允许统计 /var/log 和 /var/cache 的大小，只读取元数据")}
       />
       <Switch
         checked={deepProcs}
         onChange={setDeepProcs}
-        label="开启进程监控"
-        hint="上报进程列表用于白名单比对，不上报命令行"
+        label={t("开启进程监控")}
+        hint={t("上报进程列表用于白名单比对，不上报命令行")}
       />
     </div>
   );

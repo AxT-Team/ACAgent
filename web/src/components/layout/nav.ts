@@ -12,6 +12,7 @@ import {
   Store,
 } from "lucide-react";
 import type { Plugin } from "../../api/types";
+import { t } from "../../i18n";
 
 export interface NavEntry {
   to: string;
@@ -29,25 +30,25 @@ const groups: NavGroup[] = [
   {
     label: "Workspace",
     items: [
-      { to: "/", label: "概览", icon: LayoutGrid, end: true },
-      { to: "/hosts", label: "主机", icon: Server },
-      { to: "/monitors", label: "可用性监控", icon: Activity },
-      { to: "/files", label: "文件监控", icon: FolderSearch },
-      { to: "/processes", label: "进程监控", icon: ScanEye },
+      { to: "/", label: t("概览"), icon: LayoutGrid, end: true },
+      { to: "/hosts", label: t("主机"), icon: Server },
+      { to: "/monitors", label: t("可用性监控"), icon: Activity },
+      { to: "/files", label: t("文件监控"), icon: FolderSearch },
+      { to: "/processes", label: t("进程监控"), icon: ScanEye },
     ],
   },
   {
     label: "Alerting",
     items: [
-      { to: "/alerts", label: "告警中心", icon: BellRing },
-      { to: "/channels", label: "通知渠道", icon: Send },
+      { to: "/alerts", label: t("告警中心"), icon: BellRing },
+      { to: "/channels", label: t("通知渠道"), icon: Send },
     ],
   },
   {
     label: "System",
     items: [
-      { to: "/groups", label: "分组", icon: Boxes },
-      { to: "/settings", label: "设置", icon: Settings },
+      { to: "/groups", label: t("分组"), icon: Boxes },
+      { to: "/settings", label: t("设置"), icon: Settings },
     ],
   },
 ];
@@ -60,7 +61,7 @@ export function navGroups(plugins: Plugin[]): NavGroup[] {
   const pluginGroup: NavGroup = {
     label: "Plugins",
     items: [
-      { to: "/plugins", label: "插件商店", icon: Store, end: true },
+      { to: "/plugins", label: t("插件商店"), icon: Store, end: true },
       ...plugins.map((p) => ({ to: pluginPath(p), label: p.title, icon: Puzzle })),
     ],
   };

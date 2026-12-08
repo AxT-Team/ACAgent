@@ -30,6 +30,7 @@ import { useLive } from "../hooks/useLive";
 import { fileStateKind, filesSnippet, processesSnippet } from "../lib/deep";
 import { ago, bytes, dateTime, duration, pct, rate, splitRate } from "../lib/format";
 import { Credentials } from "./Hosts";
+import { t } from "../i18n";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d";
 
@@ -100,16 +101,16 @@ export function HostDetailPage() {
     () => ({
       cpu: [{ label: "CPU", color: chartColors.accent, values: points.map((p) => p.cpu) }],
       mem: [
-        { label: "已用", color: chartColors.primary, values: points.map((p) => p.mem_used) },
+        { label: t("已用"), color: chartColors.primary, values: points.map((p) => p.mem_used) },
         { label: "Swap", color: chartColors.muted, values: points.map((p) => p.swap_used) },
       ],
       net: [
-        { label: "下行", color: chartColors.primary, values: points.map((p) => p.net_in) },
-        { label: "上行", color: chartColors.accent, values: points.map((p) => p.net_out) },
+        { label: t("下行"), color: chartColors.primary, values: points.map((p) => p.net_in) },
+        { label: t("上行"), color: chartColors.accent, values: points.map((p) => p.net_out) },
       ],
       io: [
-        { label: "读", color: chartColors.primary, values: points.map((p) => p.disk_read) },
-        { label: "写", color: chartColors.accent, values: points.map((p) => p.disk_write) },
+        { label: t("读"), color: chartColors.primary, values: points.map((p) => p.disk_read) },
+        { label: t("写"), color: chartColors.accent, values: points.map((p) => p.disk_write) },
       ],
       conn: [
         { label: "TCP", color: chartColors.primary, values: points.map((p) => p.tcp) },
@@ -121,7 +122,7 @@ export function HostDetailPage() {
 
   const a = agent.data;
   if (!a) {
-    return <div className="page page-wide muted">{agent.error ?? "加载中…"}</div>;
+    return <div className="page page-wide muted">{agent.error ?? t("加载中…")}</div>;
   }
   const state = live.agents[a.id] ?? a.state;
   const l = state.latest;
@@ -135,9 +136,9 @@ export function HostDetailPage() {
 
   const rotate = async () => {
     const ok = await confirm({
-      title: "重置 Token",
-      message: "旧 Token 会立即失效，该主机上的 Agent 会断开，需要用新的配置重新安装或更新。",
-      confirm: "重置",
+      title: t("重置 Token"),
+      message: t("旧 Token 会立即失效，该主机上的 Agent 会断开，需要用新的配置重新安装或更新。"),
+      confirm: t("重置"),
       danger: true,
     });
     if (ok) {
@@ -147,15 +148,15 @@ export function HostDetailPage() {
 
   const remove = async () => {
     const ok = await confirm({
-      title: `删除 ${a.name}`,
+      title: t("删除 {0}", a.name),
       message:
-        "主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。",
-      confirm: "删除",
+        t("主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。"),
+      confirm: t("删除"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/agents/${id}`);
-      toast(`已删除 ${a.name}`);
+      toast(t("已删除 {0}", a.name));
       navigate("/hosts");
     }
   };
@@ -164,7 +165,7 @@ export function HostDetailPage() {
     <div className="page page-wide">
       <Link to="/hosts" className="back-link">
         <ArrowLeft size={13} />
-        主机
+        {t("主机")}
       </Link>
       <div className="detail-head">
         <div className="hd-ident">
@@ -175,14 +176,14 @@ export function HostDetailPage() {
           <div style={{ minWidth: 0 }}>
             <h1 className="page-title ellipsis">{a.name}</h1>
             <div className="hd-meta">
-              <span className={state.online ? "hi-ok" : "hi-bad"}>{state.online ? "在线" : "离线"}</span>
+              <span className={state.online ? "hi-ok" : "hi-bad"}>{state.online ? t("在线") : t("离线")}</span>
               {a.group ? (
                 <span className="fact-inline">
                   <Flag region={a.group} size={11} />
                   {a.group}
                 </span>
               ) : (
-                <span>未分组</span>
+                <span>{t("未分组")}</span>
               )}
               <span>{[info.platform || info.os || "unknown", info.arch].filter(Boolean).join(" · ")}</span>
               {a.note && <span className="hd-note">{a.note}</span>}
@@ -192,13 +193,13 @@ export function HostDetailPage() {
         <div className="page-actions admin-only">
           <button type="button" className="btn" onClick={() => setEditing(true)}>
             <Pencil size={13} />
-            编辑
+            {t("编辑")}
           </button>
           <button type="button" className="btn" onClick={rotate}>
             <KeyRound size={13} />
-            重置 Token
+            {t("重置 Token")}
           </button>
-          <button type="button" className="btn btn-danger btn-icon" onClick={remove} title="删除主机">
+          <button type="button" className="btn btn-danger btn-icon" onClick={remove} title={t("删除主机")}>
             <Trash2 size={14} />
           </button>
         </div>
@@ -211,11 +212,11 @@ export function HostDetailPage() {
           value={(l?.cpu ?? 0).toFixed(1)}
           unit="%"
           visual={<Track value={l?.cpu ?? 0} />}
-          foot={`${info.cpu_cores} 核 · 1 分钟负载 ${l ? l.load1.toFixed(2) : "-"}`}
+          foot={t("{0} 核 · 1 分钟负载 {1}", info.cpu_cores, l ? l.load1.toFixed(2) : "-")}
         />
         <StatCard
           icon={<MemoryStick size={14} />}
-          label="内存"
+          label={t("内存")}
           value={memPct.toFixed(1)}
           unit="%"
           visual={<Track value={memPct} />}
@@ -223,7 +224,7 @@ export function HostDetailPage() {
         />
         <StatCard
           icon={<HardDrive size={14} />}
-          label="磁盘"
+          label={t("磁盘")}
           value={diskPct.toFixed(1)}
           unit="%"
           visual={<Track value={diskPct} />}
@@ -236,7 +237,7 @@ export function HostDetailPage() {
               <span className="net-dir">
                 <span className="net-dir-label">
                   <i className="in" />
-                  下行
+                  {t("下行")}
                   <span className="net-dir-unit">{inUnit}</span>
                 </span>
                 <span className="net-dir-value">
@@ -247,7 +248,7 @@ export function HostDetailPage() {
               <span className="net-dir">
                 <span className="net-dir-label">
                   <i className="out" />
-                  上行
+                  {t("上行")}
                   <span className="net-dir-unit">{outUnit}</span>
                 </span>
                 <span className="net-dir-value">
@@ -258,12 +259,12 @@ export function HostDetailPage() {
             </span>
           }
           visual={
-            <div className="split-bar" data-tip={`下行占 ${inShare.toFixed(0)}%`}>
+            <div className="split-bar" data-tip={t("下行占 {0}%", inShare.toFixed(0))}>
               <span style={{ width: `${inShare}%` }} />
               <span style={{ width: `${100 - inShare}%` }} />
             </div>
           }
-          foot={`累计 ↓ ${bytes(l?.net_in_total)} · ↑ ${bytes(l?.net_out_total)}`}
+          foot={t("累计 ↓ {0} · ↑ {1}", bytes(l?.net_in_total), bytes(l?.net_out_total))}
         />
       </div>
 
@@ -271,77 +272,77 @@ export function HostDetailPage() {
         <div className="hd-main">
           <div className="section-head hd-range-head">
             <div className="section-title">
-              历史指标
+              {t("历史指标")}
               <span className="muted">{points.length} points</span>
             </div>
             <Segmented options={ranges} value={range} onChange={setRange} />
           </div>
           <div className="chart-grid hd-charts">
-            <ChartCard title="CPU 使用率" series={charts.cpu}>
+            <ChartCard title={t("CPU 使用率")} series={charts.cpu}>
               <MetricChart times={times} max={100} format={(v) => `${v.toFixed(0)}%`} series={charts.cpu} />
             </ChartCard>
-            <ChartCard title="内存" series={charts.mem}>
+            <ChartCard title={t("内存")} series={charts.mem}>
               <MetricChart times={times} format={(v) => bytes(v, 0)} series={charts.mem} />
             </ChartCard>
-            <ChartCard title="网络" series={charts.net}>
+            <ChartCard title={t("网络")} series={charts.net}>
               <MetricChart times={times} format={(v) => rate(v)} series={charts.net} />
             </ChartCard>
-            <ChartCard title="磁盘 IO" series={charts.io}>
+            <ChartCard title={t("磁盘 IO")} series={charts.io}>
               <MetricChart times={times} format={(v) => rate(v)} series={charts.io} />
             </ChartCard>
-            <ChartCard title="连接数" series={charts.conn}>
+            <ChartCard title={t("连接数")} series={charts.conn}>
               <MetricChart times={times} format={(v) => v.toFixed(0)} series={charts.conn} />
             </ChartCard>
           </div>
         </div>
         <aside className="hd-side">
           <div className="section-head">
-            <div className="section-title">主机信息</div>
+            <div className="section-title">{t("主机信息")}</div>
           </div>
-          <section className="host-info" aria-label="主机信息">
+          <section className="host-info" aria-label={t("主机信息")}>
             <div className="hi-spec">
               <div className="hi-spec-main">
                 {[info.cpu_cores > 0 ? `${info.cpu_cores}C` : "", sizeShort(info.mem_total)].filter(Boolean).join(" ")}
-                <span className="hi-spec-disk">{sizeShort(info.disk_total)} 存储</span>
+                <span className="hi-spec-disk">{t("{0} 存储", sizeShort(info.disk_total))}</span>
               </div>
               <div className="hi-spec-sub ellipsis" title={info.cpu_model}>
                 {[info.cpu_model, info.virtualization].filter(Boolean).join(" · ") || "-"}
               </div>
             </div>
             <dl className="hi-list">
-              <dt>最后上报</dt>
+              <dt>{t("最后上报")}</dt>
               <dd title={dateTime(state.last_seen || a.last_seen_at)}>{ago(state.last_seen || a.last_seen_at)}</dd>
-              <dt>已运行</dt>
-              <dd title={info.boot_time ? `启动于 ${dateTime(info.boot_time * 1000)}` : undefined}>
+              <dt>{t("已运行")}</dt>
+              <dd title={info.boot_time ? t("启动于 {0}", dateTime(info.boot_time * 1000)) : undefined}>
                 {duration(l?.uptime)}
               </dd>
-              <dt>进程</dt>
+              <dt>{t("进程")}</dt>
               <dd>{l ? l.procs : "-"}</dd>
-              <dt>负载</dt>
+              <dt>{t("负载")}</dt>
               <dd className="mono">
                 {l ? `${l.load1.toFixed(2)}  ${l.load5.toFixed(2)}  ${l.load15.toFixed(2)}` : "-"}
               </dd>
-              <dt>内核</dt>
+              <dt>{t("内核")}</dt>
               <dd className="mono" title={info.kernel}>
                 {info.kernel || "-"}
               </dd>
-              <dt>来源 IP</dt>
+              <dt>{t("来源 IP")}</dt>
               <dd className="mono">{a.remote_ip || "-"}</dd>
-              <dt>入口</dt>
+              <dt>{t("入口")}</dt>
               <dd className="mono" title={state.endpoint || a.endpoint}>
                 {(state.endpoint || a.endpoint || "-").replace(/^wss?:\/\//, "")}
               </dd>
-              <dt>延迟</dt>
+              <dt>{t("延迟")}</dt>
               <dd className="mono">{state.rtt_ms > 0 ? `${state.rtt_ms} ms` : "-"}</dd>
               <dt>Agent</dt>
               <dd className="mono">{a.version || "-"}</dd>
             </dl>
           </section>
           {l && l.disks.length > 0 && (
-            <section className="side-panel disk-panel" aria-label="分区">
+            <section className="side-panel disk-panel" aria-label={t("分区")}>
               <header className="chart-flat-head">
-                <span className="chart-flat-title">分区</span>
-                <span className="mono muted small">{l.disks.length} 个挂载点</span>
+                <span className="chart-flat-title">{t("分区")}</span>
+                <span className="mono muted small">{t("{0} 个挂载点", l.disks.length)}</span>
               </header>
               <div className="disk-list">
                 {l.disks.map((d) => (
@@ -366,11 +367,11 @@ export function HostDetailPage() {
           onClose={() => setEditing(false)}
           onSaved={() => {
             void agent.reload();
-            toast("已保存");
+            toast(t("已保存"));
           }}
         />
       )}
-      <Modal open={creds !== null} crumb={a.name} title="新的安装凭据" onClose={() => setCreds(null)}>
+      <Modal open={creds !== null} crumb={a.name} title={t("新的安装凭据")} onClose={() => setCreds(null)}>
         {creds && <Credentials creds={creds} />}
       </Modal>
     </div>
@@ -394,28 +395,28 @@ function DeepSection({ agent }: { agent: Agent }) {
   return (
     <>
       <div className="section-head">
-        <div className="section-title">深入监控</div>
-        <span className="muted small">由主机在 Agent 配置中开启，面板不能远程开启</span>
+        <div className="section-title">{t("深入监控")}</div>
+        <span className="muted small">{t("由主机在 Agent 配置中开启，面板不能远程开启")}</span>
       </div>
       <div className="chart-grid">
         <DeepPanel
           icon={<FolderSearch size={15} />}
-          title="文件统计"
+          title={t("文件统计")}
           on={!!features?.files}
           to={`/files?agent=${agent.id}`}
           snippet={filesSnippet}
         >
           <div className="deep-stats">
-            <DeepStat label="监控项" value={files.length} />
-            <DeepStat label="超限" value={breaches} bad={breaches > 0} />
-            <DeepStat label="合计大小" value={files.length ? bytes(totalBytes) : "—"} />
+            <DeepStat label={t("监控项")} value={files.length} />
+            <DeepStat label={t("超限")} value={breaches} bad={breaches > 0} />
+            <DeepStat label={t("合计大小")} value={files.length ? bytes(totalBytes) : "—"} />
           </div>
           <div className="deep-note">
-            <span className="muted">允许统计</span>
+            <span className="muted">{t("允许统计")}</span>
             <span className="mono ellipsis">{(features?.file_roots ?? []).join("  ") || "—"}</span>
           </div>
           {files.length === 0 ? (
-            <div className="deep-empty">还没有作用于这台主机的文件监控</div>
+            <div className="deep-empty">{t("还没有作用于这台主机的文件监控")}</div>
           ) : (
             <div className="deep-rows">
               {files.slice(0, 5).map(({ watch, target }) => (
@@ -434,26 +435,26 @@ function DeepSection({ agent }: { agent: Agent }) {
 
         <DeepPanel
           icon={<ScanEye size={15} />}
-          title="进程监控"
+          title={t("进程监控")}
           on={!!features?.processes}
           to={`/processes?agent=${agent.id}`}
           snippet={processesSnippet}
         >
           <div className="deep-stats">
-            <DeepStat label="进程" value={proc?.last_report ? proc.total : "—"} />
-            <DeepStat label="可疑" value={proc?.suspicious ?? 0} bad={!!proc?.suspicious} />
-            <DeepStat label="高占用" value={proc?.high_usage ?? 0} warn={!!proc?.high_usage} />
+            <DeepStat label={t("进程")} value={proc?.last_report ? proc.total : "—"} />
+            <DeepStat label={t("可疑")} value={proc?.suspicious ?? 0} bad={!!proc?.suspicious} />
+            <DeepStat label={t("高占用")} value={proc?.high_usage ?? 0} warn={!!proc?.high_usage} />
           </div>
           <dl className="deep-kv">
-            <dt>最近上报</dt>
-            <dd>{proc?.last_report ? ago(proc.last_report) : <span className="muted">等待上报</span>}</dd>
-            <dt>白名单</dt>
+            <dt>{t("最近上报")}</dt>
+            <dd>{proc?.last_report ? ago(proc.last_report) : <span className="muted">{t("等待上报")}</span>}</dd>
+            <dt>{t("白名单")}</dt>
             <dd>
-              {proc?.rules ?? 0} 条
-              {proc?.baseline_at ? <span className="muted"> · {dateTime(proc.baseline_at)} 建立快照</span> : null}
+              {t("{0} 条", proc?.rules ?? 0)}
+              {proc?.baseline_at ? <span className="muted"> {t("· {0} 建立快照", dateTime(proc.baseline_at))}</span> : null}
             </dd>
-            <dt>命令行</dt>
-            <dd>{features?.process_cmdline ? "上报，已脱敏" : <span className="muted">不上报</span>}</dd>
+            <dt>{t("命令行")}</dt>
+            <dd>{features?.process_cmdline ? t("上报，已脱敏") : <span className="muted">{t("不上报")}</span>}</dd>
           </dl>
         </DeepPanel>
       </div>
@@ -476,10 +477,10 @@ function DeepPanel({ icon, title, on, to, snippet, children }: DeepPanelProps) {
       <header className="deep-head">
         <span className="deep-icon">{icon}</span>
         <span className="deep-title">{title}</span>
-        <span className={`deep-state ${on ? "on" : ""}`}>{on ? "已开启" : "未开启"}</span>
+        <span className={`deep-state ${on ? "on" : ""}`}>{on ? t("已开启") : t("未开启")}</span>
         {on && (
           <Link to={to} className="deep-link">
-            详情
+            {t("详情")}
             <ChevronRight size={13} />
           </Link>
         )}
@@ -488,7 +489,7 @@ function DeepPanel({ icon, title, on, to, snippet, children }: DeepPanelProps) {
         children
       ) : (
         <div className="deep-off">
-          <p>在这台主机的 /etc/acagent/config.yaml 中加入以下配置，然后重启 Agent：</p>
+          <p>{t("在这台主机的 /etc/acagent/config.yaml 中加入以下配置，然后重启 Agent：")}</p>
           <pre className="mono">{snippet}</pre>
         </div>
       )}
@@ -544,22 +545,22 @@ function EditHostModal({ agent, onClose, onSaved }: EditHostModalProps) {
     <Modal
       open
       crumb={agent.name}
-      title="编辑主机"
+      title={t("编辑主机")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save}>
-            保存
+            {t("保存")}
           </button>
         </>
       }
     >
       <div className="form">
-        <Field label="名称">
+        <Field label={t("名称")}>
           <input
             className="input"
             value={form.name}
@@ -567,22 +568,22 @@ function EditHostModal({ agent, onClose, onSaved }: EditHostModalProps) {
             autoFocus
           />
         </Field>
-        <Field label="分组">
+        <Field label={t("分组")}>
           <input className="input" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })} />
         </Field>
-        <Field label="备注" full>
+        <Field label={t("备注")} full>
           <input
             className="input"
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
-            placeholder="例如：主站前端、2C4G"
+            placeholder={t("例如：主站前端、2C4G")}
           />
         </Field>
         <Switch
           checked={form.public}
           onChange={(v) => setForm({ ...form, public: v })}
-          label="在公开状态页展示"
-          hint="只展示名称、分组和资源占用，不展示 IP 和系统信息"
+          label={t("在公开状态页展示")}
+          hint={t("只展示名称、分组和资源占用，不展示 IP 和系统信息")}
         />
         {error && <div className="error-text full">{error}</div>}
       </div>

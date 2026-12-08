@@ -2,6 +2,7 @@ import type { Monitor, MonitorResult, MonitorStatus } from "../api/types";
 import type { Beat } from "../components/ui/Beats";
 import type { StatusKind } from "../components/ui/StatusIcon";
 import { clock } from "./format";
+import { t } from "../i18n";
 
 export function monitorKind(m: Monitor, status: MonitorStatus): StatusKind {
   if (!m.enabled) {
@@ -23,6 +24,6 @@ function shorten(text: string, max: number): string {
 export function beatsOf(results: MonitorResult[]): Beat[] {
   return results.map((r) => ({
     ok: r.ok,
-    tip: `${clock(r.ts)}  ${r.ok ? `${r.latency_ms} ms` : shorten(r.error || "失败", 36)}`,
+    tip: `${clock(r.ts)}  ${r.ok ? `${r.latency_ms} ms` : shorten(r.error || t("失败"), 36)}`,
   }));
 }

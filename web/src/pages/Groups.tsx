@@ -19,6 +19,8 @@ import { monitorTypeMeta } from "../lib/monitorTypes";
 import { monitorKind } from "../lib/status";
 import { presets } from "../lib/statusTheme";
 import { StatusDesigner, type DesignTarget } from "./StatusDesigner";
+import { t } from "../i18n";
+import { tx } from "../i18n/tx";
 
 const statusURL = (slug: string) => `${window.location.origin}/status/${slug}`;
 
@@ -36,7 +38,7 @@ function CopyLink({ text }: { text: string }) {
     <button
       type="button"
       className="grp-link-btn"
-      data-tip={copied ? "已复制" : "复制链接"}
+      data-tip={copied ? t("已复制") : t("复制链接")}
       onClick={async () => {
         await navigator.clipboard.writeText(text);
         setCopied(true);
@@ -68,14 +70,14 @@ export function GroupsPage() {
 
   const remove = async (g: StatusGroup) => {
     const ok = await confirm({
-      title: `删除分组 ${g.name}`,
-      message: "它的公开状态页和自定义域名会立即失效，组内的主机和服务不受影响。",
-      confirm: "删除",
+      title: t("删除分组 {0}", g.name),
+      message: t("它的公开状态页和自定义域名会立即失效，组内的主机和服务不受影响。"),
+      confirm: t("删除"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/groups/${g.id}`);
-      toast(`已删除 ${g.name}`);
+      toast(t("已删除 {0}", g.name));
       void groups.reload();
     }
   };
@@ -84,15 +86,15 @@ export function GroupsPage() {
     <div className="page page-wide">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">分组</h1>
+          <h1 className="page-title">{t("分组")}</h1>
           <p className="page-sub">
-            共 <b>{list.length}</b> 个分组
+            {tx("共 {0} 个分组", <b>{list.length}</b>)}
           </p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={create}>
             <Plus size={14} />
-            新建分组
+            {t("新建分组")}
           </button>
         </div>
       </div>
@@ -103,21 +105,21 @@ export function GroupsPage() {
         </span>
         <div className="set-main">
           <div className="set-name">
-            默认状态页
+            {t("默认状态页")}
             <a className="mono small muted" href="/status" target="_blank" rel="noreferrer">
               /status
             </a>
           </div>
           <div className="set-sub">
-            展示在主机和监控设置中标记为“公开”的 {publicHosts} 台主机和 {publicMons} 项服务
+            {t("展示在主机和监控设置中标记为“公开”的 {0} 台主机和 {1} 项服务", publicHosts, publicMons)}
           </div>
         </div>
         <div className="set-actions">
           <button type="button" className="btn btn-sm admin-only" onClick={() => setDesigning({ kind: "default" })}>
             <Palette size={13} />
-            外观
+            {t("外观")}
           </button>
-          <a className="btn btn-ghost btn-icon btn-sm" href="/status" target="_blank" rel="noreferrer" data-tip="打开">
+          <a className="btn btn-ghost btn-icon btn-sm" href="/status" target="_blank" rel="noreferrer" data-tip={t("打开")}>
             <ExternalLink size={13} />
           </a>
         </div>
@@ -127,11 +129,11 @@ export function GroupsPage() {
         <div className="card">
           <Empty
             icon={<Boxes size={16} />}
-            title="还没有分组"
-            hint="例如按业务或地区建组：组内的主机和服务会汇总到同一个状态页。"
+            title={t("还没有分组")}
+            hint={t("例如按业务或地区建组：组内的主机和服务会汇总到同一个状态页。")}
             action={
               <button type="button" className="btn btn-primary" onClick={create}>
-                新建分组
+                {t("新建分组")}
               </button>
             }
           />
@@ -156,7 +158,7 @@ export function GroupsPage() {
                       type="button"
                       className="btn btn-ghost btn-icon btn-sm"
                       onClick={() => setDesigning({ kind: "group", group: g })}
-                      data-tip="状态页外观"
+                      data-tip={t("状态页外观")}
                     >
                       <Palette size={13} />
                     </button>
@@ -164,7 +166,7 @@ export function GroupsPage() {
                       type="button"
                       className="btn btn-ghost btn-icon btn-sm"
                       onClick={() => setEditing(g)}
-                      data-tip="编辑"
+                      data-tip={t("编辑")}
                     >
                       <Pencil size={13} />
                     </button>
@@ -172,7 +174,7 @@ export function GroupsPage() {
                       type="button"
                       className="btn btn-ghost btn-icon btn-sm"
                       onClick={() => remove(g)}
-                      data-tip="删除"
+                      data-tip={t("删除")}
                     >
                       <Trash2 size={13} />
                     </button>
@@ -199,7 +201,7 @@ export function GroupsPage() {
                   ) : (
                     <span className="grp-private">
                       <Lock size={12} />
-                      未公开，没有状态页
+                      {t("未公开，没有状态页")}
                     </span>
                   )}
                   <ThemeChip group={g} />
@@ -231,7 +233,7 @@ export function GroupsPage() {
                         </span>
                       );
                     })}
-                    {gh.length + gm.length === 0 && <span className="muted small">还没有成员</span>}
+                    {gh.length + gm.length === 0 && <span className="muted small">{t("还没有成员")}</span>}
                   </div>
                 </footer>
               </article>
@@ -247,7 +249,7 @@ export function GroupsPage() {
           monitors={mons}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
-            toast(`已保存 ${name}`);
+            toast(t("已保存 {0}", name));
             void groups.reload();
           }}
         />
@@ -273,7 +275,7 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
   const [range, setRange] = useState<LatencyRange>("24h");
   const data = useApi<LatencyData>(hasTimed ? `/api/groups/${groupId}/latency?range=${range}` : null, 60000);
   const values = useMemo(() => meanLatency(data.data), [data.data]);
-  const series = useMemo(() => [{ label: "平均响应", color: chartColors.accent, values }], [values]);
+  const series = useMemo(() => [{ label: t("平均响应"), color: chartColors.accent, values }], [values]);
   const stats = summarize(values);
 
   return (
@@ -281,11 +283,11 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
       <div className="grp-nums">
         <div className="grp-num">
           <span className="grp-num-value">{hosts}</span>
-          <span className="grp-num-label">主机{offline > 0 && <em className="bad">{offline} 离线</em>}</span>
+          <span className="grp-num-label">{t("主机")}{offline > 0 && <em className="bad">{t("{0} 离线", offline)}</em>}</span>
         </div>
         <div className="grp-num">
           <span className="grp-num-value">{services}</span>
-          <span className="grp-num-label">服务{down > 0 && <em className="bad">{down} 故障</em>}</span>
+          <span className="grp-num-label">{t("服务")}{down > 0 && <em className="bad">{t("{0} 故障", down)}</em>}</span>
         </div>
         {hasTimed && (
           <div className="grp-num">
@@ -294,10 +296,9 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
               {stats.avg >= 0 && <small>ms</small>}
             </span>
             <span className="grp-num-label">
-              平均响应
+              {t("平均响应")}
               <span className="grp-num-extra">
-                {" "}
-                · 最高 {ms(stats.max)} · {timed(data.data).length} 项
+                {t(" · 最高 {0} · {1} 项", ms(stats.max), timed(data.data).length)}
               </span>
             </span>
           </div>
@@ -307,7 +308,7 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
             className="select select-sm grp-range"
             value={range}
             onChange={(e) => setRange(e.target.value as LatencyRange)}
-            aria-label="时间范围"
+            aria-label={t("时间范围")}
           >
             {latencyRanges.map((r) => (
               <option key={r.value} value={r.value}>
@@ -328,16 +329,16 @@ function GroupBody({ groupId, hosts, offline, services, down, timed: hasTimed }:
 
 // ThemeChip summarizes a group's status page look on its card.
 function ThemeChip({ group }: { group: StatusGroup }) {
-  const t = group.theme ?? {};
-  const preset = presets[t.preset ?? ""] ?? presets.default;
-  const extras = [t.announcement && "公告", t.css && "CSS", (t.js || t.header_html || t.footer_html) && "代码"].filter(
+  const th = group.theme ?? {};
+  const preset = presets[th.preset ?? ""] ?? presets.default;
+  const extras = [th.announcement && t("公告"), th.css && "CSS", (th.js || th.header_html || th.footer_html) && t("代码")].filter(
     Boolean,
   );
   return (
-    <div className="grp-theme" data-tip={extras.length ? `已自定义：${extras.join("、")}` : undefined}>
+    <div className="grp-theme" data-tip={extras.length ? t("已自定义：{0}", extras.join(t("、"))) : undefined}>
       <span className="preset-swatch mini">
         {preset.swatch.map((c) => (
-          <span key={c} style={{ background: t.accent && c === preset.swatch[2] ? t.accent : c }} />
+          <span key={c} style={{ background: th.accent && c === preset.swatch[2] ? th.accent : c }} />
         ))}
       </span>
       <span>{preset.label}</span>
@@ -380,29 +381,29 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
     <Modal
       open
       size="wide"
-      crumb="分组"
-      title={g.id ? g.name : "新建分组"}
+      crumb={t("分组")}
+      title={g.id ? g.name : t("新建分组")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
-            {g.id ? "保存" : "创建"}
+            {g.id ? t("保存") : t("创建")}
           </button>
         </>
       }
     >
       <div className="form">
         <div className="form-section">
-          <div className="form-section-title">基本信息</div>
-          <Field label="名称">
+          <div className="form-section-title">{t("基本信息")}</div>
+          <Field label={t("名称")}>
             <input
               className="input"
               value={g.name ?? ""}
-              placeholder="亚太节点"
+              placeholder={t("亚太节点")}
               autoFocus
               onChange={(e) => {
                 const name = e.target.value;
@@ -410,7 +411,7 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
               }}
             />
           </Field>
-          <Field label="状态页路径" hint="小写字母、数字和短横线">
+          <Field label={t("状态页路径")} hint={t("小写字母、数字和短横线")}>
             <span className="input-prefix">
               <span>/status/</span>
               <input
@@ -424,7 +425,7 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
               />
             </span>
           </Field>
-          <Field label="描述" full hint="显示在状态页标题下方，可留空">
+          <Field label={t("描述")} full hint={t("显示在状态页标题下方，可留空")}>
             <textarea
               className="textarea"
               rows={2}
@@ -435,22 +436,21 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">公开访问</div>
+          <div className="form-section-title">{t("公开访问")}</div>
           <div className="full">
             <Switch
               checked={!!g.public}
               onChange={(v) => setG({ ...g, public: v })}
-              label="公开状态页"
-              hint="关闭后路径和自定义域名都无法访问"
+              label={t("公开状态页")}
+              hint={t("关闭后路径和自定义域名都无法访问")}
             />
           </div>
           <Field
-            label="自定义域名"
+            label={t("自定义域名")}
             full
             hint={
               <>
-                可选。把该域名解析到本服务（或在反向代理中转发到它），访问 <span className="mono">https://域名</span>{" "}
-                即直接显示此状态页，不需要带路径；该域名下不提供控制台和管理 API。
+                {tx("可选。把该域名解析到本服务（或在反向代理中转发到它），访问 {0} 即直接显示此状态页，不需要带路径；该域名下不提供控制台和管理 API。", <span className="mono">{t("https://域名")}</span>)}
               </>
             }
           >
@@ -465,8 +465,8 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">成员</div>
-          <FieldBlock label={`主机 · 已选 ${g.agents?.length ?? 0}`} full>
+          <div className="form-section-title">{t("成员")}</div>
+          <FieldBlock label={t("主机 · 已选 {0}", g.agents?.length ?? 0)} full>
             <CheckList
               items={hosts.map((a) => ({
                 id: a.id,
@@ -481,10 +481,10 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
               }))}
               value={g.agents ?? []}
               onChange={(ids) => setG({ ...g, agents: ids })}
-              empty="还没有接入主机"
+              empty={t("还没有接入主机")}
             />
           </FieldBlock>
-          <FieldBlock label={`服务 · 已选 ${g.monitors?.length ?? 0}`} full>
+          <FieldBlock label={t("服务 · 已选 {0}", g.monitors?.length ?? 0)} full>
             <CheckList
               items={monitors.map((m) => {
                 const T = monitorTypeMeta[m.type];
@@ -492,7 +492,7 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
               })}
               value={g.monitors ?? []}
               onChange={(ids) => setG({ ...g, monitors: ids })}
-              empty="还没有监控项"
+              empty={t("还没有监控项")}
             />
           </FieldBlock>
         </div>

@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useScrollLock } from "../../hooks/useMediaQuery";
 import { Kbd } from "./Kbd";
+import { t } from "../../i18n";
 
 interface ModalProps {
   open: boolean;
@@ -43,7 +44,7 @@ export function Modal({ open, title, crumb, onClose, onSubmit, footer, size, chi
           {crumb && <span className="modal-crumb">{crumb}</span>}
           {crumb && <span className="muted">/</span>}
           <span className="modal-title">{title}</span>
-          <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="关闭">
+          <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label={t("关闭")}>
             <X size={15} />
           </button>
         </div>
@@ -54,7 +55,7 @@ export function Modal({ open, title, crumb, onClose, onSubmit, footer, size, chi
               <span className="hint row" style={{ gap: 4 }}>
                 <Kbd>Ctrl</Kbd>
                 <Kbd>↵</Kbd>
-                提交
+                {t("提交")}
               </span>
             )}
             {footer}

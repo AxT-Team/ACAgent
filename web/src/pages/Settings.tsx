@@ -25,18 +25,20 @@ import { LogoMark } from "../components/ui/Logo";
 import { useApi } from "../hooks/useApi";
 import { roleMeta, useAuth } from "../hooks/useAuth";
 import { ago, bytes, dateTime, duration } from "../lib/format";
+import { lang, languages, setLang, t, type Lang } from "../i18n";
+import { tx } from "../i18n/tx";
 
 const roles: Role[] = ["admin", "viewer"];
 
 // what each permission group may do; a string is a partial grant
 const capabilities: { label: string; viewer: boolean | string }[] = [
-  { label: "查看主机、监控、文件与进程、告警和分组", viewer: true },
-  { label: "修改自己的密码和界面偏好", viewer: true },
-  { label: "创建 API Key", viewer: "仅只读" },
-  { label: "新建、修改、删除配置", viewer: false },
-  { label: "编辑状态页外观与自定义代码", viewer: false },
-  { label: "查看通知渠道设置、推送 Token 和请求头", viewer: false },
-  { label: "管理账户与权限组", viewer: false },
+  { label: t("查看主机、监控、文件与进程、告警和分组"), viewer: true },
+  { label: t("修改自己的密码和界面偏好"), viewer: true },
+  { label: t("创建 API Key"), viewer: t("仅只读") },
+  { label: t("新建、修改、删除配置"), viewer: false },
+  { label: t("编辑状态页外观与自定义代码"), viewer: false },
+  { label: t("查看通知渠道设置、推送 Token 和请求头"), viewer: false },
+  { label: t("管理账户与权限组"), viewer: false },
 ];
 
 function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
@@ -62,37 +64,37 @@ export function SettingsPage() {
   const facts: { label: string; value: ReactNode; foot: ReactNode }[] = [];
   if (isAdmin) {
     facts.push({
-      label: "成员",
+      label: t("成员"),
       value: members.length,
-      foot: `${members.filter((u) => u.role === "admin").length} 位管理员`,
+      foot: t("{0} 位管理员", members.filter((u) => u.role === "admin").length),
     });
     facts.push({
-      label: "登录会话",
+      label: t("登录会话"),
       value: members.reduce((n, u) => n + (u.sessions ?? 0), 0),
-      foot: self?.sessions ? `其中 ${self.sessions} 个是你的` : "所有成员合计",
+      foot: self?.sessions ? t("其中 {0} 个是你的", self.sessions) : t("所有成员合计"),
     });
   }
   facts.push({
-    label: isAdmin ? "API Key" : "我的 API Key",
+    label: isAdmin ? "API Key" : t("我的 API Key"),
     value: keyList.length,
-    foot: expired > 0 ? <span className="sx-bad">{expired} 个已过期</span> : "都在有效期内",
+    foot: expired > 0 ? <span className="sx-bad">{t("{0} 个已过期", expired)}</span> : t("都在有效期内"),
   });
   facts.push({
-    label: "面板版本",
+    label: t("面板版本"),
     value: <span className="sx-fact-text">{about.data?.version ?? "—"}</span>,
-    foot: about.data ? `已运行 ${uptime(about.data.started_at)}` : "正在读取",
+    foot: about.data ? t("已运行 {0}", uptime(about.data.started_at)) : t("正在读取"),
   });
 
   return (
     <div className="page sx-page">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">设置</h1>
-          <p className="page-sub">{isAdmin ? "账户、成员、API Key、数据库和面板信息" : "账户、API Key 和面板信息"}</p>
+          <h1 className="page-title">{t("设置")}</h1>
+          <p className="page-sub">{isAdmin ? t("账户、成员、API Key、数据库和面板信息") : t("账户、API Key 和面板信息")}</p>
         </div>
       </div>
 
-      <section className="sx-hero" aria-label="账户">
+      <section className="sx-hero" aria-label={t("账户")}>
         <div className="sx-me">
           <Avatar name={user.username} size="lg" />
           <div className="sx-me-main">
@@ -101,18 +103,18 @@ export function SettingsPage() {
               <span className={`sx-role ${user.role}`}>{roleMeta[user.role]?.label}</span>
             </div>
             <div className="sx-me-sub">
-              {user.role === "admin" ? "可以修改所有配置" : "可以查看，不能修改配置"}
-              {self?.last_login_at ? ` · ${ago(self.last_login_at)}登录` : ""}
+              {user.role === "admin" ? t("可以修改所有配置") : t("可以查看，不能修改配置")}
+              {self?.last_login_at ? t(" · {0}登录", ago(self.last_login_at)) : ""}
             </div>
           </div>
           <div className="sx-me-actions">
             <button type="button" className="btn" onClick={() => setChanging(true)}>
               <KeyRound size={14} />
-              修改密码
+              {t("修改密码")}
             </button>
             <button type="button" className="btn" onClick={() => void logout()}>
               <LogOut size={14} />
-              退出登录
+              {t("退出登录")}
             </button>
           </div>
         </div>
@@ -130,6 +132,7 @@ export function SettingsPage() {
       {isAdmin && <Members list={members} reload={() => void users.reload()} />}
       <Keys list={keyList} reload={() => void keys.reload()} />
       {isAdmin && <Database />}
+      <Language isAdmin={isAdmin} notifyLang={about.data?.notify_lang} reload={() => void about.reload()} />
 
       <div className={`sx-bottom ${isAdmin ? "" : "solo"}`}>
         {isAdmin && <Roles list={members} />}
@@ -175,16 +178,44 @@ function Block({
   );
 }
 
+function Language({ isAdmin, notifyLang, reload }: { isAdmin: boolean; notifyLang?: Lang; reload: () => void }) {
+  const toast = useToast();
+  const options = languages.map((l) => ({ value: l.value, label: l.label }));
+  const saveNotify = async (next: Lang) => {
+    try {
+      await api.put("/api/notify-lang", { lang: next });
+      toast(t("已切换通知语言"));
+      reload();
+    } catch (err) {
+      toast((err as Error).message, "error");
+    }
+  };
+  return (
+    <Block title={t("语言")}>
+      <div className="sx-db sx-lang">
+        <FieldBlock label={t("界面语言")} hint={t("只影响这个浏览器，切换后页面会刷新")}>
+          <Segmented value={lang} onChange={(v) => v !== lang && setLang(v)} options={options} />
+        </FieldBlock>
+        {isAdmin && (
+          <FieldBlock label={t("通知语言")} hint={t("告警、恢复和测试通知使用的语言")}>
+            <Segmented value={notifyLang ?? "zh-CN"} onChange={(v) => void saveNotify(v)} options={options} />
+          </FieldBlock>
+        )}
+      </div>
+    </Block>
+  );
+}
+
 function AboutPanel({ about }: { about: About | null }) {
   const agents = useApi<Agent[]>("/api/agents");
   const versions = new Map<string, number>();
   for (const a of agents.data ?? []) {
-    const v = a.version || "未知";
+    const v = a.version || t("未知");
     versions.set(v, (versions.get(v) ?? 0) + 1);
   }
   const spread = [...versions.entries()].sort((a, b) => b[1] - a[1]);
   return (
-    <Block title="关于">
+    <Block title={t("关于")}>
       <div className="sx-about">
         <div className="sx-about-brand">
           <span className="sx-about-mark">
@@ -195,37 +226,37 @@ function AboutPanel({ about }: { about: About | null }) {
               ACAgent
               <span className="sx-about-version">{about?.version ?? "—"}</span>
             </div>
-            <div className="sx-about-tag">轻量的主机监控、可用性检查和状态页</div>
+            <div className="sx-about-tag">{t("轻量的主机监控、可用性检查和状态页")}</div>
           </div>
         </div>
         <dl className="sx-about-facts">
           <div>
-            <dt>面板版本</dt>
+            <dt>{t("面板版本")}</dt>
             <dd className="mono">{about?.version ?? "—"}</dd>
           </div>
           <div>
-            <dt>运行平台</dt>
+            <dt>{t("运行平台")}</dt>
             <dd className="mono">{about ? `${about.os}/${about.arch}` : "—"}</dd>
           </div>
           <div>
-            <dt>Go 版本</dt>
+            <dt>{t("Go 版本")}</dt>
             <dd className="mono">{about?.go_version ?? "—"}</dd>
           </div>
           <div>
-            <dt>启动时间</dt>
+            <dt>{t("启动时间")}</dt>
             <dd>{about ? dateTime(about.started_at) : "—"}</dd>
           </div>
           <div className="wide">
-            <dt>主机 Agent</dt>
+            <dt>{t("主机 Agent")}</dt>
             <dd>
               {spread.length === 0 ? (
-                <span className="muted">还没有主机</span>
+                <span className="muted">{t("还没有主机")}</span>
               ) : (
                 <span className="sx-versions">
                   {spread.map(([v, n]) => (
                     <span key={v} className="sx-version">
                       <span className="mono">{v}</span>
-                      <em>{n} 台</em>
+                      <em>{t("{0} 台", n)}</em>
                     </span>
                   ))}
                 </span>
@@ -236,15 +267,15 @@ function AboutPanel({ about }: { about: About | null }) {
         <div className="sx-about-links">
           <a href={repo} target="_blank" rel="noreferrer noopener">
             <Code size={13} />
-            源代码
+            {t("源代码")}
           </a>
           <a href={`${repo}/blob/main/docs/PLUGINS.md`} target="_blank" rel="noreferrer noopener">
             <BookOpen size={13} />
-            插件开发
+            {t("插件开发")}
           </a>
           <a href={`${repo}/blob/main/docs/SECURITY.md`} target="_blank" rel="noreferrer noopener">
             <ShieldCheck size={13} />
-            安全说明
+            {t("安全说明")}
           </a>
         </div>
       </div>
@@ -262,18 +293,18 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
   const submit = async () => {
     setError("");
     if (form.password.length < 8) {
-      setError("新密码至少 8 位");
+      setError(t("新密码至少 8 位"));
       return;
     }
     if (mismatch) {
-      setError("两次输入的新密码不一致");
+      setError(t("两次输入的新密码不一致"));
       return;
     }
     setSaving(true);
     try {
       await api.post("/api/auth/password", { current: form.current, password: form.password });
       onClose();
-      toast("密码已更新，其他设备上的登录已退出");
+      toast(t("密码已更新，其他设备上的登录已退出"));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -285,14 +316,14 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
     <Modal
       open
       size="small"
-      crumb="账户"
-      title="修改密码"
+      crumb={t("账户")}
+      title={t("修改密码")}
       onClose={onClose}
       onSubmit={() => void submit()}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button
             type="button"
@@ -300,13 +331,13 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
             disabled={saving || !form.current || !form.password || !form.confirm}
             onClick={() => void submit()}
           >
-            {saving ? "保存中…" : "更新密码"}
+            {saving ? t("保存中…") : t("更新密码")}
           </button>
         </>
       }
     >
       <div className="set-form">
-        <Field label="当前密码">
+        <Field label={t("当前密码")}>
           <input
             className="input"
             type="password"
@@ -316,7 +347,7 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
             onChange={(e) => setForm({ ...form, current: e.target.value })}
           />
         </Field>
-        <Field label="新密码" hint="至少 8 位。修改后，其他设备上的登录都会退出。">
+        <Field label={t("新密码")} hint={t("至少 8 位。修改后，其他设备上的登录都会退出。")}>
           <input
             className="input"
             type="password"
@@ -326,8 +357,8 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <Field
-          label="确认新密码"
-          hint={mismatch ? <span style={{ color: "var(--red)" }}>两次输入不一致</span> : undefined}
+          label={t("确认新密码")}
+          hint={mismatch ? <span style={{ color: "var(--red)" }}>{t("两次输入不一致")}</span> : undefined}
         >
           <input
             className="input"
@@ -352,14 +383,14 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
 
   const remove = async (u: User) => {
     const ok = await confirm({
-      title: `删除账户 ${u.username}`,
-      message: "该账户的登录会话和它创建的 API Key 会一并失效。",
-      confirm: "删除",
+      title: t("删除账户 {0}", u.username),
+      message: t("该账户的登录会话和它创建的 API Key 会一并失效。"),
+      confirm: t("删除"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/users/${u.id}`);
-      toast(`已删除 ${u.username}`);
+      toast(t("已删除 {0}", u.username));
       reload();
     }
   };
@@ -370,29 +401,29 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
     }
     if (role === "admin") {
       const ok = await confirm({
-        title: `将 ${u.username} 设为管理员`,
-        message: "管理员拥有全部权限，包括管理其他账户、通知渠道和状态页自定义代码。",
-        confirm: "设为管理员",
+        title: t("将 {0} 设为管理员", u.username),
+        message: t("管理员拥有全部权限，包括管理其他账户、通知渠道和状态页自定义代码。"),
+        confirm: t("设为管理员"),
       });
       if (!ok) {
         return;
       }
     }
     await api.put(`/api/users/${u.id}/role`, { role });
-    toast(`${u.username} 已调整为${roleMeta[role].label}，立即生效`);
+    toast(t("{0} 已调整为{1}，立即生效", u.username, roleMeta[role].label));
     reload();
   };
 
   const signOut = async (u: User) => {
     const ok = await confirm({
-      title: `让 ${u.username} 退出登录`,
-      message: `结束该账户在所有浏览器中的 ${u.sessions ?? 0} 个登录会话，API Key 不受影响。`,
-      confirm: "全部退出",
+      title: t("让 {0} 退出登录", u.username),
+      message: t("结束该账户在所有浏览器中的 {0} 个登录会话，API Key 不受影响。", u.sessions ?? 0),
+      confirm: t("全部退出"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/users/${u.id}/sessions`);
-      toast(`${u.username} 已在所有设备上退出`);
+      toast(t("{0} 已在所有设备上退出", u.username));
       reload();
     }
   };
@@ -400,21 +431,21 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
   return (
     <>
       <Block
-        title="成员"
+        title={t("成员")}
         count={list.length}
         action={
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
             <Plus size={13} />
-            添加成员
+            {t("添加成员")}
           </button>
         }
       >
         <div className="sx-table sx-members" role="table">
           <div className="sx-tr sx-th" role="row">
-            <span role="columnheader">成员</span>
-            <span role="columnheader">权限组</span>
-            <span role="columnheader">最近登录</span>
-            <span role="columnheader">会话</span>
+            <span role="columnheader">{t("成员")}</span>
+            <span role="columnheader">{t("权限组")}</span>
+            <span role="columnheader">{t("最近登录")}</span>
+            <span role="columnheader">{t("会话")}</span>
             <span role="columnheader" />
           </div>
           {list.map((u) => {
@@ -424,11 +455,11 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
                 <div className="sx-who" role="cell">
                   <Avatar name={u.username} />
                   <span className="sx-who-name ellipsis">{u.username}</span>
-                  {self && <span className="sx-you">你</span>}
+                  {self && <span className="sx-you">{t("你")}</span>}
                 </div>
                 <div className="sx-cell-role" role="cell">
                   {self ? (
-                    <span className="sx-role-fixed" data-tip="不能修改自己的权限组">
+                    <span className="sx-role-fixed" data-tip={t("不能修改自己的权限组")}>
                       {roleMeta[u.role]?.label}
                     </span>
                   ) : (
@@ -436,7 +467,7 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
                       className="select select-sm"
                       value={u.role}
                       onChange={(e) => void setRole(u, e.target.value as Role)}
-                      aria-label={`${u.username} 的权限组`}
+                      aria-label={t("{0} 的权限组", u.username)}
                     >
                       {roles.map((r) => (
                         <option key={r} value={r}>
@@ -446,10 +477,10 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
                     </select>
                   )}
                 </div>
-                <div className="sx-cell-login" role="cell" data-label="最近登录">
-                  {u.last_login_at ? ago(u.last_login_at) : <span className="muted">从未登录</span>}
+                <div className="sx-cell-login" role="cell" data-label={t("最近登录")}>
+                  {u.last_login_at ? ago(u.last_login_at) : <span className="muted">{t("从未登录")}</span>}
                 </div>
-                <div className="sx-cell-sessions" role="cell" data-label="会话">
+                <div className="sx-cell-sessions" role="cell" data-label={t("会话")}>
                   {u.sessions ? u.sessions : <span className="muted">0</span>}
                 </div>
                 <div className="sx-acts" role="cell">
@@ -459,32 +490,32 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
                         type="button"
                         className="btn btn-ghost btn-icon btn-sm"
                         onClick={() => setResetting(u)}
-                        data-tip="重置密码"
-                        aria-label="重置密码"
+                        data-tip={t("重置密码")}
+                        aria-label={t("重置密码")}
                       >
                         <KeyRound size={13} />
-                        <span className="show-sm">重置密码</span>
+                        <span className="show-sm">{t("重置密码")}</span>
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon btn-sm"
                         onClick={() => signOut(u)}
                         disabled={!u.sessions}
-                        data-tip="退出所有登录"
-                        aria-label="退出所有登录"
+                        data-tip={t("退出所有登录")}
+                        aria-label={t("退出所有登录")}
                       >
                         <LogOut size={13} />
-                        <span className="show-sm">退出登录</span>
+                        <span className="show-sm">{t("退出登录")}</span>
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon btn-sm"
                         onClick={() => remove(u)}
-                        data-tip="删除"
-                        aria-label="删除账户"
+                        data-tip={t("删除")}
+                        aria-label={t("删除账户")}
                       >
                         <Trash2 size={13} />
-                        <span className="show-sm">删除</span>
+                        <span className="show-sm">{t("删除")}</span>
                       </button>
                     </>
                   )}
@@ -499,7 +530,7 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
         <UserModal
           onClose={() => setCreating(false)}
           onSaved={(name) => {
-            toast(`已创建账户 ${name}`);
+            toast(t("已创建账户 {0}", name));
             reload();
           }}
         />
@@ -509,7 +540,7 @@ function Members({ list, reload }: { list: User[]; reload: () => void }) {
           user={resetting}
           onClose={() => setResetting(null)}
           onSaved={(name) => {
-            toast(`已重置 ${name} 的密码，其登录已全部退出`);
+            toast(t("已重置 {0} 的密码，其登录已全部退出", name));
             reload();
           }}
         />
@@ -531,47 +562,47 @@ const kinds: {
 }[] = [
   {
     key: "raw",
-    label: "原始指标",
-    desc: "主机每次上报的 CPU、内存、网络等，实时曲线用",
+    label: t("原始指标"),
+    desc: t("主机每次上报的 CPU、内存、网络等，实时曲线用"),
     tables: ["metrics_raw"],
     options: [6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 3 * DAY, 7 * DAY],
   },
   {
     key: "minute",
-    label: "分钟指标",
-    desc: "按分钟聚合的主机指标，历史曲线用",
+    label: t("分钟指标"),
+    desc: t("按分钟聚合的主机指标，历史曲线用"),
     tables: ["metrics_1m"],
     options: [7 * DAY, 14 * DAY, 30 * DAY, 60 * DAY, 90 * DAY, 180 * DAY, 365 * DAY],
   },
   {
     key: "results",
-    label: "监控结果",
-    desc: "可用性检查和插件上报；少于 90 天会缩短状态页的可用率",
+    label: t("监控结果"),
+    desc: t("可用性检查和插件上报；少于 90 天会缩短状态页的可用率"),
     tables: ["monitor_results", "plugin_reports"],
     options: [30 * DAY, 60 * DAY, 90 * DAY, 180 * DAY, 365 * DAY, 730 * DAY],
   },
   {
     key: "files",
-    label: "文件结果",
-    desc: "文件监控每次统计的大小和数量",
+    label: t("文件结果"),
+    desc: t("文件监控每次统计的大小和数量"),
     tables: ["file_results"],
     options: [7 * DAY, 14 * DAY, 30 * DAY, 60 * DAY, 90 * DAY, 180 * DAY, 365 * DAY],
   },
   {
     key: "events",
-    label: "事件记录",
-    desc: "已恢复的告警、已处理的进程记录和已发送的通知",
+    label: t("事件记录"),
+    desc: t("已恢复的告警、已处理的进程记录和已发送的通知"),
     tables: ["alert_events", "process_events", "notifications"],
     options: [30 * DAY, 90 * DAY, 180 * DAY, 365 * DAY, 730 * DAY],
   },
 ];
 
 function recent(ms: number): string {
-  return Date.now() - ms < 60_000 ? "刚刚" : ago(ms);
+  return Date.now() - ms < 60_000 ? t("刚刚") : ago(ms);
 }
 
 function span(hours: number): string {
-  return hours % DAY === 0 ? `${hours / DAY} 天` : `${hours} 小时`;
+  return hours % DAY === 0 ? t("{0} 天", hours / DAY) : t("{0} 小时", hours);
 }
 
 function Database() {
@@ -599,7 +630,7 @@ function Database() {
       toast(await fn());
       await db.reload();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "操作失败", "error");
+      toast(e instanceof Error ? e.message : t("操作失败"), "error");
     } finally {
       setBusy("");
     }
@@ -608,9 +639,9 @@ function Database() {
   const save = async () => {
     if (shorter.length > 0) {
       const ok = await confirm({
-        title: "缩短保留时长",
-        message: `${shorter.map((k) => `${k.label}改为 ${span(draft[k.key])}`).join("，")}。超出的数据会在下一次清理时删除，删除后不能恢复。`,
-        confirm: "保存",
+        title: t("缩短保留时长"),
+        message: t("{0}。超出的数据会在下一次清理时删除，删除后不能恢复。", shorter.map((k) => t("{0}改为 {1}", k.label, span(draft[k.key]))).join(t("，"))),
+        confirm: t("保存"),
         danger: true,
       });
       if (!ok) {
@@ -619,73 +650,73 @@ function Database() {
     }
     await run("save", async () => {
       await api.put("/api/database/retention", draft);
-      return "保留时长已保存";
+      return t("保留时长已保存");
     });
   };
 
   const reset = () =>
     run("save", async () => {
       await api.del("/api/database/retention");
-      return "已恢复为配置文件里的保留时长";
+      return t("已恢复为配置文件里的保留时长");
     });
 
   const prune = async () => {
     const ok = await confirm({
-      title: "立即清理过期数据",
-      message: "删除超过保留时长的数据，删除后不能恢复。面板每小时也会自动清理一次。",
-      confirm: "清理",
+      title: t("立即清理过期数据"),
+      message: t("删除超过保留时长的数据，删除后不能恢复。面板每小时也会自动清理一次。"),
+      confirm: t("清理"),
       danger: true,
     });
     if (ok) {
       await run("prune", async () => {
         const res = await api.post<{ deleted: number }>("/api/database/prune");
-        return res.deleted > 0 ? `已删除 ${res.deleted.toLocaleString()} 行` : "没有过期数据";
+        return res.deleted > 0 ? t("已删除 {0} 行", res.deleted.toLocaleString()) : t("没有过期数据");
       });
     }
   };
 
   const compact = async () => {
     const ok = await confirm({
-      title: "压缩数据库",
-      message: `重写数据库文件，把已删除数据占的空间还给磁盘。期间面板和主机上报会等待，数据库越大越久；磁盘需要有约 ${bytes(stats.size)} 的剩余空间。`,
-      confirm: "压缩",
+      title: t("压缩数据库"),
+      message: t("重写数据库文件，把已删除数据占的空间还给磁盘。期间面板和主机上报会等待，数据库越大越久；磁盘需要有约 {0} 的剩余空间。", bytes(stats.size)),
+      confirm: t("压缩"),
     });
     if (ok) {
       await run("compact", async () => {
         const res = await api.post<{ before: number; after: number }>("/api/database/compact");
-        return `压缩完成，${bytes(res.before)} → ${bytes(res.after)}`;
+        return t("压缩完成，{0} → {1}", bytes(res.before), bytes(res.after));
       });
     }
   };
 
   const facts = [
     {
-      label: "数据库大小",
+      label: t("数据库大小"),
       value: bytes(stats.size),
-      foot: stats.wal_size > 0 ? `另有 ${bytes(stats.wal_size)} 写入日志` : "SQLite 单文件",
+      foot: stats.wal_size > 0 ? t("另有 {0} 写入日志", bytes(stats.wal_size)) : t("SQLite 单文件"),
     },
     {
-      label: "可回收空间",
+      label: t("可回收空间"),
       value: bytes(stats.free_size),
-      foot: stats.free_size > 0 ? "压缩后还给磁盘" : "没有可回收的空间",
+      foot: stats.free_size > 0 ? t("压缩后还给磁盘") : t("没有可回收的空间"),
     },
-    { label: "上次清理", value: stats.last_prune ? recent(stats.last_prune) : "还没有", foot: "每小时自动清理一次" },
-    { label: "上次压缩", value: stats.last_compact ? recent(stats.last_compact) : "从未", foot: "只在手动点击时进行" },
+    { label: t("上次清理"), value: stats.last_prune ? recent(stats.last_prune) : t("还没有"), foot: t("每小时自动清理一次") },
+    { label: t("上次压缩"), value: stats.last_compact ? recent(stats.last_compact) : t("从未"), foot: t("只在手动点击时进行") },
   ];
 
   return (
     <Block
-      title="数据库"
-      note="历史数据保留多久，以及清理和压缩。"
+      title={t("数据库")}
+      note={t("历史数据保留多久，以及清理和压缩。")}
       action={
         <div className="sx-db-acts">
           <button type="button" className="btn btn-sm" disabled={busy !== ""} onClick={prune}>
             <Eraser size={13} />
-            {busy === "prune" ? "清理中…" : "立即清理"}
+            {busy === "prune" ? t("清理中…") : t("立即清理")}
           </button>
           <button type="button" className="btn btn-sm" disabled={busy !== ""} onClick={compact}>
             <PackageOpen size={13} />
-            {busy === "compact" ? "压缩中…" : "压缩数据库"}
+            {busy === "compact" ? t("压缩中…") : t("压缩数据库")}
           </button>
         </div>
       }
@@ -704,10 +735,10 @@ function Database() {
         </div>
         <div className="sx-table sx-kinds" role="table">
           <div className="sx-tr sx-th" role="row">
-            <span role="columnheader">数据</span>
-            <span role="columnheader">行数</span>
-            <span role="columnheader">最早一条</span>
-            <span role="columnheader">保留时长</span>
+            <span role="columnheader">{t("数据")}</span>
+            <span role="columnheader">{t("行数")}</span>
+            <span role="columnheader">{t("最早一条")}</span>
+            <span role="columnheader">{t("保留时长")}</span>
           </div>
           {kinds.map((k) => {
             const tables = stats.tables.filter((t) => k.tables.includes(t.name));
@@ -720,16 +751,16 @@ function Database() {
                   <span className="sx-kind-name">{k.label}</span>
                   <span className="sx-kind-desc">{k.desc}</span>
                 </div>
-                <div className="sx-cell-used" role="cell" data-label="行数">
+                <div className="sx-cell-used" role="cell" data-label={t("行数")}>
                   {rows.toLocaleString()}
                 </div>
-                <div className="sx-cell-used" role="cell" data-label="最早一条">
-                  {Number.isFinite(oldest) ? ago(oldest) : <span className="muted">没有数据</span>}
+                <div className="sx-cell-used" role="cell" data-label={t("最早一条")}>
+                  {Number.isFinite(oldest) ? ago(oldest) : <span className="muted">{t("没有数据")}</span>}
                 </div>
-                <div className="sx-cell-keep" role="cell" data-label="保留时长">
+                <div className="sx-cell-keep" role="cell" data-label={t("保留时长")}>
                   <select
                     className="select select-sm"
-                    aria-label={`${k.label}保留时长`}
+                    aria-label={t("{0}保留时长", k.label)}
                     value={draft[k.key]}
                     onChange={(e) => setDraft({ ...draft, [k.key]: Number(e.target.value) })}
                   >
@@ -746,16 +777,16 @@ function Database() {
           <div className="sx-db-foot">
             <span className="sx-db-hint">
               {info.retention_custom
-                ? "正在使用面板里保存的保留时长，配置文件里的 retention 不生效。"
-                : "正在使用配置文件里的 retention；在这里保存后以面板为准。"}
+                ? t("正在使用面板里保存的保留时长，配置文件里的 retention 不生效。")
+                : t("正在使用配置文件里的 retention；在这里保存后以面板为准。")}
             </span>
             {info.retention_custom && (
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== ""} onClick={reset}>
-                恢复配置文件的值
+                {t("恢复配置文件的值")}
               </button>
             )}
             <button type="button" className="btn btn-primary btn-sm" disabled={!dirty || busy !== ""} onClick={save}>
-              {busy === "save" ? "保存中…" : "保存"}
+              {busy === "save" ? t("保存中…") : t("保存")}
             </button>
           </div>
         </div>
@@ -767,21 +798,21 @@ function Database() {
 function Roles({ list }: { list: User[] }) {
   const count = (r: Role) => list.filter((u) => u.role === r).length;
   return (
-    <Block title="权限组" note="两个固定的权限组，调整后立即生效。">
+    <Block title={t("权限组")} note={t("两个固定的权限组，调整后立即生效。")}>
       <div className="sx-roles">
         {roles.map((r) => (
           <div key={r} className={`sx-rolecard ${r}`}>
             <div className="sx-rolecard-head">
               <span className="sx-rolecard-icon">{r === "admin" ? <ShieldCheck size={15} /> : <Eye size={15} />}</span>
               <span className="sx-rolecard-name">{roleMeta[r].label}</span>
-              <span className="sx-rolecard-count">{count(r)} 人</span>
+              <span className="sx-rolecard-count">{t("{0} 人", count(r))}</span>
             </div>
             <ul className="sx-caps">
               {capabilities.map((c) => {
                 const grant = r === "admin" ? true : c.viewer;
                 return (
                   <li key={c.label} className={grant ? "yes" : "no"}>
-                    {grant ? <Check size={13} aria-label="可以" /> : <Minus size={13} aria-label="不可以" />}
+                    {grant ? <Check size={13} aria-label={t("可以")} /> : <Minus size={13} aria-label={t("不可以")} />}
                     <span>
                       {c.label}
                       {typeof grant === "string" && <em>{grant}</em>}
@@ -822,28 +853,28 @@ function UserModal({ user, onClose, onSaved }: { user?: User; onClose: () => voi
     <Modal
       open
       size={user ? "small" : undefined}
-      crumb="成员"
-      title={user ? `重置 ${user.username} 的密码` : "添加成员"}
+      crumb={t("成员")}
+      title={user ? t("重置 {0} 的密码", user.username) : t("添加成员")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save}>
-            {user ? "重置" : "创建"}
+            {user ? t("重置") : t("创建")}
           </button>
         </>
       }
     >
       <div className="set-form">
         {!user && (
-          <Field label="用户名" hint="2–32 位字母、数字、下划线、点或短横线">
+          <Field label={t("用户名")} hint={t("2–32 位字母、数字、下划线、点或短横线")}>
             <input className="input" value={username} autoFocus onChange={(e) => setUsername(e.target.value)} />
           </Field>
         )}
-        <Field label={user ? "新密码" : "密码"} hint={user ? "至少 8 位，重置后该账户的登录会全部退出" : "至少 8 位"}>
+        <Field label={user ? t("新密码") : t("密码")} hint={user ? t("至少 8 位，重置后该账户的登录会全部退出") : t("至少 8 位")}>
           <input
             className="input"
             type="password"
@@ -854,7 +885,7 @@ function UserModal({ user, onClose, onSaved }: { user?: User; onClose: () => voi
           />
         </Field>
         {!user && (
-          <FieldBlock label="权限组">
+          <FieldBlock label={t("权限组")}>
             <div className="option-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
               {roles.map((r) => (
                 <button
@@ -881,10 +912,10 @@ function UserModal({ user, onClose, onSaved }: { user?: User; onClose: () => voi
 
 function expiry(k: ApiKey): ReactNode {
   if (!k.expires_at) {
-    return <span className="muted">永不过期</span>;
+    return <span className="muted">{t("永不过期")}</span>;
   }
   if (k.expires_at < Date.now()) {
-    return <span className="sx-bad">已过期</span>;
+    return <span className="sx-bad">{t("已过期")}</span>;
   }
   return dateTime(k.expires_at);
 }
@@ -897,14 +928,14 @@ function Keys({ list, reload }: { list: ApiKey[]; reload: () => void }) {
 
   const revoke = async (k: ApiKey) => {
     const ok = await confirm({
-      title: `吊销 ${k.name}`,
-      message: "使用这个 Key 的脚本和集成会立即无法访问 API。",
-      confirm: "吊销",
+      title: t("吊销 {0}", k.name),
+      message: t("使用这个 Key 的脚本和集成会立即无法访问 API。"),
+      confirm: t("吊销"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/keys/${k.id}`);
-      toast(`已吊销 ${k.name}`);
+      toast(t("已吊销 {0}", k.name));
       reload();
     }
   };
@@ -912,17 +943,17 @@ function Keys({ list, reload }: { list: ApiKey[]; reload: () => void }) {
   return (
     <>
       <Block
-        title={isAdmin ? "API Key" : "我的 API Key"}
+        title={isAdmin ? "API Key" : t("我的 API Key")}
         count={list.length}
         note={
           <>
-            请求时带上 <code>Authorization: Bearer &lt;key&gt;</code>，Key 继承创建者的权限组。
+            {tx("请求时带上 {0}，Key 继承创建者的权限组。", <code>Authorization: Bearer &lt;key&gt;</code>)}
           </>
         }
         action={
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
             <Plus size={13} />
-            创建 Key
+            {t("创建 Key")}
           </button>
         }
       >
@@ -930,18 +961,18 @@ function Keys({ list, reload }: { list: ApiKey[]; reload: () => void }) {
           <div className="sx-empty">
             <Empty
               icon={<KeyRound size={16} />}
-              title="还没有 API Key"
-              hint="建议每个用途单独建一个，例如 Grafana、部署脚本，方便单独吊销。"
+              title={t("还没有 API Key")}
+              hint={t("建议每个用途单独建一个，例如 Grafana、部署脚本，方便单独吊销。")}
             />
           </div>
         ) : (
           <div className={`sx-table sx-keys ${isAdmin ? "" : "own"}`} role="table">
             <div className="sx-tr sx-th" role="row">
-              <span role="columnheader">名称</span>
-              {isAdmin && <span role="columnheader">创建者</span>}
-              <span role="columnheader">创建时间</span>
-              <span role="columnheader">最近使用</span>
-              <span role="columnheader">有效期</span>
+              <span role="columnheader">{t("名称")}</span>
+              {isAdmin && <span role="columnheader">{t("创建者")}</span>}
+              <span role="columnheader">{t("创建时间")}</span>
+              <span role="columnheader">{t("最近使用")}</span>
+              <span role="columnheader">{t("有效期")}</span>
               <span role="columnheader" />
             </div>
             {list.map((k) => (
@@ -951,17 +982,17 @@ function Keys({ list, reload }: { list: ApiKey[]; reload: () => void }) {
                   <code className="sx-prefix">{k.prefix}…</code>
                 </div>
                 {isAdmin && (
-                  <div className="sx-cell-owner ellipsis" role="cell" data-label="创建者">
+                  <div className="sx-cell-owner ellipsis" role="cell" data-label={t("创建者")}>
                     {k.username}
                   </div>
                 )}
-                <div className="sx-cell-created" role="cell" data-label="创建时间">
+                <div className="sx-cell-created" role="cell" data-label={t("创建时间")}>
                   {dateTime(k.created_at)}
                 </div>
-                <div className="sx-cell-used" role="cell" data-label="最近使用">
-                  {k.last_used_at ? ago(k.last_used_at) : <span className="muted">从未使用</span>}
+                <div className="sx-cell-used" role="cell" data-label={t("最近使用")}>
+                  {k.last_used_at ? ago(k.last_used_at) : <span className="muted">{t("从未使用")}</span>}
                 </div>
-                <div className="sx-cell-expiry" role="cell" data-label="有效期">
+                <div className="sx-cell-expiry" role="cell" data-label={t("有效期")}>
                   {expiry(k)}
                 </div>
                 <div className="sx-acts" role="cell">
@@ -969,8 +1000,8 @@ function Keys({ list, reload }: { list: ApiKey[]; reload: () => void }) {
                     type="button"
                     className="btn btn-ghost btn-icon btn-sm"
                     onClick={() => revoke(k)}
-                    data-tip="吊销"
-                    aria-label="吊销"
+                    data-tip={t("吊销")}
+                    aria-label={t("吊销")}
                   >
                     <Trash2 size={13} />
                   </button>
@@ -1006,21 +1037,21 @@ function KeyModal({ onClose, onCreated }: { onClose: () => void; onCreated: () =
       <Modal
         open
         crumb="API Key"
-        title={`${created.api_key.name} 已创建`}
+        title={t("{0} 已创建", created.api_key.name)}
         onClose={onClose}
         footer={
           <button type="button" className="btn btn-primary" onClick={onClose}>
-            完成
+            {t("完成")}
           </button>
         }
       >
         <div className="set-form">
           <div className="set-once">
             <ShieldCheck size={15} />
-            这个 Key 只显示这一次，请立即复制并妥善保存。
+            {t("这个 Key 只显示这一次，请立即复制并妥善保存。")}
           </div>
           <CopyBox text={created.key} />
-          <FieldBlock label="示例">
+          <FieldBlock label={t("示例")}>
             <CopyBox text={`curl -H "Authorization: Bearer ${created.key}" ${window.location.origin}/api/agents`} />
           </FieldBlock>
         </div>
@@ -1033,33 +1064,33 @@ function KeyModal({ onClose, onCreated }: { onClose: () => void; onCreated: () =
       open
       size="small"
       crumb="API Key"
-      title="创建 API Key"
+      title={t("创建 API Key")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={!name.trim()}>
-            创建
+            {t("创建")}
           </button>
         </>
       }
     >
       <div className="set-form">
-        <Field label="名称" hint="用来区分用途，例如 Grafana、部署脚本">
+        <Field label={t("名称")} hint={t("用来区分用途，例如 Grafana、部署脚本")}>
           <input className="input" value={name} autoFocus onChange={(e) => setName(e.target.value)} />
         </Field>
-        <FieldBlock label="有效期">
+        <FieldBlock label={t("有效期")}>
           <Segmented
             value={days}
             onChange={setDays}
             options={[
-              { value: "0", label: "永不过期" },
-              { value: "30", label: "30 天" },
-              { value: "90", label: "90 天" },
-              { value: "365", label: "1 年" },
+              { value: "0", label: t("永不过期") },
+              { value: "30", label: t("30 天") },
+              { value: "90", label: t("90 天") },
+              { value: "365", label: t("1 年") },
             ]}
           />
         </FieldBlock>

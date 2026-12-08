@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/AxT-Team/ACAgent/internal/server/alert"
+	"github.com/AxT-Team/ACAgent/internal/server/i18n"
 	"github.com/AxT-Team/ACAgent/internal/server/notify"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 )
@@ -176,7 +177,8 @@ func (s *Server) testChannel(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	if err := s.notifier.Send(r.Context(), ch, "ACAgent 测试通知", "如果你看到这条消息，说明通知渠道配置正确。"); err != nil {
+	lang := s.store.NotifyLang(r.Context())
+	if err := s.notifier.Send(r.Context(), ch, i18n.T(lang, "ACAgent 测试通知"), i18n.T(lang, "如果你看到这条消息，说明通知渠道配置正确。")); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}

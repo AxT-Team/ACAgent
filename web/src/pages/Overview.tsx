@@ -40,6 +40,8 @@ import {
 } from "../lib/overviewPrefs";
 import { beatsOf, monitorKind } from "../lib/status";
 import { OverviewCustomize, type CustomizeTab } from "./OverviewCustomize";
+import { t, tServer } from "../i18n";
+import { tx } from "../i18n/tx";
 
 const HOST_KINDS: AlertKind[] = ["offline", "cpu", "mem", "disk", "load"];
 
@@ -62,7 +64,7 @@ function combineBeats(list: Monitor[], size = 40): Beat[] {
     if (seen === 0) {
       break;
     }
-    out.unshift({ ok: failed === 0, tip: failed > 0 ? `${failed} 项失败` : `${seen} 项正常` });
+    out.unshift({ ok: failed === 0, tip: failed > 0 ? t("{0} 项失败", failed) : t("{0} 项正常", seen) });
   }
   return out;
 }
@@ -134,7 +136,7 @@ function HostBars({ hosts, value, label }: { hosts: Agent[]; value: (a: Agent) =
             key={a.id}
             className={a.state.online ? level(v) : "off"}
             style={{ height: a.state.online ? `${Math.max(12, Math.min(100, v))}%` : "12%" }}
-            data-tip={a.state.online ? `${a.name}  ${label} ${v.toFixed(0)}%` : `${a.name}  离线`}
+            data-tip={a.state.online ? `${a.name}  ${label} ${v.toFixed(0)}%` : t("{0}  离线", a.name)}
           />
         );
       })}
@@ -162,7 +164,7 @@ function EventBars({ events }: { events: AlertEvent[] }) {
           key={i}
           className={b.n === 0 ? "off" : b.firing ? "hot" : "warm"}
           style={{ height: b.n === 0 ? "12%" : `${Math.max(30, (b.n / max) * 100)}%` }}
-          data-tip={b.n ? `${23 - i === 0 ? "最近 1 小时" : `${23 - i} 小时前`}  ${b.n} 条` : undefined}
+          data-tip={b.n ? t("{0}  {1} 条", 23 - i === 0 ? t("最近 1 小时") : t("{0} 小时前", 23 - i), b.n) : undefined}
         />
       ))}
     </div>
@@ -186,7 +188,7 @@ function SectionHead({ title, sub, to, link, onCustomize }: SectionHeadProps) {
       </div>
       <div className="sec-tools">
         {onCustomize && (
-          <button type="button" className="sec-tool" onClick={onCustomize} data-tip="自定义" aria-label="自定义">
+          <button type="button" className="sec-tool" onClick={onCustomize} data-tip={t("自定义")} aria-label={t("自定义")}>
             <SlidersHorizontal size={14} />
           </button>
         )}
@@ -201,8 +203,8 @@ function SectionHead({ title, sub, to, link, onCustomize }: SectionHeadProps) {
   );
 }
 
-const loadSortLabel = { cpu: "CPU", mem: "内存", disk: "磁盘", net: "网络", name: "名称" };
-const svcSortLabel = { status: "故障优先", name: "按名称", uptime: "可用率最低优先", latency: "延迟最高优先" };
+const loadSortLabel = { cpu: "CPU", mem: t("内存"), disk: t("磁盘"), net: t("网络"), name: t("名称") };
+const svcSortLabel = { status: t("故障优先"), name: t("按名称"), uptime: t("可用率最低优先"), latency: t("延迟最高优先") };
 
 export function OverviewPage() {
   const { user } = useAuth();
@@ -252,7 +254,7 @@ export function OverviewPage() {
       <Tile
         to="/hosts"
         icon={Server}
-        label="在线主机"
+        label={t("在线主机")}
         tone={offline.length ? "bad" : "ok"}
         value={online.length}
         unit={`/ ${hosts.length}`}
@@ -260,10 +262,10 @@ export function OverviewPage() {
         foot={
           offline.length > 0 ? (
             <span className="ellipsis">
-              <b>{offline.map((a) => a.name).join("、")}</b> 离线
+              <b>{offline.map((a) => a.name).join(t("、"))}</b> {t("离线")}
             </span>
           ) : (
-            "全部在线"
+            t("全部在线")
           )
         }
       />
@@ -272,7 +274,7 @@ export function OverviewPage() {
       <Tile
         to="/monitors"
         icon={Activity}
-        label="24 小时可用率"
+        label={t("24 小时可用率")}
         tone={downMons.length ? "bad" : "ok"}
         value={avgUptime < 0 ? "—" : (avgUptime * 100).toFixed(2)}
         unit={avgUptime < 0 ? undefined : "%"}
@@ -280,10 +282,10 @@ export function OverviewPage() {
         foot={
           downMons.length > 0 ? (
             <span className="ellipsis">
-              <b>{downMons.map((m) => m.name).join("、")}</b> 故障
+              <b>{downMons.map((m) => m.name).join(t("、"))}</b> {t("故障")}
             </span>
           ) : (
-            `${mons.length} 项服务全部正常`
+            t("{0} 项服务全部正常", mons.length)
           )
         }
       />
@@ -291,17 +293,17 @@ export function OverviewPage() {
     cpu: () => (
       <Tile
         icon={Cpu}
-        label="平均 CPU"
+        label={t("平均 CPU")}
         value={avgCpu.toFixed(1)}
         unit="%"
         visual={<Sparkline values={cpuSeries} max={100} height={34} fluid />}
         foot={
           busiest ? (
             <span className="ellipsis">
-              最忙 <b>{busiest.name}</b> {busiest.state.latest!.cpu.toFixed(0)}%
+              {t("最忙")} <b>{busiest.name}</b> {busiest.state.latest!.cpu.toFixed(0)}%
             </span>
           ) : (
-            "暂无数据"
+            t("暂无数据")
           )
         }
       />
@@ -309,7 +311,7 @@ export function OverviewPage() {
     bandwidth: () => (
       <Tile
         icon={Gauge}
-        label="实时带宽"
+        label={t("实时带宽")}
         value={bwValue}
         unit={bwUnit}
         visual={<Sparkline values={bwSeries} height={34} fluid />}
@@ -331,17 +333,17 @@ export function OverviewPage() {
       <Tile
         to="/hosts"
         icon={MemoryStick}
-        label="平均内存"
+        label={t("平均内存")}
         value={avgMem.toFixed(1)}
         unit="%"
-        visual={<HostBars hosts={hosts} value={memPct} label="内存" />}
+        visual={<HostBars hosts={hosts} value={memPct} label={t("内存")} />}
         foot={
           fullest ? (
             <span className="ellipsis">
-              最高 <b>{fullest.name}</b> {memPct(fullest).toFixed(0)}%
+              {t("最高")} <b>{fullest.name}</b> {memPct(fullest).toFixed(0)}%
             </span>
           ) : (
-            "暂无数据"
+            t("暂无数据")
           )
         }
       />
@@ -350,13 +352,13 @@ export function OverviewPage() {
       <Tile
         to="/hosts"
         icon={HardDrive}
-        label="磁盘用量"
+        label={t("磁盘用量")}
         value={pct(diskUsed, diskTotal).toFixed(1)}
         unit="%"
-        visual={<HostBars hosts={hosts} value={diskPct} label="磁盘" />}
+        visual={<HostBars hosts={hosts} value={diskPct} label={t("磁盘")} />}
         foot={
           <span className="ellipsis">
-            已用 <b>{bytes(diskUsed)}</b> / {bytes(diskTotal)}
+            {t("已用")} <b>{bytes(diskUsed)}</b> / {bytes(diskTotal)}
           </span>
         }
       />
@@ -365,29 +367,29 @@ export function OverviewPage() {
       <Tile
         to="/alerts"
         icon={BellRing}
-        label="触发中告警"
+        label={t("触发中告警")}
         tone={firing.length ? "bad" : "ok"}
         value={firing.length}
-        unit="条"
+        unit={t("条")}
         visual={<EventBars events={events} />}
-        foot={firing[0] ? <span className="ellipsis">{firing[0].message}</span> : "没有触发中的告警"}
+        foot={firing[0] ? <span className="ellipsis">{firing[0].message}</span> : t("没有触发中的告警")}
       />
     ),
     latency: () => (
       <Tile
         to="/monitors"
         icon={Timer}
-        label="平均延迟"
+        label={t("平均延迟")}
         value={timed.length ? avgLatency.toFixed(0) : "—"}
         unit={timed.length ? "ms" : undefined}
         visual={<Sparkline values={latSeries} height={34} fluid />}
         foot={
           slowest ? (
             <span className="ellipsis">
-              最慢 <b>{slowest.name}</b> {slowest.status.last!.latency_ms} ms
+              {t("最慢")} <b>{slowest.name}</b> {slowest.status.last!.latency_ms} ms
             </span>
           ) : (
-            "暂无数据"
+            t("暂无数据")
           )
         }
       />
@@ -398,9 +400,9 @@ export function OverviewPage() {
     try {
       await savePrefs(next);
       setCustomize(null);
-      toast("概览布局已保存");
+      toast(t("概览布局已保存"));
     } catch (err) {
-      toast(`保存失败：${(err as Error).message}`, "error");
+      toast(t("保存失败：{0}", (err as Error).message), "error");
     }
   };
 
@@ -412,10 +414,10 @@ export function OverviewPage() {
       <div className="page-head">
         <div>
           <h1 className="page-title">
-            {greeting()}，{user?.username}
+            {t("{0}，{1}", greeting(), user?.username ?? "")}
           </h1>
           <p className="page-sub">
-            <b>{online.length}</b> 台主机在线 · <b>{mons.length - downMons.length}</b> / {mons.length} 项服务正常
+            {tx("{0} 台主机在线 · {1} / {2} 项服务正常", <b>{online.length}</b>, <b>{mons.length - downMons.length}</b>, mons.length)}
           </p>
         </div>
         <div className="page-actions">
@@ -423,18 +425,18 @@ export function OverviewPage() {
             type="button"
             className="btn btn-ghost ov-customize"
             onClick={() => setCustomize("tiles")}
-            aria-label="自定义"
+            aria-label={t("自定义")}
           >
             <SlidersHorizontal size={14} />
-            <span>自定义</span>
+            <span>{t("自定义")}</span>
           </button>
           <Link to="/hosts?new=1" className="btn">
             <Server size={14} />
-            添加主机
+            {t("添加主机")}
           </Link>
           <Link to="/monitors?new=1" className="btn btn-primary">
             <Plus size={14} />
-            新建监控
+            {t("新建监控")}
           </Link>
         </div>
       </div>
@@ -448,20 +450,20 @@ export function OverviewPage() {
       <div className="ov-row">
         <section className="ov-main">
           <SectionHead
-            title="资源负载"
-            sub={`按 ${loadSortLabel[load.sort]} 排序${load.hosts.length ? ` · 已选 ${load.hosts.length} 台` : ""}，颜色越深负载越高`}
+            title={t("资源负载")}
+            sub={t("按 {0} 排序{1}，颜色越深负载越高", loadSortLabel[load.sort], load.hosts.length ? t(" · 已选 {0} 台", load.hosts.length) : "")}
             to="/hosts"
-            link="全部主机"
+            link={t("全部主机")}
             onCustomize={() => setCustomize("load")}
           />
           {hosts.length === 0 ? (
             <Empty
               icon={<Server size={16} />}
-              title="还没有接入主机"
-              hint="添加主机会生成一条安装命令，在目标服务器上执行即可接入"
+              title={t("还没有接入主机")}
+              hint={t("添加主机会生成一条安装命令，在目标服务器上执行即可接入")}
               action={
                 <Link to="/hosts?new=1" className="btn btn-primary">
-                  添加主机
+                  {t("添加主机")}
                 </Link>
               }
             />
@@ -472,9 +474,9 @@ export function OverviewPage() {
 
         <section className="ov-side">
           <div className="ov-fill">
-            <SectionHead title="主机动态" sub="离线、资源告警与恢复" to="/alerts" link="告警中心" />
+            <SectionHead title={t("主机动态")} sub={t("离线、资源告警与恢复")} to="/alerts" link={t("告警中心")} />
             <div className="ov-scroll">
-              <EventTimeline events={hostEvents} empty="主机一切平稳" />
+              <EventTimeline events={hostEvents} empty={t("主机一切平稳")} />
             </div>
           </div>
         </section>
@@ -483,14 +485,14 @@ export function OverviewPage() {
       <div className="ov-row">
         <section className="ov-main">
           <SectionHead
-            title="服务状态"
-            sub={`${svcSortLabel[svc.sort]}${svc.monitors.length ? ` · 已选 ${svc.monitors.length} 项` : ""}`}
+            title={t("服务状态")}
+            sub={`${svcSortLabel[svc.sort]}${svc.monitors.length ? t(" · 已选 {0} 项", svc.monitors.length) : ""}`}
             to="/monitors"
-            link="全部服务"
+            link={t("全部服务")}
             onCustomize={() => setCustomize("services")}
           />
           {mons.length === 0 ? (
-            <Empty icon={<Activity size={16} />} title="暂无监控项" hint="HTTP / TCP / Ping / DNS / 证书 / 心跳" />
+            <Empty icon={<Activity size={16} />} title={t("暂无监控项")} hint={t("HTTP / TCP / Ping / DNS / 证书 / 心跳")} />
           ) : (
             <ServiceList monitors={mons} prefs={svc} />
           )}
@@ -498,9 +500,9 @@ export function OverviewPage() {
 
         <section className="ov-side">
           <div className="ov-fill">
-            <SectionHead title="可用性动态" sub="服务故障、证书与恢复" to="/alerts" link="告警中心" />
+            <SectionHead title={t("可用性动态")} sub={t("服务故障、证书与恢复")} to="/alerts" link={t("告警中心")} />
             <div className="ov-scroll">
-              <EventTimeline events={serviceEvents} empty="服务一切正常" />
+              <EventTimeline events={serviceEvents} empty={t("服务一切正常")} />
             </div>
           </div>
         </section>
@@ -612,7 +614,7 @@ function Heatmap({ hosts, prefs }: { hosts: Agent[]; prefs: OverviewPrefs["load"
             key={c}
             className="hm-cell"
             style={heat((l.load1 / Math.max(1, info.cpu_cores)) * 100)}
-            data-tip={`${info.cpu_cores} 核`}
+            data-tip={t("{0} 核", info.cpu_cores)}
           >
             {l.load1.toFixed(2)}
           </span>
@@ -638,13 +640,13 @@ function Heatmap({ hosts, prefs }: { hosts: Agent[]; prefs: OverviewPrefs["load"
   return (
     <div className="heatmap">
       <div className="hm-row hm-head" style={template}>
-        <span>主机</span>
+        <span>{t("主机")}</span>
         {cols.map((c) => (
           <span
             key={c}
             className={heatColumns.includes(c) || c === "tcp" ? "center" : c === "net" ? "hm-net-head" : ""}
           >
-            {c === "load" ? "负载 1m" : loadColumnMeta[c]}
+            {c === "load" ? t("负载 1m") : loadColumnMeta[c]}
           </span>
         ))}
       </div>
@@ -675,7 +677,7 @@ function Heatmap({ hosts, prefs }: { hosts: Agent[]; prefs: OverviewPrefs["load"
             ) : (
               <span className="hm-offline">
                 <StatusIcon state="offline" size={12} />
-                离线 · {ago(a.state.last_seen || a.last_seen_at)}
+                {t("离线 · {0}", ago(a.state.last_seen || a.last_seen_at))}
               </span>
             )}
           </div>
@@ -683,7 +685,7 @@ function Heatmap({ hosts, prefs }: { hosts: Agent[]; prefs: OverviewPrefs["load"
       })}
       {hidden > 0 && (
         <Link to="/hosts" className="ov-more">
-          还有 {hidden} 台主机
+          {t("还有 {0} 台主机", hidden)}
           <ArrowRight size={13} />
         </Link>
       )}
@@ -721,10 +723,10 @@ function ServiceList({ monitors, prefs }: { monitors: Monitor[]; prefs: Overview
     <div className="sv-list">
       <div className="sv-row sv-head" style={template}>
         <span />
-        <span>服务</span>
+        <span>{t("服务")}</span>
         {cols.map((c) => (
           <span key={c} className={c === "beats" ? "" : "right"}>
-            {c === "beats" ? "最近检查" : c === "uptime" ? "24h" : c === "uptime7d" ? "7d" : svcColumnMeta[c]}
+            {c === "beats" ? t("最近检查") : c === "uptime" ? "24h" : c === "uptime7d" ? "7d" : svcColumnMeta[c]}
           </span>
         ))}
       </div>
@@ -769,7 +771,7 @@ function ServiceList({ monitors, prefs }: { monitors: Monitor[]; prefs: Overview
       })}
       {hidden > 0 && (
         <Link to="/monitors" className="ov-more">
-          还有 {hidden} 项服务
+          {t("还有 {0} 项服务", hidden)}
           <ArrowRight size={13} />
         </Link>
       )}
@@ -777,9 +779,9 @@ function ServiceList({ monitors, prefs }: { monitors: Monitor[]; prefs: Overview
   );
 }
 
-export function EventTimeline({ events, empty = "还没有告警事件" }: { events: AlertEvent[]; empty?: string }) {
+export function EventTimeline({ events, empty = t("还没有告警事件") }: { events: AlertEvent[]; empty?: string }) {
   if (events.length === 0) {
-    return <Empty icon={<BellRing size={16} />} title="一切安静" hint={empty} />;
+    return <Empty icon={<BellRing size={16} />} title={t("一切安静")} hint={empty} />;
   }
   return (
     <div className="timeline">
@@ -789,10 +791,10 @@ export function EventTimeline({ events, empty = "还没有告警事件" }: { eve
             <StatusIcon state={e.state === "firing" ? "down" : "up"} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div className="tl-title">{e.message}</div>
+            <div className="tl-title">{tServer(e.message)}</div>
             <div className="tl-meta">
               {e.rule_name} · {ago(e.started_at)}
-              {e.state === "resolved" && ` · 已恢复`}
+              {e.state === "resolved" && t(" · 已恢复")}
             </div>
           </div>
         </div>

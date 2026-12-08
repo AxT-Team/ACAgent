@@ -32,6 +32,8 @@ import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
 import { GB, KB, MB, fileAccess, fileError, fileStateKind, fileStateLabel, filesSnippet } from "../lib/deep";
 import { ago, bytes, dateTime } from "../lib/format";
+import { t, tServer } from "../i18n";
+import { tx } from "../i18n/tx";
 
 const stateOrder: FileState[] = ["breach", "error", "pending", "ok"];
 type Tab = "status" | "rules";
@@ -61,34 +63,34 @@ interface Template {
 
 const templates: Template[] = [
   {
-    label: "日志目录过大",
-    desc: "/var/log 总大小",
+    label: t("日志目录过大"),
+    desc: t("/var/log 总大小"),
     icon: ScrollText,
-    watch: { name: "日志目录", path: "/var/log", interval_s: 600, limits: { ...noLimits, total_bytes: 2 * GB } },
+    watch: { name: t("日志目录"), path: "/var/log", interval_s: 600, limits: { ...noLimits, total_bytes: 2 * GB } },
   },
   {
-    label: "单个日志过大",
-    desc: "*.log 单文件与增长",
+    label: t("单个日志过大"),
+    desc: t("*.log 单文件与增长"),
     icon: TrendingUp,
     watch: {
-      name: "单个日志文件",
+      name: t("单个日志文件"),
       path: "/var/log",
       patterns: ["*.log", "*.log.*"],
       limits: { ...noLimits, largest_bytes: 500 * MB, growth_bytes: 200 * MB },
     },
   },
   {
-    label: "包管理缓存",
-    desc: "/var/cache 总大小",
+    label: t("包管理缓存"),
+    desc: t("/var/cache 总大小"),
     icon: Package,
-    watch: { name: "系统缓存", path: "/var/cache", interval_s: 1800, limits: { ...noLimits, total_bytes: 2 * GB } },
+    watch: { name: t("系统缓存"), path: "/var/cache", interval_s: 1800, limits: { ...noLimits, total_bytes: 2 * GB } },
   },
   {
-    label: "过期临时文件",
-    desc: "7 天未修改的文件",
+    label: t("过期临时文件"),
+    desc: t("7 天未修改的文件"),
     icon: Trash,
     watch: {
-      name: "过期临时文件",
+      name: t("过期临时文件"),
       path: "/var/tmp",
       min_age_s: 7 * 86400,
       interval_s: 1800,
@@ -96,28 +98,28 @@ const templates: Template[] = [
     },
   },
   {
-    label: "核心转储",
-    desc: "出现任何文件即超限",
+    label: t("核心转储"),
+    desc: t("出现任何文件即超限"),
     icon: Bug,
-    watch: { name: "核心转储", path: "/var/lib/systemd/coredump", limits: { ...noLimits, file_count: 0 } },
+    watch: { name: t("核心转储"), path: "/var/lib/systemd/coredump", limits: { ...noLimits, file_count: 0 } },
   },
-  { label: "自定义", desc: "从空白开始", icon: Settings2, watch: {} },
+  { label: t("自定义"), desc: t("从空白开始"), icon: Settings2, watch: {} },
 ];
 
 function conditions(l: FileLimits): string[] {
   const out: string[] = [];
-  if (l.total_bytes !== null) out.push(`总大小 > ${bytes(l.total_bytes, 0)}`);
-  if (l.file_count !== null) out.push(l.file_count === 0 ? "存在任何文件" : `文件数 > ${l.file_count}`);
-  if (l.largest_bytes !== null) out.push(`单文件 > ${bytes(l.largest_bytes, 0)}`);
-  if (l.growth_bytes !== null) out.push(`每小时增长 > ${bytes(l.growth_bytes, 0)}`);
+  if (l.total_bytes !== null) out.push(t("总大小 > {0}", bytes(l.total_bytes, 0)));
+  if (l.file_count !== null) out.push(l.file_count === 0 ? t("存在任何文件") : t("文件数 > {0}", l.file_count));
+  if (l.largest_bytes !== null) out.push(t("单文件 > {0}", bytes(l.largest_bytes, 0)));
+  if (l.growth_bytes !== null) out.push(t("每小时增长 > {0}", bytes(l.growth_bytes, 0)));
   return out;
 }
 
 function scope(w: Pick<FileWatch, "patterns" | "min_age_s" | "max_depth">): string {
   const parts: string[] = [];
   if (w.patterns.length > 0) parts.push(w.patterns.join(" "));
-  if (w.min_age_s > 0) parts.push(`${Math.round(w.min_age_s / 86400)} 天前`);
-  if (w.max_depth > 0) parts.push(`深度 ${w.max_depth}`);
+  if (w.min_age_s > 0) parts.push(t("{0} 天前", Math.round(w.min_age_s / 86400)));
+  if (w.max_depth > 0) parts.push(t("深度 {0}", w.max_depth));
   return parts.join(" · ");
 }
 
@@ -156,7 +158,7 @@ export function FilesPage() {
     () =>
       list
         .filter((w) => w.enabled)
-        .flatMap((w) => w.targets.map((t) => ({ watch: w, target: t })))
+        .flatMap((w) => w.targets.map((tg) => ({ watch: w, target: tg })))
         .filter((p) => !agentFilter || p.target.agent_id === agentFilter),
     [list, agentFilter],
   );
@@ -178,20 +180,20 @@ export function FilesPage() {
 
   const toggle = async (w: FileWatch) => {
     await api.put(`/api/files/${w.id}`, { ...w, enabled: !w.enabled });
-    toast(`${w.name} 已${w.enabled ? "停用" : "启用"}`);
+    toast(t("{0} 已{1}", w.name, w.enabled ? t("停用") : t("启用")));
     void watches.reload();
   };
 
   const remove = async (w: FileWatch) => {
     const ok = await confirm({
-      title: `删除 ${w.name}`,
-      message: "该规则在所有主机上的统计记录都会被删除。",
-      confirm: "删除",
+      title: t("删除 {0}", w.name),
+      message: t("该规则在所有主机上的统计记录都会被删除。"),
+      confirm: t("删除"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/files/${w.id}`);
-      toast(`已删除 ${w.name}`);
+      toast(t("已删除 {0}", w.name));
       void watches.reload();
     }
   };
@@ -199,7 +201,7 @@ export function FilesPage() {
   const newButton = (
     <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
       <Plus size={14} />
-      新建规则
+      {t("新建规则")}
     </button>
   );
 
@@ -207,9 +209,9 @@ export function FilesPage() {
     <div className="page">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">文件监控</h1>
+          <h1 className="page-title">{t("文件监控")}</h1>
           <p className="page-sub">
-            共 <b>{list.length}</b> 条规则，<b>{counts.breach ?? 0}</b> 项超限
+            {tx("共 {0} 条规则，{1} 项超限", <b>{list.length}</b>, <b>{counts.breach ?? 0}</b>)}
           </p>
         </div>
         <div className="page-actions">{newButton}</div>
@@ -219,8 +221,8 @@ export function FilesPage() {
         <div className="card">
           <Empty
             icon={<FolderSearch size={16} />}
-            title="还没有文件监控规则"
-            hint="例如：/var/log 超过 2 GB、单个日志超过 500 MB、出现核心转储文件。主机需要先在 Agent 配置中开启文件统计。"
+            title={t("还没有文件监控规则")}
+            hint={t("例如：/var/log 超过 2 GB、单个日志超过 500 MB、出现核心转储文件。主机需要先在 Agent 配置中开启文件统计。")}
             action={newButton}
           />
         </div>
@@ -231,21 +233,21 @@ export function FilesPage() {
               value={tab}
               onChange={setTab}
               options={[
-                { value: "status", label: "状态", count: pairs.length },
-                { value: "rules", label: "规则", count: list.length },
+                { value: "status", label: t("状态"), count: pairs.length },
+                { value: "rules", label: t("规则"), count: list.length },
               ]}
             />
-            <SearchInput value={query} onChange={setQuery} placeholder="搜索名称、路径或主机…" />
+            <SearchInput value={query} onChange={setQuery} placeholder={t("搜索名称、路径或主机…")} />
             {tab === "status" && (
               <>
                 <Segmented
                   value={filter}
                   onChange={setFilter}
                   options={[
-                    { value: "all", label: "全部", count: pairs.length },
-                    { value: "breach", label: "超限", count: counts.breach },
-                    { value: "error", label: "异常", count: counts.error },
-                    { value: "ok", label: "正常", count: counts.ok },
+                    { value: "all", label: t("全部"), count: pairs.length },
+                    { value: "breach", label: t("超限"), count: counts.breach },
+                    { value: "error", label: t("异常"), count: counts.error },
+                    { value: "ok", label: t("正常"), count: counts.ok },
                   ]}
                 />
                 <select
@@ -253,7 +255,7 @@ export function FilesPage() {
                   value={agentFilter}
                   onChange={(e) => setAgentFilter(e.target.value)}
                 >
-                  <option value="">全部主机</option>
+                  <option value="">{t("全部主机")}</option>
                   {(agents.data ?? []).map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
@@ -267,7 +269,7 @@ export function FilesPage() {
           {tab === "status" &&
             (shown.length === 0 ? (
               <div className="card">
-                <Empty icon={<FolderSearch size={16} />} title="没有匹配的结果" hint="换个关键字或筛选条件试试" />
+                <Empty icon={<FolderSearch size={16} />} title={t("没有匹配的结果")} hint={t("换个关键字或筛选条件试试")} />
               </div>
             ) : (
               <div className="list-card">
@@ -297,7 +299,7 @@ export function FilesPage() {
           {tab === "rules" && (
             <div className="list-card">
               {rules.map((w) => {
-                const breach = w.targets.filter((t) => t.state === "breach").length;
+                const breach = w.targets.filter((tg) => tg.state === "breach").length;
                 return (
                   <div key={w.id} className="lrow fw-rule-row clickable" onClick={() => setEditing(w)}>
                     <div style={{ minWidth: 0 }}>
@@ -312,7 +314,7 @@ export function FilesPage() {
                     </div>
                     <div className="hide-sm cond-list">
                       {conditions(w.limits).length === 0 ? (
-                        <span className="muted small">只记录，不判断超限</span>
+                        <span className="muted small">{t("只记录，不判断超限")}</span>
                       ) : (
                         conditions(w.limits).map((c) => (
                           <span key={c} className="cond">
@@ -323,11 +325,11 @@ export function FilesPage() {
                     </div>
                     <div className="hide-sm">
                       <span className="chip">
-                        {w.agents.length === 0 ? "全部主机" : `${w.agents.length} 台主机`}
-                        {breach > 0 && <span style={{ color: "var(--red)" }}> · {breach} 超限</span>}
+                        {w.agents.length === 0 ? t("全部主机") : t("{0} 台主机", w.agents.length)}
+                        {breach > 0 && <span style={{ color: "var(--red)" }}> {t("· {0} 超限", breach)}</span>}
                       </span>
                     </div>
-                    <div className="lrow-meta hide-md">每 {Math.round(w.interval_s / 60)} 分钟</div>
+                    <div className="lrow-meta hide-md">{t("每 {0} 分钟", Math.round(w.interval_s / 60))}</div>
                     <div onClick={(e) => e.stopPropagation()}>
                       <Switch checked={w.enabled} onChange={() => void toggle(w)} />
                     </div>
@@ -336,7 +338,7 @@ export function FilesPage() {
                         type="button"
                         className="btn btn-ghost btn-icon btn-sm"
                         onClick={() => setEditing(w)}
-                        title="编辑"
+                        title={t("编辑")}
                       >
                         <Pencil size={13} />
                       </button>
@@ -344,7 +346,7 @@ export function FilesPage() {
                         type="button"
                         className="btn btn-ghost btn-icon btn-sm"
                         onClick={() => remove(w)}
-                        title="删除"
+                        title={t("删除")}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -373,7 +375,7 @@ export function FilesPage() {
           agents={agents.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
-            toast(`已保存 ${name}`);
+            toast(t("已保存 {0}", name));
             void watches.reload();
           }}
         />
@@ -383,25 +385,25 @@ export function FilesPage() {
 }
 
 function StatusRow({ pair, onOpen }: { pair: Pair; onOpen: () => void }) {
-  const { watch: w, target: t } = pair;
-  const last = t.last;
+  const { watch: w, target: tg } = pair;
+  const last = tg.last;
   const limit = w.limits.total_bytes;
   const usage = last && limit ? (last.total_bytes / limit) * 100 : null;
   return (
     <div className="lrow fw-row clickable" onClick={onOpen}>
       <div style={{ minWidth: 0 }}>
         <div className="lrow-title">
-          <StatusIcon state={fileStateKind[t.state]} />
+          <StatusIcon state={fileStateKind[tg.state]} />
           <span className="ellipsis">{w.name}</span>
-          <span className="chip">{t.agent_name}</span>
+          <span className="chip">{tg.agent_name}</span>
         </div>
         <div className="lrow-sub ellipsis mono">
-          {t.state === "breach" ? (
-            <span style={{ color: "var(--red)" }}>{t.breaches.join("；")}</span>
-          ) : t.state === "error" ? (
+          {tg.state === "breach" ? (
+            <span style={{ color: "var(--red)" }}>{tg.breaches.map(tServer).join(t("；"))}</span>
+          ) : tg.state === "error" ? (
             <span style={{ color: "var(--amber)" }}>{fileError(last?.error)}</span>
-          ) : t.state === "pending" ? (
-            (fileAccess(t.features, w.path) ?? "等待首次统计")
+          ) : tg.state === "pending" ? (
+            (fileAccess(tg.features, w.path) ?? t("等待首次统计"))
           ) : (
             w.path
           )}
@@ -412,24 +414,24 @@ function StatusRow({ pair, onOpen }: { pair: Pair; onOpen: () => void }) {
           <b>{last?.ok ? bytes(last.total_bytes) : "—"}</b>
           {limit !== null && <span className="muted"> / {bytes(limit, 0)}</span>}
         </div>
-        {usage !== null ? <Track value={usage} /> : <div className="lrow-sub">{scope(w) || "全部文件"}</div>}
+        {usage !== null ? <Track value={usage} /> : <div className="lrow-sub">{scope(w) || t("全部文件")}</div>}
       </div>
       <div className="lrow-meta hide-sm">
         <div>{last?.ok ? last.file_count.toLocaleString() : "—"}</div>
-        <div className="muted">文件</div>
+        <div className="muted">{t("文件")}</div>
       </div>
       <div className="lrow-meta hide-md">
         <div>{last?.ok && last.largest_bytes > 0 ? bytes(last.largest_bytes) : "—"}</div>
-        <div className="muted">最大文件</div>
+        <div className="muted">{t("最大文件")}</div>
       </div>
       <div className="lrow-meta hide-md">
-        <div>{growthText(t.growth)}</div>
-        <div className="muted">增长</div>
+        <div>{growthText(tg.growth)}</div>
+        <div className="muted">{t("增长")}</div>
       </div>
       <div className="lrow-meta">
         <div className="show-sm">{last?.ok ? bytes(last.total_bytes) : "—"}</div>
         <div className="sm-muted">{ago(last?.ts)}</div>
-        {last?.truncated && <div style={{ color: "var(--amber)" }}>不完整</div>}
+        {last?.truncated && <div style={{ color: "var(--amber)" }}>{t("不完整")}</div>}
       </div>
     </div>
   );
@@ -438,58 +440,58 @@ function StatusRow({ pair, onOpen }: { pair: Pair; onOpen: () => void }) {
 type Range = "24h" | "7d" | "30d";
 
 function DetailModal({ pair, onClose, onEdit }: { pair: Pair; onClose: () => void; onEdit: () => void }) {
-  const { watch: w, target: t } = pair;
+  const { watch: w, target: tg } = pair;
   const [range, setRange] = useState<Range>("24h");
   const history = useApi<FileResult[]>(
-    `/api/files/${w.id}/results?agent=${encodeURIComponent(t.agent_id)}&range=${range}`,
+    `/api/files/${w.id}/results?agent=${encodeURIComponent(tg.agent_id)}&range=${range}`,
     60000,
   );
   const points = useMemo(() => (history.data ?? []).filter((r) => r.ok), [history.data]);
   const series = useMemo(
     () => [
-      { label: "总大小", color: chartColors.primary, values: points.map((p) => p.total_bytes) },
-      { label: "最大文件", color: chartColors.accent, values: points.map((p) => p.largest_bytes) },
+      { label: t("总大小"), color: chartColors.primary, values: points.map((p) => p.total_bytes) },
+      { label: t("最大文件"), color: chartColors.accent, values: points.map((p) => p.largest_bytes) },
     ],
     [points],
   );
-  const last = t.last;
-  const access = fileAccess(t.features, w.path);
+  const last = tg.last;
+  const access = fileAccess(tg.features, w.path);
 
   return (
     <Modal
       open
       size="wide"
-      crumb={`文件监控 / ${t.agent_name}`}
+      crumb={t("文件监控 / {0}", tg.agent_name)}
       title={w.name}
       onClose={onClose}
       footer={
         <>
-          <Link to={`/hosts/${t.agent_id}`} className="btn">
-            查看主机
+          <Link to={`/hosts/${tg.agent_id}`} className="btn">
+            {t("查看主机")}
           </Link>
           <button type="button" className="btn btn-primary" onClick={onEdit}>
             <Pencil size={13} />
-            编辑规则
+            {t("编辑规则")}
           </button>
         </>
       }
     >
       <div className="form">
         <div className="full detail-status">
-          <StatusIcon state={fileStateKind[t.state]} size={16} />
-          <b>{fileStateLabel[t.state]}</b>
+          <StatusIcon state={fileStateKind[tg.state]} size={16} />
+          <b>{fileStateLabel[tg.state]}</b>
           <span className="muted">
-            {t.state === "pending" ? "" : `自 ${dateTime(t.since)}`} · <span className="mono">{w.path}</span>
+            {tg.state === "pending" ? "" : t("自 {0}", dateTime(tg.since))} · <span className="mono">{w.path}</span>
           </span>
         </div>
 
-        {t.breaches.length > 0 && (
+        {tg.breaches.length > 0 && (
           <div className="notice danger full">
             <TriangleAlert size={14} />
-            <span>{t.breaches.join("；")}</span>
+            <span>{tg.breaches.map(tServer).join(t("；"))}</span>
           </div>
         )}
-        {t.state === "error" && (
+        {tg.state === "error" && (
           <div className="notice full">
             <TriangleAlert size={14} />
             <span>{fileError(last?.error)}</span>
@@ -498,39 +500,38 @@ function DetailModal({ pair, onClose, onEdit }: { pair: Pair; onClose: () => voi
         {access && (
           <div className="full">
             <DeepNotice snippet={filesSnippet}>
-              {t.agent_name} {access}。需要在该主机的 /etc/acagent/config.yaml 中开启，并把路径加入
-              allow_paths，然后重启 acagent。面板无法替主机开启。
+              {t("{0} {1}。需要在该主机的 /etc/acagent/config.yaml 中开启，并把路径加入 allow_paths，然后重启 acagent。面板无法替主机开启。", tg.agent_name, access)}
             </DeepNotice>
           </div>
         )}
         {last?.truncated && (
           <div className="notice full">
             <Hourglass size={14} />
-            <span>本次统计达到条目上限或超时，结果偏小。可以缩小路径范围或在 Agent 本地调大 max_entries。</span>
+            <span>{t("本次统计达到条目上限或超时，结果偏小。可以缩小路径范围或在 Agent 本地调大 max_entries。")}</span>
           </div>
         )}
 
         <dl className="kv full fw-kv">
-          <dt>总大小</dt>
+          <dt>{t("总大小")}</dt>
           <dd>{last?.ok ? bytes(last.total_bytes) : "—"}</dd>
-          <dt>文件 / 目录</dt>
+          <dt>{t("文件 / 目录")}</dt>
           <dd>{last?.ok ? `${last.file_count.toLocaleString()} / ${last.dir_count.toLocaleString()}` : "—"}</dd>
-          <dt>每小时增长</dt>
-          <dd>{growthText(t.growth)}</dd>
-          <dt>范围</dt>
-          <dd>{scope(w) || "全部文件，不限深度"}</dd>
-          <dt>上次统计</dt>
+          <dt>{t("每小时增长")}</dt>
+          <dd>{growthText(tg.growth)}</dd>
+          <dt>{t("范围")}</dt>
+          <dd>{scope(w) || t("全部文件，不限深度")}</dd>
+          <dt>{t("上次统计")}</dt>
           <dd>
             {dateTime(last?.ts)}
-            {t.duration_ms > 0 && <span className="muted"> · 耗时 {t.duration_ms} ms</span>}
-            {t.denied > 0 && <span style={{ color: "var(--amber)" }}> · {t.denied} 个目录无权限</span>}
+            {tg.duration_ms > 0 && <span className="muted"> {t("· 耗时 {0} ms", tg.duration_ms)}</span>}
+            {tg.denied > 0 && <span style={{ color: "var(--amber)" }}> {t("· {0} 个目录无权限", tg.denied)}</span>}
           </dd>
         </dl>
 
         <div className="full">
           <div className="section-head" style={{ marginTop: 0 }}>
             <div className="section-title">
-              大小变化 <span className="muted">{points.length} points</span>
+              {t("大小变化")} <span className="muted">{points.length} points</span>
             </div>
             <div className="row" style={{ gap: 12 }}>
               <ChartLegend series={series} />
@@ -552,13 +553,13 @@ function DetailModal({ pair, onClose, onEdit }: { pair: Pair; onClose: () => voi
           </div>
         </div>
 
-        {t.top.length > 0 && (
+        {tg.top.length > 0 && (
           <div className="full">
             <div className="field-label" style={{ marginBottom: 8 }}>
-              最大的文件
+              {t("最大的文件")}
             </div>
             <div className="list-card">
-              {t.top.map((f) => (
+              {tg.top.map((f) => (
                 <div key={f.path} className="lrow fw-top-row">
                   <span className="mono ellipsis" title={f.path}>
                     {f.path}
@@ -596,7 +597,7 @@ function SizeInput({ value, onChange }: { value: number | null; onChange: (v: nu
         className="input"
         type="number"
         min={0}
-        placeholder="不检查"
+        placeholder={t("不检查")}
         value={value === null ? "" : +(value / unit).toFixed(2)}
         onChange={(e) => onChange(e.target.value === "" ? null : Math.round(Number(e.target.value) * unit))}
       />
@@ -640,9 +641,9 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
     .map((a) => ({ a, why: fileAccess(a.host_info.features, w.path ?? "") }))
     .filter((x) => x.why !== null);
 
-  const applyTemplate = (t: Template) => {
-    setW({ ...blank, ...t.watch, agents: w.agents, limits: { ...noLimits, ...t.watch.limits } });
-    setPatterns((t.watch.patterns ?? []).join(" "));
+  const applyTemplate = (tg: Template) => {
+    setW({ ...blank, ...tg.watch, agents: w.agents, limits: { ...noLimits, ...tg.watch.limits } });
+    setPatterns((tg.watch.patterns ?? []).join(" "));
   };
 
   const save = async () => {
@@ -674,17 +675,17 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
   return (
     <Modal
       open
-      crumb="文件监控"
-      title={w.id ? w.name : "新建规则"}
+      crumb={t("文件监控")}
+      title={w.id ? w.name : t("新建规则")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
-            {saving ? "保存中…" : w.id ? "保存" : "创建"}
+            {saving ? t("保存中…") : w.id ? t("保存") : t("创建")}
           </button>
         </>
       }
@@ -692,14 +693,14 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
       <div className="form">
         {!w.id && (
           <div className="form-section">
-            <div className="form-section-title">模板</div>
+            <div className="form-section-title">{t("模板")}</div>
             <div className="option-grid">
-              {templates.map((t) => (
-                <button key={t.label} type="button" className="option-card" onClick={() => applyTemplate(t)}>
-                  <t.icon size={16} />
+              {templates.map((tg) => (
+                <button key={tg.label} type="button" className="option-card" onClick={() => applyTemplate(tg)}>
+                  <tg.icon size={16} />
                   <div>
-                    <div className="t">{t.label}</div>
-                    <div className="d">{t.desc}</div>
+                    <div className="t">{tg.label}</div>
+                    <div className="d">{tg.desc}</div>
                   </div>
                 </button>
               ))}
@@ -708,17 +709,17 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
         )}
 
         <div className="form-section">
-          <div className="form-section-title">范围</div>
-          <Field label="名称" full>
+          <div className="form-section-title">{t("范围")}</div>
+          <Field label={t("名称")} full>
             <input
               className="input"
               value={w.name ?? ""}
               onChange={(e) => setW({ ...w, name: e.target.value })}
-              placeholder="例如 Nginx 日志"
+              placeholder={t("例如 Nginx 日志")}
               autoFocus
             />
           </Field>
-          <Field label="路径" hint="文件或目录的绝对路径，必须位于主机 allow_paths 允许的目录内" full>
+          <Field label={t("路径")} hint={t("文件或目录的绝对路径，必须位于主机 allow_paths 允许的目录内")} full>
             <input
               className="input mono"
               value={w.path ?? ""}
@@ -726,7 +727,7 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
               placeholder="/var/log/nginx"
             />
           </Field>
-          <Field label="文件名匹配" hint="通配符，空格分隔，例如 *.log *.gz；留空统计全部文件" full>
+          <Field label={t("文件名匹配")} hint={t("通配符，空格分隔，例如 *.log *.gz；留空统计全部文件")} full>
             <input
               className="input mono"
               value={patterns}
@@ -734,7 +735,7 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
               placeholder="*.log *.log.*"
             />
           </Field>
-          <Field label="最大深度" hint="1 表示只统计该目录下一层，0 不限">
+          <Field label={t("最大深度")} hint={t("1 表示只统计该目录下一层，0 不限")}>
             <input
               className="input"
               type="number"
@@ -744,7 +745,7 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
               onChange={(e) => setW({ ...w, max_depth: Number(e.target.value) })}
             />
           </Field>
-          <Field label="只统计多少天前的文件" hint="按修改时间，0 表示全部">
+          <Field label={t("只统计多少天前的文件")} hint={t("按修改时间，0 表示全部")}>
             <input
               className="input"
               type="number"
@@ -756,61 +757,59 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">条件</div>
-          <Field label="总大小超过">
+          <div className="form-section-title">{t("条件")}</div>
+          <Field label={t("总大小超过")}>
             <SizeInput value={limits.total_bytes} onChange={(v) => setLimit({ total_bytes: v })} />
           </Field>
-          <Field label="文件数超过" hint="填 0 表示出现任何文件即超限">
+          <Field label={t("文件数超过")} hint={t("填 0 表示出现任何文件即超限")}>
             <input
               className="input"
               type="number"
               min={0}
-              placeholder="不检查"
+              placeholder={t("不检查")}
               value={limits.file_count ?? ""}
               onChange={(e) => setLimit({ file_count: e.target.value === "" ? null : Number(e.target.value) })}
             />
           </Field>
-          <Field label="单个文件超过">
+          <Field label={t("单个文件超过")}>
             <SizeInput value={limits.largest_bytes} onChange={(v) => setLimit({ largest_bytes: v })} />
           </Field>
-          <Field label="每小时增长超过" hint="至少有 30 分钟的记录后开始判断">
+          <Field label={t("每小时增长超过")} hint={t("至少有 30 分钟的记录后开始判断")}>
             <SizeInput value={limits.growth_bytes} onChange={(v) => setLimit({ growth_bytes: v })} />
           </Field>
-          <span className="field-hint full">留空的条件不检查。需要通知时，在告警中心添加“文件超限”规则。</span>
+          <span className="field-hint full">{t("留空的条件不检查。需要通知时，在告警中心添加“文件超限”规则。")}</span>
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">主机与调度</div>
+          <div className="form-section-title">{t("主机与调度")}</div>
           <div className="full">
-            <Switch checked={allHosts} onChange={setAllHosts} label="全部主机" hint="包括以后新增的主机" />
+            <Switch checked={allHosts} onChange={setAllHosts} label={t("全部主机")} hint={t("包括以后新增的主机")} />
           </div>
           {!allHosts && (
-            <FieldBlock label="主机" full>
+            <FieldBlock label={t("主机")} full>
               <CheckList
                 items={agents.map((a) => ({
                   id: a.id,
                   label: a.name,
-                  meta: a.host_info.features?.files ? undefined : "未开启",
+                  meta: a.host_info.features?.files ? undefined : t("未开启"),
                 }))}
                 value={w.agents ?? []}
                 onChange={(v) => setW({ ...w, agents: v })}
-                empty="还没有主机"
+                empty={t("还没有主机")}
               />
             </FieldBlock>
           )}
           {blocked.length > 0 && (
             <div className="full">
               <DeepNotice snippet={filesSnippet}>
-                {blocked
+                {t("{0}{1}无法统计该路径。需要在主机本地的 Agent 配置中开启并允许该目录：", blocked
                   .slice(0, 4)
-                  .map((x) => `${x.a.name}（${x.why}）`)
-                  .join("、")}
-                {blocked.length > 4 && ` 等 ${blocked.length} 台主机`}
-                无法统计该路径。需要在主机本地的 Agent 配置中开启并允许该目录：
+                  .map((x) => t("{0}（{1}）", x.a.name, x.why ?? ""))
+                  .join(t("、")), blocked.length > 4 ? t(" 等 {0} 台主机", blocked.length) : "")}
               </DeepNotice>
             </div>
           )}
-          <Field label="间隔（秒）" hint="最小 60 秒">
+          <Field label={t("间隔（秒）")} hint={t("最小 60 秒")}>
             <input
               className="input"
               type="number"
@@ -819,7 +818,7 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
               onChange={(e) => setW({ ...w, interval_s: Number(e.target.value) })}
             />
           </Field>
-          <Field label="超时（秒）" hint="1–60 秒，超时后结果标记为不完整">
+          <Field label={t("超时（秒）")} hint={t("1–60 秒，超时后结果标记为不完整")}>
             <input
               className="input"
               type="number"
@@ -829,7 +828,7 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
               onChange={(e) => setW({ ...w, timeout_s: Number(e.target.value) })}
             />
           </Field>
-          <Switch checked={!!w.enabled} onChange={(v) => setW({ ...w, enabled: v })} label="启用" />
+          <Switch checked={!!w.enabled} onChange={(v) => setW({ ...w, enabled: v })} label={t("启用")} />
         </div>
         {error && <div className="error-text full">{error}</div>}
       </div>

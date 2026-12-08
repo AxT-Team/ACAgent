@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { Modal } from "../ui/Modal";
+import { t } from "../../i18n";
 
 interface ConfirmOptions {
   title: string;
@@ -42,7 +43,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         footer={
           <>
             <button type="button" className="btn" onClick={() => close(false)}>
-              取消
+              {t("取消")}
             </button>
             <button
               type="button"
@@ -50,7 +51,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               onClick={() => close(true)}
               autoFocus
             >
-              {pending?.confirm ?? "确认"}
+              {pending?.confirm ?? t("确认")}
             </button>
           </>
         }

@@ -7,6 +7,7 @@ import { Kbd } from "../ui/Kbd";
 import { LogoMark } from "../ui/Logo";
 import { openCommandMenu } from "./CommandMenu";
 import { navGroups, pluginPath } from "./nav";
+import { t } from "../../i18n";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -58,7 +59,7 @@ export function Sidebar({
     <aside
       className={`sidebar ${collapsed ? "collapsed" : ""} ${drawer ? "drawer" : ""} ${open ? "open" : ""}`}
       inert={drawer && !open}
-      aria-label="导航"
+      aria-label={t("导航")}
     >
       <div className="sb-brand">
         <span className="sb-logo sb-text">
@@ -71,15 +72,15 @@ export function Sidebar({
             type="button"
             className="sb-icon-btn sb-rail-logo"
             onClick={onToggle}
-            data-tip="展开侧边栏  ["
+            data-tip={t("展开侧边栏  [")}
             data-tip-side="right"
-            aria-label="展开侧边栏"
+            aria-label={t("展开侧边栏")}
           >
             <LogoMark size={16} />
             <PanelLeftOpen size={16} className="sb-rail-open" />
           </button>
         ) : drawer ? (
-          <button type="button" className="sb-icon-btn" onClick={onClose} aria-label="关闭导航">
+          <button type="button" className="sb-icon-btn" onClick={onClose} aria-label={t("关闭导航")}>
             <X size={17} />
           </button>
         ) : (
@@ -87,9 +88,9 @@ export function Sidebar({
             type="button"
             className="sb-icon-btn"
             onClick={onToggle}
-            data-tip="收起侧边栏  ["
+            data-tip={t("收起侧边栏  [")}
             data-tip-side="bottom"
-            aria-label="收起侧边栏"
+            aria-label={t("收起侧边栏")}
           >
             <PanelLeftClose size={16} />
           </button>
@@ -103,10 +104,10 @@ export function Sidebar({
           onClose();
           openCommandMenu();
         }}
-        {...tip("搜索 Ctrl K")}
+        {...tip(t("搜索 Ctrl K"))}
       >
         <Search size={15} />
-        <span className="sb-text">搜索或跳转</span>
+        <span className="sb-text">{t("搜索或跳转")}</span>
         <span className="sb-text sb-kbd">
           <Kbd>Ctrl</Kbd>
           <Kbd>K</Kbd>
@@ -146,9 +147,9 @@ export function Sidebar({
           type="button"
           className="sb-icon-btn"
           onClick={() => setTheme(nextTheme)}
-          data-tip={nextTheme === "light" ? "切换到亮色" : "切换到暗色"}
+          data-tip={nextTheme === "light" ? t("切换到亮色") : t("切换到暗色")}
           data-tip-side={collapsed ? "right" : undefined}
-          aria-label="切换主题"
+          aria-label={t("切换主题")}
         >
           {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
         </button>
@@ -156,9 +157,9 @@ export function Sidebar({
           type="button"
           className="sb-icon-btn"
           onClick={() => void logout()}
-          data-tip="退出登录"
+          data-tip={t("退出登录")}
           data-tip-side={collapsed ? "right" : undefined}
-          aria-label="退出登录"
+          aria-label={t("退出登录")}
         >
           <LogOut size={15} />
         </button>

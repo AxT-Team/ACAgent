@@ -10,6 +10,7 @@ import { Kbd } from "../ui/Kbd";
 import { StatusIcon } from "../ui/StatusIcon";
 import { usePlugins } from "../../hooks/usePlugins";
 import { navItems } from "./nav";
+import { t } from "../../i18n";
 
 const OPEN_EVENT = "acagent:command-menu";
 
@@ -83,25 +84,25 @@ export function CommandMenu() {
   const commands: Command[] = [
     ...navItems(plugins).map((n) => ({
       id: `page:${n.to}`,
-      group: "跳转",
+      group: t("跳转"),
       label: n.label,
       icon: <n.icon size={15} />,
       run: go(n.to),
     })),
-    { id: "new:host", group: "操作", label: "添加主机", icon: <Plus size={15} />, run: go("/hosts?new=1") },
-    { id: "new:monitor", group: "操作", label: "新建监控", icon: <Plus size={15} />, run: go("/monitors?new=1") },
-    { id: "new:files", group: "操作", label: "新建文件监控", icon: <Plus size={15} />, run: go("/files?new=1") },
-    { id: "new:rule", group: "操作", label: "新建告警规则", icon: <Plus size={15} />, run: go("/alerts?new=1") },
+    { id: "new:host", group: t("操作"), label: t("添加主机"), icon: <Plus size={15} />, run: go("/hosts?new=1") },
+    { id: "new:monitor", group: t("操作"), label: t("新建监控"), icon: <Plus size={15} />, run: go("/monitors?new=1") },
+    { id: "new:files", group: t("操作"), label: t("新建文件监控"), icon: <Plus size={15} />, run: go("/files?new=1") },
+    { id: "new:rule", group: t("操作"), label: t("新建告警规则"), icon: <Plus size={15} />, run: go("/alerts?new=1") },
     {
       id: "open:status",
-      group: "操作",
-      label: "打开公开状态页",
+      group: t("操作"),
+      label: t("打开公开状态页"),
       icon: <ExternalLink size={15} />,
       run: () => window.open("/status", "_blank"),
     },
     ...agents.map((a) => ({
       id: `host:${a.id}`,
-      group: "主机",
+      group: t("主机"),
       label: a.name,
       hint: a.group || a.host_info.platform,
       icon: <StatusIcon state={a.state.online ? "up" : "offline"} />,
@@ -109,7 +110,7 @@ export function CommandMenu() {
     })),
     ...monitors.map((m) => ({
       id: `monitor:${m.id}`,
-      group: "监控",
+      group: t("监控"),
       label: m.name,
       hint: m.type.toUpperCase(),
       icon: <StatusIcon state={monitorKind(m, m.status)} />,
@@ -152,7 +153,7 @@ export function CommandMenu() {
           <input
             autoFocus
             value={query}
-            placeholder="搜索页面、主机、监控…"
+            placeholder={t("搜索页面、主机、监控…")}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelected(0);
@@ -164,7 +165,7 @@ export function CommandMenu() {
         <div className="cmdk-list">
           {items.length === 0 && (
             <div className="empty-hint" style={{ padding: 18 }}>
-              没有匹配的结果
+              {t("没有匹配的结果")}
             </div>
           )}
           {items.map((c, i) => (
@@ -188,13 +189,13 @@ export function CommandMenu() {
           <span>
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>
-            选择
+            {t("选择")}
           </span>
           <span>
             <Kbd>
               <CornerDownLeft size={10} />
             </Kbd>
-            打开
+            {t("打开")}
           </span>
           <span className="spacer" />
           <span>ACAgent</span>

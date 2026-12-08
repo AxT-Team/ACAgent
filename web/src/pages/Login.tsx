@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { LogoMark } from "../components/ui/Logo";
 import { useAuth } from "../hooks/useAuth";
+import { lang, languages, setLang, t } from "../i18n";
 
 export function LoginPage() {
   const { user, login } = useAuth();
@@ -36,9 +37,9 @@ export function LoginPage() {
       <aside className="auth-side">
         <LogoMark size={40} className="auth-side-mark" />
         <h2>
-          服务器的一举一动，
+          {t("服务器的一举一动，")}
           <br />
-          <span className="muted">尽收眼底。</span>
+          <span className="muted">{t("尽收眼底。")}</span>
         </h2>
       </aside>
 
@@ -46,15 +47,15 @@ export function LoginPage() {
         <form className="auth-card" onSubmit={submit}>
           <div className="auth-head">
             <LogoMark size={26} className="auth-mark" />
-            <h1>登录 ACAgent</h1>
-            <p>使用管理员账号继续</p>
+            <h1>{t("登录 ACAgent")}</h1>
+            <p>{t("使用管理员账号继续")}</p>
           </div>
 
           <div className="auth-fields">
             <label className="auth-field">
               <UserRound size={16} strokeWidth={1.75} />
               <span className="auth-field-body">
-                <span className="auth-field-label">用户名</span>
+                <span className="auth-field-label">{t("用户名")}</span>
                 <input
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -66,7 +67,7 @@ export function LoginPage() {
             <label className="auth-field">
               <LockKeyhole size={16} strokeWidth={1.75} />
               <span className="auth-field-body">
-                <span className="auth-field-label">密码</span>
+                <span className="auth-field-label">{t("密码")}</span>
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
@@ -80,8 +81,8 @@ export function LoginPage() {
                 type="button"
                 className="auth-reveal"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                title={showPassword ? "隐藏密码" : "显示密码"}
+                aria-label={showPassword ? t("隐藏密码") : t("显示密码")}
+                title={showPassword ? t("隐藏密码") : t("显示密码")}
               >
                 {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
@@ -91,13 +92,26 @@ export function LoginPage() {
           {error && <div className="auth-error">{error}</div>}
 
           <button className="auth-submit" disabled={busy || !password}>
-            {busy ? "登录中…" : "登录"}
+            {busy ? t("登录中…") : t("登录")}
             {!busy && <ArrowRight size={15} />}
           </button>
 
           <a className="auth-link" href="/status">
-            查看公开状态页
+            {t("查看公开状态页")}
           </a>
+
+          <div className="auth-lang">
+            {languages.map((l) => (
+              <button
+                key={l.value}
+                type="button"
+                className={l.value === lang ? "active" : ""}
+                onClick={() => l.value !== lang && setLang(l.value)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
         </form>
       </main>
     </div>

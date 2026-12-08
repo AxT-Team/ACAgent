@@ -1,3 +1,5 @@
+import { tServer } from "../i18n";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -37,7 +39,7 @@ async function request<T>(method: string, path: string, body?: unknown, forPlugi
     if (res.status === 401 && !path.startsWith("/api/auth")) {
       window.location.href = "/login";
     }
-    throw new ApiError(res.status, data.error ?? res.statusText);
+    throw new ApiError(res.status, tServer(data.error ?? res.statusText));
   }
   return data as T;
 }

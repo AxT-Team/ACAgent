@@ -12,6 +12,7 @@ import (
 
 	"github.com/AxT-Team/ACAgent/internal/server/files"
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
+	"github.com/AxT-Team/ACAgent/internal/server/i18n"
 	"github.com/AxT-Team/ACAgent/internal/server/monitor"
 	"github.com/AxT-Team/ACAgent/internal/server/procmon"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
@@ -271,7 +272,7 @@ func (e *Engine) processChecks(ctx context.Context, rule *store.AlertRule, agent
 				if ev.Kind == procmon.KindMem {
 					unit = "% 内存"
 				}
-				c.msg = fmt.Sprintf("主机 %s 的进程 %s %s，当前峰值 %.0f%s", a.Name, procmon.Describe(ev), procmon.KindLabel(ev.Kind), ev.Value, unit)
+				c.msg = fmt.Sprintf("主机 %s 的进程 %s：%s，当前峰值 %.0f%s", a.Name, procmon.Describe(ev), procmon.KindLabel(ev.Kind), ev.Value, unit)
 			}
 			out = append(out, c)
 		}
@@ -349,6 +350,8 @@ func (e *Engine) notify(ctx context.Context, rule *store.AlertRule, title, body 
 	if err != nil {
 		return
 	}
+	lang := e.store.NotifyLang(ctx)
+	title, body = i18n.T(lang, title), i18n.T(lang, body)
 	wanted := map[int64]bool{}
 	for _, id := range rule.ChannelIDs {
 		wanted[id] = true

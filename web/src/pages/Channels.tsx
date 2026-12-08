@@ -1,5 +1,5 @@
 import { ArrowLeft, BellRing, Bot, Mail, MessageSquare, Pencil, Plus, Send, Trash2, Webhook } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { Channel, ChannelField, ChannelKind } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
@@ -11,6 +11,8 @@ import { SearchInput } from "../components/ui/SearchInput";
 import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
+import { t, tServer } from "../i18n";
+import { tx } from "../i18n/tx";
 
 // Icons for the icon names channel types declare; unknown names fall back
 // to a bell, so new server-side channel types work without UI changes.
@@ -38,19 +40,19 @@ export function ChannelsPage() {
   const [editing, setEditing] = useState<Partial<Channel> | null>(null);
   const [tests, setTests] = useState<Record<number, TestState>>({});
   const list = channels.data ?? [];
-  const kindList = kinds.data ?? [];
+  const kindList = useMemo(() => (kinds.data ?? []).map(translateKind), [kinds.data]);
   const kindOf = (type?: string) => kindList.find((k) => k.type === type);
 
   const test = async (c: Channel) => {
-    setTests((t) => ({ ...t, [c.id]: { state: "sending", text: "发送中…" } }));
+    setTests((cur) => ({ ...cur, [c.id]: { state: "sending", text: t("发送中…") } }));
     try {
       await api.post(`/api/channels/${c.id}/test`);
-      setTests((t) => ({ ...t, [c.id]: { state: "ok", text: "测试消息已发送" } }));
-      toast(`已向 ${c.name} 发送测试消息`);
+      setTests((cur) => ({ ...cur, [c.id]: { state: "ok", text: t("测试消息已发送") } }));
+      toast(t("已向 {0} 发送测试消息", c.name));
     } catch (err) {
       const message = (err as Error).message;
-      setTests((t) => ({ ...t, [c.id]: { state: "error", text: message } }));
-      toast(`${c.name} 发送失败`, "error");
+      setTests((cur) => ({ ...cur, [c.id]: { state: "error", text: message } }));
+      toast(t("{0} 发送失败", c.name), "error");
     }
   };
 
@@ -61,14 +63,14 @@ export function ChannelsPage() {
 
   const remove = async (c: Channel) => {
     const ok = await confirm({
-      title: `删除 ${c.name}`,
-      message: "使用这个渠道的告警规则将改为发送到其他启用的渠道。",
-      confirm: "删除",
+      title: t("删除 {0}", c.name),
+      message: t("使用这个渠道的告警规则将改为发送到其他启用的渠道。"),
+      confirm: t("删除"),
       danger: true,
     });
     if (ok) {
       await api.del(`/api/channels/${c.id}`);
-      toast(`已删除 ${c.name}`);
+      toast(t("已删除 {0}", c.name));
       void channels.reload();
     }
   };
@@ -76,7 +78,7 @@ export function ChannelsPage() {
   const addButton = isAdmin && (
     <button type="button" className="btn btn-primary" onClick={() => setEditing({ enabled: true, config: {} })}>
       <Plus size={14} />
-      添加渠道
+      {t("添加渠道")}
     </button>
   );
 
@@ -84,9 +86,9 @@ export function ChannelsPage() {
     <div className="page">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">通知渠道</h1>
+          <h1 className="page-title">{t("通知渠道")}</h1>
           <p className="page-sub">
-            共 <b>{list.length}</b> 个渠道，<b>{list.filter((c) => c.enabled).length}</b> 个已启用
+            {tx("共 {0} 个渠道，{1} 个已启用", <b>{list.length}</b>, <b>{list.filter((c) => c.enabled).length}</b>)}
           </p>
         </div>
         <div className="page-actions">{addButton}</div>
@@ -96,11 +98,11 @@ export function ChannelsPage() {
         <div className="card">
           <Empty
             icon={<Send size={16} />}
-            title="还没有通知渠道"
+            title={t("还没有通知渠道")}
             hint={
               kindList.length > 0
-                ? `支持 ${kindList.map((k) => k.label).join("、")}。添加后，告警和恢复通知会发送到这里。`
-                : "添加后，告警和恢复通知会发送到这里。"
+                ? t("支持 {0}。添加后，告警和恢复通知会发送到这里。", kindList.map((k) => k.label).join(t("、")))
+                : t("添加后，告警和恢复通知会发送到这里。")
             }
             action={addButton || undefined}
           />
@@ -109,7 +111,7 @@ export function ChannelsPage() {
         <div className="list-card">
           {list.map((c) => {
             const kind = kindOf(c.type);
-            const t = tests[c.id];
+            const cur = tests[c.id];
             const summary = kind?.summary ? c.config[kind.summary] : "";
             return (
               <div
@@ -130,14 +132,14 @@ export function ChannelsPage() {
                 </div>
                 <div className="mono text-2 ellipsis hide-sm">{summary || "—"}</div>
                 <div className="small ellipsis hide-sm">
-                  {t && (
+                  {cur && (
                     <span
                       style={{
-                        color: t.state === "error" ? "var(--red)" : t.state === "ok" ? "var(--green)" : "var(--muted)",
+                        color: cur.state === "error" ? "var(--red)" : cur.state === "ok" ? "var(--green)" : "var(--muted)",
                       }}
-                      title={t.text}
+                      title={cur.text}
                     >
-                      {t.text}
+                      {cur.text}
                     </span>
                   )}
                 </div>
@@ -153,15 +155,15 @@ export function ChannelsPage() {
                     type="button"
                     className="btn btn-sm"
                     onClick={() => test(c)}
-                    disabled={t?.state === "sending"}
+                    disabled={cur?.state === "sending"}
                   >
-                    发送测试
+                    {t("发送测试")}
                   </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-icon btn-sm channel-edit"
                     onClick={() => setEditing(c)}
-                    title="编辑"
+                    title={t("编辑")}
                   >
                     <Pencil size={13} />
                   </button>
@@ -169,7 +171,7 @@ export function ChannelsPage() {
                     type="button"
                     className="btn btn-ghost btn-icon btn-sm"
                     onClick={() => remove(c)}
-                    title="删除"
+                    title={t("删除")}
                   >
                     <Trash2 size={13} />
                   </button>
@@ -186,7 +188,7 @@ export function ChannelsPage() {
           kinds={kindList}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
-            toast(`已保存 ${name}`);
+            toast(t("已保存 {0}", name));
             void channels.reload();
           }}
         />
@@ -255,18 +257,18 @@ function ChannelModal({ channel, kinds, onClose, onSaved }: ChannelModalProps) {
     return (
       <Modal
         open
-        crumb="通知渠道"
-        title="添加渠道"
+        crumb={t("通知渠道")}
+        title={t("添加渠道")}
         onClose={onClose}
         footer={
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
         }
       >
         <div className="stack">
-          <p className="text-2 small">选择要添加的渠道类型。</p>
-          {kinds.length > 6 && <SearchInput value={query} onChange={setQuery} placeholder="搜索渠道类型…" />}
+          <p className="text-2 small">{t("选择要添加的渠道类型。")}</p>
+          {kinds.length > 6 && <SearchInput value={query} onChange={setQuery} placeholder={t("搜索渠道类型…")} />}
           <div className="option-grid channel-kinds">
             {shown.map((k) => (
               <button key={k.type} type="button" className="option-card" onClick={() => pick(k)}>
@@ -278,7 +280,7 @@ function ChannelModal({ channel, kinds, onClose, onSaved }: ChannelModalProps) {
               </button>
             ))}
           </div>
-          {shown.length === 0 && <div className="muted small">没有匹配的渠道类型</div>}
+          {shown.length === 0 && <div className="muted small">{t("没有匹配的渠道类型")}</div>}
         </div>
       </Modal>
     );
@@ -287,17 +289,17 @@ function ChannelModal({ channel, kinds, onClose, onSaved }: ChannelModalProps) {
   return (
     <Modal
       open
-      crumb={c.id ? "通知渠道" : "添加渠道"}
+      crumb={c.id ? t("通知渠道") : t("添加渠道")}
       title={c.id ? c.name : kind.label}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
-            {c.id ? "保存" : "创建"}
+            {c.id ? t("保存") : t("创建")}
           </button>
         </>
       }
@@ -316,19 +318,19 @@ function ChannelModal({ channel, kinds, onClose, onSaved }: ChannelModalProps) {
                 onClick={() => setC({ ...c, type: undefined, config: {} })}
               >
                 <ArrowLeft size={13} />
-                更换类型
+                {t("更换类型")}
               </button>
             )}
           </div>
           <p className="field-hint full" style={{ marginTop: -4 }}>
             {kind.description}
           </p>
-          <Field label="名称" full>
+          <Field label={t("名称")} full>
             <input
               className="input"
               value={c.name ?? ""}
               onChange={(e) => setC({ ...c, name: e.target.value })}
-              placeholder="例如 运维群、值班邮箱"
+              placeholder={t("例如 运维群、值班邮箱")}
               autoFocus
             />
           </Field>
@@ -341,7 +343,7 @@ function ChannelModal({ channel, kinds, onClose, onSaved }: ChannelModalProps) {
               />
             </Field>
           ))}
-          <Switch checked={!!c.enabled} onChange={(v) => setC({ ...c, enabled: v })} label="启用" />
+          <Switch checked={!!c.enabled} onChange={(v) => setC({ ...c, enabled: v })} label={t("启用")} />
         </div>
         {error && <div className="error-text full">{error}</div>}
       </div>
@@ -392,4 +394,20 @@ function FieldInput({
         />
       );
   }
+}
+
+function translateKind(k: ChannelKind): ChannelKind {
+  return {
+    ...k,
+    label: tServer(k.label),
+    description: tServer(k.description),
+    summary: tServer(k.summary),
+    fields: k.fields.map((f) => ({
+      ...f,
+      label: tServer(f.label),
+      hint: f.hint && tServer(f.hint),
+      placeholder: f.placeholder && tServer(f.placeholder),
+      options: f.options?.map((o) => ({ ...o, label: tServer(o.label) })),
+    })),
+  };
 }

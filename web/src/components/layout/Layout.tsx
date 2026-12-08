@@ -11,6 +11,7 @@ import { CommandMenu, openCommandMenu } from "./CommandMenu";
 import { usePlugins } from "../../hooks/usePlugins";
 import { navItems } from "./nav";
 import { Sidebar } from "./Sidebar";
+import { t } from "../../i18n";
 
 const COLLAPSE_KEY = "acagent.sidebar.collapsed";
 
@@ -110,25 +111,25 @@ export function Layout() {
       {drawerOpen && <div className="sb-scrim" onClick={() => setDrawer(false)} aria-hidden />}
       <main className="main">
         <header className="mbar">
-          <button type="button" className="mbar-btn" onClick={() => setDrawer(true)} aria-label="打开导航">
+          <button type="button" className="mbar-btn" onClick={() => setDrawer(true)} aria-label={t("打开导航")}>
             <Menu size={19} />
             {problems > 0 && <i className="nav-dot" />}
           </button>
           <span className="mbar-title">{pageTitle(location.pathname, plugins)}</span>
           {firing > 0 && (
-            <Link to="/alerts" className="mbar-alert" aria-label={`${firing} 条告警`}>
+            <Link to="/alerts" className="mbar-alert" aria-label={t("{0} 条告警", firing)}>
               <BellRing size={14} />
               {firing}
             </Link>
           )}
-          <button type="button" className="mbar-btn" onClick={openCommandMenu} aria-label="搜索">
+          <button type="button" className="mbar-btn" onClick={openCommandMenu} aria-label={t("搜索")}>
             <Search size={18} />
           </button>
         </header>
         {!isAdmin && (
           <div className="readonly-bar">
             <Eye size={14} />
-            <span>只读账户：可以查看全部数据，新建、修改和删除需要管理员权限。</span>
+            <span>{t("只读账户：可以查看全部数据，新建、修改和删除需要管理员权限。")}</span>
           </div>
         )}
         <Outlet />

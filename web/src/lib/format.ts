@@ -1,3 +1,4 @@
+import { lang, t } from "../i18n";
 const units = ["B", "KB", "MB", "GB", "TB", "PB"];
 
 export function bytes(n: number | undefined, digits = 1): string {
@@ -32,36 +33,36 @@ export function duration(seconds: number | undefined): string {
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   if (d > 0) {
-    return `${d} 天 ${h} 小时`;
+    return t("{0} 天 {1} 小时", d, h);
   }
   if (h > 0) {
-    return `${h} 小时 ${m} 分`;
+    return t("{0} 小时 {1} 分", h, m);
   }
-  return `${m} 分钟`;
+  return t("{0} 分钟", m);
 }
 
 export function ago(ms: number | undefined): string {
   if (!ms) {
-    return "从未";
+    return t("从未");
   }
   const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
   if (s < 60) {
-    return `${s} 秒前`;
+    return t("{0} 秒前", s);
   }
   if (s < 3600) {
-    return `${Math.floor(s / 60)} 分钟前`;
+    return t("{0} 分钟前", Math.floor(s / 60));
   }
   if (s < 86400) {
-    return `${Math.floor(s / 3600)} 小时前`;
+    return t("{0} 小时前", Math.floor(s / 3600));
   }
-  return `${Math.floor(s / 86400)} 天前`;
+  return t("{0} 天前", Math.floor(s / 86400));
 }
 
 export function dateTime(ms: number | undefined): string {
   if (!ms) {
     return "-";
   }
-  return new Date(ms).toLocaleString("zh-CN", { hour12: false });
+  return new Date(ms).toLocaleString(lang, { hour12: false });
 }
 
 export function uptimePct(v: number | undefined): string {
@@ -74,27 +75,27 @@ export function uptimePct(v: number | undefined): string {
 export function greeting(): string {
   const h = new Date().getHours();
   if (h < 6) {
-    return "夜深了";
+    return t("夜深了");
   }
   if (h < 12) {
-    return "早上好";
+    return t("早上好");
   }
   if (h < 18) {
-    return "下午好";
+    return t("下午好");
   }
-  return "晚上好";
+  return t("晚上好");
 }
 
 export function clock(ms: number | undefined): string {
   if (!ms) {
     return "-";
   }
-  return new Date(ms).toLocaleTimeString("zh-CN", { hour12: false });
+  return new Date(ms).toLocaleTimeString(lang, { hour12: false });
 }
 
 export function shortDate(ms: number): string {
   const d = new Date(ms);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
+  return t("{0}月{1}日", d.getMonth() + 1, d.getDate());
 }
 
 // splitRate turns "12.3 KB/s" into ["12.3", "KB/s"] for big-number layouts.

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { osLogoKey, osLogos } from "../../lib/osLogos";
+import { t } from "../../i18n";
 
 export function levelColor(value: number): string {
   if (value >= 90) {
@@ -58,7 +59,7 @@ function luminance(hex: string): number {
 // brand colour, falling back to a neutral terminal glyph.
 export function OsIcon({ os, platform, size = 15 }: { os: string; platform: string; size?: number }) {
   const key = osLogoKey(os, platform);
-  const tip = platform || os || "未知系统";
+  const tip = platform || os || t("未知系统");
   if (!key) {
     return (
       <span className="os-icon" data-tip={tip}>

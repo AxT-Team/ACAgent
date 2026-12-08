@@ -1000,6 +1000,11 @@ body {
     flex-basis: 100%;
   }
 
+  .sx-lang {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
   .sx-me-actions .btn {
     flex: 1;
     justify-content: center;

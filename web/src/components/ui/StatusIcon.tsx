@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 export type StatusKind = "up" | "down" | "pending" | "paused" | "offline";
 
 interface StatusIconProps {
@@ -6,11 +7,11 @@ interface StatusIconProps {
 }
 
 const labels: Record<StatusKind, string> = {
-  up: "正常",
-  down: "故障",
-  pending: "等待",
-  paused: "已暂停",
-  offline: "离线",
+  up: t("正常"),
+  down: t("故障"),
+  pending: t("等待"),
+  paused: t("已暂停"),
+  offline: t("离线"),
 };
 
 export function StatusIcon({ state, size = 14 }: StatusIconProps) {

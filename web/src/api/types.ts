@@ -580,6 +580,7 @@ export interface About {
   os: string;
   arch: string;
   started_at: number;
+  notify_lang: "zh-CN" | "en-US";
 }
 
 // retention in hours

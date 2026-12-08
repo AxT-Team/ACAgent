@@ -1,5 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
+import { t } from "../../i18n";
 
 interface CopyBoxProps {
   text: string;
@@ -19,7 +20,7 @@ export function CopyBox({ text, prompt }: CopyBoxProps) {
     <div className="codebox">
       <button type="button" className="btn btn-sm" onClick={copy}>
         {copied ? <Check size={13} /> : <Copy size={13} />}
-        {copied ? "已复制" : "复制"}
+        {copied ? t("已复制") : t("复制")}
       </button>
       {prompt && <span className="prompt">$ </span>}
       {text}

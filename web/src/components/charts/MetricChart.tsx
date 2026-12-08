@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import uPlot from "uplot";
 import { cssVar, useTheme } from "../../lib/theme";
+import { lang } from "../../i18n";
 
 export interface Series {
   label: string;
@@ -35,7 +36,7 @@ function withAlpha(color: string, alpha: number): string {
 }
 
 function timeLabel(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleString("zh-CN", {
+  return new Date(seconds * 1000).toLocaleString(lang, {
     hour12: false,
     month: "2-digit",
     day: "2-digit",

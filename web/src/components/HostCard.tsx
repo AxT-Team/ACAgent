@@ -5,6 +5,7 @@ import { ago, duration, pct, rate } from "../lib/format";
 import { Progress } from "./ui/Progress";
 import { Sparkline } from "./ui/Sparkline";
 import { StatusIcon } from "./ui/StatusIcon";
+import { t } from "../i18n";
 
 interface HostCardProps {
   agent: Agent;
@@ -26,7 +27,7 @@ export function HostCard({ agent, history }: HostCardProps) {
             <span className="ellipsis">{agent.name}</span>
           </div>
           <div className="lrow-sub ellipsis">
-            {info.platform || "未知系统"} · {info.arch} · {info.cpu_cores} 核
+            {t("{0} · {1} · {2} 核", info.platform || t("未知系统"), info.arch, info.cpu_cores)}
           </div>
         </div>
         <Sparkline values={history} max={100} width={72} />

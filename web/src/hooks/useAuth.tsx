@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { Role, User } from "../api/types";
+import { t } from "../i18n";
 
 interface AuthValue {
   user: User | null;
@@ -15,12 +16,12 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 export const roleMeta: Record<Role, { label: string; desc: string }> = {
   admin: {
-    label: "管理员",
-    desc: "全部权限：主机、监控、告警、分组和状态页、通知渠道、账户与 API Key",
+    label: t("管理员"),
+    desc: t("全部权限：主机、监控、告警、分组和状态页、通知渠道、账户与 API Key"),
   },
   viewer: {
-    label: "只读成员",
-    desc: "可以查看全部监控数据，不能修改配置，看不到通知渠道设置、推送 Token 和请求头",
+    label: t("只读成员"),
+    desc: t("可以查看全部监控数据，不能修改配置，看不到通知渠道设置、推送 Token 和请求头"),
   },
 };
 

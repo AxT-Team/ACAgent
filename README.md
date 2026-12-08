@@ -24,7 +24,8 @@ the agent is a single binary that only makes outbound connections.
 **The agent cannot execute anything remotely**: there are no remote commands, no terminal, no file manager and no
 remote upgrades. Even if the dashboard is compromised, it cannot be used to run code on any host.
 
-> The dashboard UI and the detailed documentation under `docs/` are currently available in Simplified Chinese.
+> The dashboard UI is available in English and Simplified Chinese. The detailed documentation under `docs/` is
+> currently in Simplified Chinese.
 
 ## Features
 
@@ -72,6 +73,7 @@ remote upgrades. Even if the dashboard is compromised, it cannot be used to run 
 - Two roles, administrator and read-only member; API keys inherit their creator's role
 - Data retention is adjustable in the dashboard, with manual cleanup and database compaction
 - Works on desktop and mobile, with light and dark themes
+- English and Simplified Chinese interface; alert notifications can use either language
 
 **Transport**
 

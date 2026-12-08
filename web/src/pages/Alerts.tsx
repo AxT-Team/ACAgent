@@ -29,6 +29,8 @@ import { Switch } from "../components/ui/Switch";
 import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
 import { dateTime, duration } from "../lib/format";
+import { t, tServer } from "../i18n";
+import { tx } from "../i18n/tx";
 
 type TargetType = "agent" | "monitor" | "file";
 
@@ -43,14 +45,14 @@ interface KindMeta {
 }
 
 const kinds: Record<AlertKind, KindMeta> = {
-  offline: { label: "主机离线", key: "offline", icon: WifiOff, target: "agent" },
+  offline: { label: t("主机离线"), key: "offline", icon: WifiOff, target: "agent" },
   cpu: { label: "CPU", key: "cpu", icon: Cpu, unit: "%", target: "agent", threshold: true },
-  mem: { label: "内存", key: "mem", icon: MemoryStick, unit: "%", target: "agent", threshold: true },
-  disk: { label: "磁盘", key: "disk", icon: HardDrive, unit: "%", target: "agent", threshold: true },
+  mem: { label: t("内存"), key: "mem", icon: MemoryStick, unit: "%", target: "agent", threshold: true },
+  disk: { label: t("磁盘"), key: "disk", icon: HardDrive, unit: "%", target: "agent", threshold: true },
   load: { label: "Load1", key: "load1", icon: Gauge, target: "agent", threshold: true },
-  monitor_down: { label: "监控故障", key: "down", icon: Activity, target: "monitor" },
+  monitor_down: { label: t("监控故障"), key: "down", icon: Activity, target: "monitor" },
   cert_expiry: {
-    label: "证书到期",
+    label: t("证书到期"),
     key: "cert_days",
     icon: ShieldAlert,
     unit: "d",
@@ -58,29 +60,29 @@ const kinds: Record<AlertKind, KindMeta> = {
     threshold: true,
   },
   file_breach: {
-    label: "文件超限",
+    label: t("文件超限"),
     key: "file_breach",
     icon: FolderSearch,
     target: "file",
-    hint: "文件监控规则超过它设置的条件时告警，条件在文件监控中编辑。",
+    hint: t("文件监控规则超过它设置的条件时告警，条件在文件监控中编辑。"),
   },
   process_suspicious: {
-    label: "可疑进程",
+    label: t("可疑进程"),
     key: "suspicious",
     icon: ScanEye,
     target: "agent",
-    hint: "发现新程序、从临时目录运行或可执行文件已删除的进程时告警，每个进程单独通知，标记已处理或加入白名单后恢复。",
+    hint: t("发现新程序、从临时目录运行或可执行文件已删除的进程时告警，每个进程单独通知，标记已处理或加入白名单后恢复。"),
   },
   process_usage: {
-    label: "进程高占用",
+    label: t("进程高占用"),
     key: "proc_usage",
     icon: TrendingUp,
     target: "agent",
-    hint: "进程 CPU 或内存持续超过进程监控设置的阈值时告警，占用回落后恢复。",
+    hint: t("进程 CPU 或内存持续超过进程监控设置的阈值时告警，占用回落后恢复。"),
   },
 };
 
-const allTargets: Record<TargetType, string> = { agent: "全部主机", monitor: "全部监控", file: "全部文件监控" };
+const allTargets: Record<TargetType, string> = { agent: t("全部主机"), monitor: t("全部监控"), file: t("全部文件监控") };
 
 function seconds(s: number): string {
   return s % 60 === 0 ? `${s / 60}m` : `${s}s`;
@@ -156,15 +158,15 @@ export function AlertsPage() {
 
   const toggle = async (r: AlertRule) => {
     await api.put(`/api/alert-rules/${r.id}`, { ...r, enabled: !r.enabled });
-    toast(`${r.name} 已${r.enabled ? "停用" : "启用"}`);
+    toast(t("{0} 已{1}", r.name, r.enabled ? t("停用") : t("启用")));
     void rules.reload();
   };
 
   const remove = async (r: AlertRule) => {
-    const ok = await confirm({ title: `删除规则 ${r.name}`, confirm: "删除", danger: true });
+    const ok = await confirm({ title: t("删除规则 {0}", r.name), confirm: t("删除"), danger: true });
     if (ok) {
       await api.del(`/api/alert-rules/${r.id}`);
-      toast(`已删除 ${r.name}`);
+      toast(t("已删除 {0}", r.name));
       void rules.reload();
     }
   };
@@ -173,15 +175,15 @@ export function AlertsPage() {
     <div className="page">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">告警中心</h1>
+          <h1 className="page-title">{t("告警中心")}</h1>
           <p className="page-sub">
-            <b>{firing.length}</b> 条告警中，共 <b>{ruleList.length}</b> 条规则
+            {tx("{0} 条告警中，共 {1} 条规则", <b>{firing.length}</b>, <b>{ruleList.length}</b>)}
           </p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
             <Plus size={14} />
-            新建规则
+            {t("新建规则")}
           </button>
         </div>
       </div>
@@ -191,8 +193,8 @@ export function AlertsPage() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "events", label: "事件", count: eventList.length },
-            { value: "rules", label: "规则", count: ruleList.length },
+            { value: "events", label: t("事件"), count: eventList.length },
+            { value: "rules", label: t("规则"), count: ruleList.length },
           ]}
         />
       </div>
@@ -200,13 +202,13 @@ export function AlertsPage() {
       {tab === "events" &&
         (eventList.length === 0 ? (
           <div className="card">
-            <Empty icon={<BellRing size={16} />} title="没有告警事件" hint="规则触发后，事件会出现在这里" />
+            <Empty icon={<BellRing size={16} />} title={t("没有告警事件")} hint={t("规则触发后，事件会出现在这里")} />
           </div>
         ) : (
           <div className="list-card">
             {[
-              { title: "告警中", items: firing, icon: <StatusIcon state="down" /> },
-              { title: "已恢复", items: resolved, icon: <StatusIcon state="up" /> },
+              { title: t("告警中"), items: firing, icon: <StatusIcon state="down" /> },
+              { title: t("已恢复"), items: resolved, icon: <StatusIcon state="up" /> },
             ]
               .filter((g) => g.items.length > 0)
               .map((g) => (
@@ -224,11 +226,11 @@ export function AlertsPage() {
           <div className="card">
             <Empty
               icon={<BellRing size={16} />}
-              title="还没有告警规则"
-              hint="例如：主机离线 60 秒、CPU 持续 5 分钟高于 90%、证书剩余不足 14 天"
+              title={t("还没有告警规则")}
+              hint={t("例如：主机离线 60 秒、CPU 持续 5 分钟高于 90%、证书剩余不足 14 天")}
               action={
                 <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
-                  新建规则
+                  {t("新建规则")}
                 </button>
               }
             />
@@ -260,7 +262,7 @@ export function AlertsPage() {
                       type="button"
                       className="btn btn-ghost btn-icon btn-sm"
                       onClick={() => setEditing(r)}
-                      title="编辑"
+                      title={t("编辑")}
                     >
                       <Pencil size={13} />
                     </button>
@@ -268,7 +270,7 @@ export function AlertsPage() {
                       type="button"
                       className="btn btn-ghost btn-icon btn-sm"
                       onClick={() => remove(r)}
-                      title="删除"
+                      title={t("删除")}
                     >
                       <Trash2 size={13} />
                     </button>
@@ -286,7 +288,7 @@ export function AlertsPage() {
           channels={channels.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
-            toast(`已保存 ${name}`);
+            toast(t("已保存 {0}", name));
             void rules.reload();
             setTab("rules");
           }}
@@ -304,7 +306,7 @@ function EventRow({ event }: { event: AlertEvent }) {
       <div style={{ minWidth: 0 }}>
         <div className="lrow-title">
           <StatusIcon state={event.state === "firing" ? "down" : "up"} />
-          <span className="ellipsis">{event.message}</span>
+          <span className="ellipsis">{tServer(event.message)}</span>
         </div>
         <div className="lrow-sub">{event.rule_name}</div>
       </div>
@@ -315,7 +317,7 @@ function EventRow({ event }: { event: AlertEvent }) {
         {dateTime(event.started_at)}
       </div>
       <div className="lrow-meta">
-        <div>{event.state === "firing" ? `已持续 ${lasted}` : `持续 ${lasted}`}</div>
+        <div>{event.state === "firing" ? t("已持续 {0}", lasted) : t("持续 {0}", lasted)}</div>
       </div>
     </div>
   );
@@ -366,24 +368,24 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
   return (
     <Modal
       open
-      crumb="告警规则"
-      title={r.id ? r.name : "新建规则"}
+      crumb={t("告警规则")}
+      title={r.id ? r.name : t("新建规则")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save}>
-            {r.id ? "保存" : "创建"}
+            {r.id ? t("保存") : t("创建")}
           </button>
         </>
       }
     >
       <div className="form">
         <div className="form-section">
-          <div className="form-section-title">条件</div>
+          <div className="form-section-title">{t("条件")}</div>
           <div className="option-grid compact">
             {(Object.keys(kinds) as AlertKind[]).map((k) => {
               const K = kinds[k];
@@ -400,12 +402,12 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
               );
             })}
           </div>
-          <Field label="名称" full>
+          <Field label={t("名称")} full>
             <input
               className="input"
               value={r.name ?? ""}
               onChange={(e) => setR({ ...r, name: e.target.value })}
-              placeholder="例如 生产机 CPU 过高"
+              placeholder={t("例如 生产机 CPU 过高")}
               autoFocus
             />
           </Field>
@@ -415,7 +417,7 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
               <span>{kind.hint}</span>
             </div>
           )}
-          <Field label="对象">
+          <Field label={t("对象")}>
             <select className="select" value={r.target} onChange={(e) => setR({ ...r, target: e.target.value })}>
               <option value="">{allTargets[kind.target]}</option>
               {targets.map((t) => (
@@ -425,7 +427,7 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
               ))}
             </select>
           </Field>
-          <Field label="持续时长（秒）">
+          <Field label={t("持续时长（秒）")}>
             <input
               className="input"
               type="number"
@@ -435,8 +437,8 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
           </Field>
           {kind.threshold && (
             <Field
-              label={`阈值${kind.unit ? `（${kind.unit === "d" ? "天" : kind.unit}）` : ""}`}
-              hint={r.kind === "cert_expiry" ? "剩余天数低于该值时告警" : "高于该值时告警"}
+              label={t("阈值{0}", kind.unit ? t("（{0}）", kind.unit === "d" ? t("天") : kind.unit) : "")}
+              hint={r.kind === "cert_expiry" ? t("剩余天数低于该值时告警") : t("高于该值时告警")}
             >
               <input
                 className="input"
@@ -447,7 +449,7 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
             </Field>
           )}
           <div className="field">
-            <span className="field-label">预览</span>
+            <span className="field-label">{t("预览")}</span>
             <div className="input row" style={{ background: "var(--surface-2)" }}>
               {preview}
             </div>
@@ -455,11 +457,11 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
         </div>
 
         <div className="form-section">
-          <div className="form-section-title">通知</div>
+          <div className="form-section-title">{t("通知")}</div>
           <div className="field full">
-            <span className="field-label">通知渠道</span>
+            <span className="field-label">{t("通知渠道")}</span>
             <div className="row wrap">
-              {channels.length === 0 && <span className="small muted">还没有配置通知渠道</span>}
+              {channels.length === 0 && <span className="small muted">{t("还没有配置通知渠道")}</span>}
               {channels.map((c) => (
                 <button
                   key={c.id}
@@ -471,9 +473,9 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
                 </button>
               ))}
             </div>
-            <span className="field-hint">都不选时只记录告警，不发送通知</span>
+            <span className="field-hint">{t("都不选时只记录告警，不发送通知")}</span>
           </div>
-          <Switch checked={!!r.enabled} onChange={(v) => setR({ ...r, enabled: v })} label="启用规则" />
+          <Switch checked={!!r.enabled} onChange={(v) => setR({ ...r, enabled: v })} label={t("启用规则")} />
         </div>
         {error && <div className="error-text full">{error}</div>}
       </div>

@@ -8,6 +8,7 @@ import { StatusIcon } from "../components/ui/StatusIcon";
 import { useApi } from "../hooks/useApi";
 import { clock, rate, shortDate } from "../lib/format";
 import { isSandboxed, resolveTheme, safeHref, sectionMeta, themeVars } from "../lib/statusTheme";
+import { t } from "../i18n";
 
 function ratio(days: DayUptime[]): number {
   const total = days.reduce((s, d) => s + d.total, 0);
@@ -25,7 +26,7 @@ function UptimeBars({ days, compact }: { days: DayUptime[]; compact?: boolean })
       {days.map((d) => {
         const r = d.total === 0 ? -1 : d.ok / d.total;
         const cls = r < 0 ? "none" : r < 0.95 ? "bad" : r < 0.995 ? "warn" : "";
-        const tip = r < 0 ? `${shortDate(d.day)}\n无数据` : `${shortDate(d.day)}\n${pctText(r)} · ${d.total} 次检查`;
+        const tip = r < 0 ? t("{0}\n无数据", shortDate(d.day)) : t("{0}\n{1} · {2} 次检查", shortDate(d.day), pctText(r), d.total);
         return <span key={d.day} className={cls} data-tip={tip} />;
       })}
     </div>
@@ -82,9 +83,9 @@ function ServiceRow({ monitor: m, n, nested }: { monitor: PublicMonitor; n: numb
         <div className="svc-name">
           <StatusIcon state={monitorState(m.state)} />
           <span className="ellipsis">{m.name}</span>
-          {m.state === "down" && <span className="svc-flag">故障</span>}
+          {m.state === "down" && <span className="svc-flag">{t("故障")}</span>}
         </div>
-        <span className="svc-pct">{pctText(ratio(md))} 可用</span>
+        <span className="svc-pct">{t("{0} 可用", pctText(ratio(md)))}</span>
       </div>
       <UptimeBars days={md} compact />
     </div>
@@ -104,12 +105,12 @@ function ServiceGroup({ name, monitors, n }: { name: string; monitors: PublicMon
             <StatusIcon state={state} />
             <span className="ellipsis">{name}</span>
             <button type="button" className="svc-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-              {monitors.length} 项服务
+              {t("{0} 项服务", monitors.length)}
               <ChevronRight size={13} />
             </button>
-            {down > 0 && <span className="svc-flag">{down} 项故障</span>}
+            {down > 0 && <span className="svc-flag">{t("{0} 项故障", down)}</span>}
           </div>
-          <span className="svc-pct">{pctText(ratio(days))} 可用</span>
+          <span className="svc-pct">{t("{0} 可用", pctText(ratio(days)))}</span>
         </div>
         <UptimeBars days={days} compact />
       </div>
@@ -243,7 +244,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
   }, [theme.favicon_url]);
 
   useEffect(() => {
-    document.title = theme.title || (group ? `${group.name} · 状态` : "服务状态");
+    document.title = theme.title || (group ? t("{0} · 状态", group.name) : t("服务状态"));
   }, [theme.title, group]);
 
   // Custom JavaScript runs once per page load, only in the sandbox. It can
@@ -277,9 +278,9 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
           <div className="status-hero sp-hero bad">
             <StatusIcon state="offline" size={28} />
             <div>
-              <h2>状态页不存在</h2>
+              <h2>{t("状态页不存在")}</h2>
               <div className="meta">
-                <span>链接可能已失效，或该分组未公开</span>
+                <span>{t("链接可能已失效，或该分组未公开")}</span>
               </div>
             </div>
           </div>
@@ -294,23 +295,23 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
   const offlineAgents = s ? s.agents.filter((a) => !a.online).length : 0;
   const problems = downMonitors + offlineAgents;
 
-  let headline = "加载中…";
+  let headline = t("加载中…");
   if (s && problems === 0) {
-    headline = "所有系统运行正常";
+    headline = t("所有系统运行正常");
   } else if (s) {
     const parts: string[] = [];
     if (downMonitors > 0) {
-      parts.push(`${downMonitors} 个服务故障`);
+      parts.push(t("{0} 个服务故障", downMonitors));
     }
     if (offlineAgents > 0) {
-      parts.push(`${offlineAgents} 个节点离线`);
+      parts.push(t("{0} 个节点离线", offlineAgents));
     }
-    headline = parts.join("，");
+    headline = parts.join(t("，"));
   }
 
   const nodeGroups = new Map<string, NonNullable<typeof s>["agents"]>();
   for (const a of s?.agents ?? []) {
-    const key = a.group || "节点";
+    const key = a.group || t("节点");
     nodeGroups.set(key, [...(nodeGroups.get(key) ?? []), a]);
   }
   const compact = theme.node_style === "compact";
@@ -323,9 +324,9 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
           <h2>{headline}</h2>
           <div className="meta">
             <span>
-              {n} 天可用率 {pctText(ratio(days))}
+              {t("{0} 天可用率 {1}", n, pctText(ratio(days)))}
             </span>
-            {s && <span>更新于 {clock(s.server_time)}</span>}
+            {s && <span>{t("更新于 {0}", clock(s.server_time))}</span>}
           </div>
         </div>
       </div>
@@ -334,7 +335,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
       <>
         <div className="section-head">
           <div className="section-title">
-            总体可用率
+            {t("总体可用率")}
             <span className="muted">{n}d</span>
           </div>
           <span className="mono muted">{pctText(ratio(days))}</span>
@@ -343,7 +344,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
         <div className="uptime-axis">
           <span>{shortDate(days[0].day)}</span>
           <span>{shortDate(days[Math.floor(days.length / 2)].day)}</span>
-          <span>今天</span>
+          <span>{t("今天")}</span>
         </div>
       </>
     ),
@@ -351,12 +352,12 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
       <>
         <div className="section-head">
           <div className="section-title">
-            服务
+            {t("服务")}
             <span className="muted">{s.monitors.length}</span>
           </div>
           {days.length > 0 && (
             <span className="mono muted small">
-              {shortDate(days[0].day)} – 今天
+              {t("{0} – 今天", shortDate(days[0].day))}
             </span>
           )}
         </div>
@@ -384,7 +385,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
                     <div style={{ minWidth: 0 }}>
                       <div className="ellipsis">{a.name}</div>
                       <div className="lrow-sub mono ellipsis">
-                        {a.online ? `CPU ${a.cpu.toFixed(0)}% · ↓ ${rate(a.net_in)}` : "离线"}
+                        {a.online ? `CPU ${a.cpu.toFixed(0)}% · ↓ ${rate(a.net_in)}` : t("离线")}
                       </div>
                     </div>
                   </div>
@@ -407,7 +408,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
                     <Progress label="MEM" value={a.mem_pct} />
                     <Progress label="DISK" value={a.disk_pct} />
                   </div>
-                  <div className={`svc-state ${a.online ? "" : "bad"}`}>{a.online ? "在线" : "离线"}</div>
+                  <div className={`svc-state ${a.online ? "" : "bad"}`}>{a.online ? t("在线") : t("离线")}</div>
                 </div>
               ))
             )}
@@ -425,7 +426,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
     <div className="sp" data-bg={resolved.background} data-preset={resolved.presetKey} data-mode={mode}>
       {preview && codeBlocked && (
         <div className="sp-dev-note">
-          当前页面不在沙箱中（开发服务器），自定义 HTML 和 JavaScript 不会运行；通过 acserver 访问时会正常生效。
+          {t("当前页面不在沙箱中（开发服务器），自定义 HTML 和 JavaScript 不会运行；通过 acserver 访问时会正常生效。")}
         </div>
       )}
       <header className="status-top sp-header">
@@ -445,14 +446,14 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
                 type="button"
                 className="btn btn-ghost btn-icon btn-sm"
                 onClick={() => setVisitorMode(mode === "dark" ? "light" : "dark")}
-                aria-label="切换浅色或深色"
+                aria-label={t("切换浅色或深色")}
               >
                 {mode === "dark" ? <Sun size={14} /> : <Moon size={14} />}
               </button>
             )}
             {!fixed && !theme.hide_console && (
               <a className="btn btn-ghost btn-sm" href="/">
-                控制台
+                {t("控制台")}
                 <ArrowUpRight size={12} />
               </a>
             )}
@@ -484,7 +485,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
         )}
         <footer className="status-foot sp-footer">
           <span>{theme.footer || (theme.hide_powered ? "" : "Powered by ACAgent")}</span>
-          <span>{theme.footer && !theme.hide_powered && "Powered by ACAgent · "}每 15 秒自动刷新</span>
+          <span>{t("{0}每 15 秒自动刷新", theme.footer && !theme.hide_powered ? "Powered by ACAgent · " : "")}</span>
         </footer>
       </main>
     </div>

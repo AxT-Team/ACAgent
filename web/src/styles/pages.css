@@ -2327,6 +2327,32 @@ a.sv-row:hover {
   color: var(--text);
 }
 
+.auth-lang {
+  display: flex;
+  align-self: center;
+  gap: 4px;
+}
+
+.auth-lang button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.auth-lang button:hover {
+  color: var(--text);
+}
+
+.auth-lang button.active {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 /* shared multi-select list */
 .cz-listwrap {
   display: flex;
@@ -3942,6 +3968,17 @@ a.sv-row:hover {
 .sx-db {
   border-radius: var(--radius);
   background: var(--surface);
+}
+
+.sx-lang {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 32px;
+  padding: 20px 24px;
+}
+
+.sx-lang .field {
+  margin: 0;
 }
 
 .sx-db-acts {

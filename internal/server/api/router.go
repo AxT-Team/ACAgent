@@ -74,6 +74,7 @@ func (s *Server) Handler() http.Handler {
 	route("POST /api/auth/password", s.changePassword)
 	route("GET /api/overview", s.overview)
 	route("GET /api/about", s.about)
+	route("PUT /api/notify-lang", s.setNotifyLang)
 	route("GET /api/database", s.database)
 	route("PUT /api/database/retention", s.setRetention)
 	route("DELETE /api/database/retention", s.resetRetention)

@@ -674,7 +674,7 @@ const events: AlertEvent[] = [
     target: a("sg-proxy-01").id,
     target_name: "sg-proxy-01",
     state: "resolved",
-    message: "主机 sg-proxy-01 CPU 96.1% 超过 90%",
+    message: "主机 sg-proxy-01 CPU 使用率 96.1% 超过 90%",
     value: 96.1,
     started_at: now() - 7 * 3600_000,
     resolved_at: now() - 6.5 * 3600_000,
@@ -700,7 +700,7 @@ const events: AlertEvent[] = [
     target: a("win-build-01").id,
     target_name: "win-build-01",
     state: "resolved",
-    message: "主机 win-build-01 已离线",
+    message: "主机 win-build-01 离线",
     value: 0,
     started_at: now() - 30 * 3600_000,
     resolved_at: now() - 30 * 3600_000 + 9 * 60_000,
@@ -726,7 +726,7 @@ const events: AlertEvent[] = [
     target: a("sh-office-nas").id,
     target_name: "sh-office-nas",
     state: "firing",
-    message: "主机 sh-office-nas 已离线",
+    message: "主机 sh-office-nas 离线",
     value: 0,
     started_at: now() - 3 * 3600_000,
     resolved_at: 0,
@@ -752,7 +752,7 @@ const events: AlertEvent[] = [
     target: a("la-media-01").id,
     target_name: "la-media-01",
     state: "firing",
-    message: "主机 la-media-01 CPU 92.4% 超过 90%",
+    message: "主机 la-media-01 CPU 使用率 92.4% 超过 90%",
     value: 92.4,
     started_at: now() - 18 * 60_000,
     resolved_at: 0,
@@ -765,7 +765,7 @@ const events: AlertEvent[] = [
     target: a("tokyo-db-01").id,
     target_name: "tokyo-db-01",
     state: "resolved",
-    message: "主机 tokyo-db-01 磁盘 87.0% 超过 85%",
+    message: "主机 tokyo-db-01 磁盘使用率 87.0% 超过 85%",
     value: 87,
     started_at: now() - 26 * 3600_000,
     resolved_at: now() - 20 * 3600_000,
@@ -791,7 +791,7 @@ const events: AlertEvent[] = [
     target: a("sg-proxy-01").id,
     target_name: "sg-proxy-01",
     state: "resolved",
-    message: "主机 sg-proxy-01 已离线",
+    message: "主机 sg-proxy-01 离线",
     value: 0,
     started_at: now() - 3 * DAY,
     resolved_at: now() - 3 * DAY + 3 * 60_000,
@@ -804,7 +804,7 @@ const events: AlertEvent[] = [
     target: a("la-media-01").id,
     target_name: "la-media-01",
     state: "resolved",
-    message: "主机 la-media-01 内存 93.1% 超过 90%",
+    message: "主机 la-media-01 内存使用率 93.1% 超过 90%",
     value: 93.1,
     started_at: now() - 5 * DAY,
     resolved_at: now() - 5 * DAY + 42 * 60_000,
@@ -1270,6 +1270,7 @@ function pluginRoute(method: string, p: string, body: unknown): unknown {
   return null;
 }
 
+let mockNotifyLang: "zh-CN" | "en-US" = "zh-CN";
 const mockDb: DatabaseInfo = {
   stats: {
     size: 412 * 1024 * 1024,
@@ -1320,7 +1321,12 @@ function route(method: string, path: string, body: unknown): unknown {
       os: "linux",
       arch: "amd64",
       started_at: Date.now() - 19 * 86400_000 - 5 * 3600_000,
+      notify_lang: mockNotifyLang,
     };
+  }
+  if (p === "/api/notify-lang") {
+    mockNotifyLang = (body as { lang: "zh-CN" | "en-US" }).lang;
+    return undefined;
   }
   if (p === "/api/database") return mockDb;
   if (p === "/api/database/retention") {

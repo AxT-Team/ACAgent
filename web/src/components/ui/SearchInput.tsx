@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Kbd } from "./Kbd";
+import { t } from "../../i18n";
 
 interface SearchInputProps {
   value: string;
@@ -17,7 +18,7 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 // SearchInput focuses on "/" and clears on Escape, like most dev tools.
-export function SearchInput({ value, onChange, placeholder = "搜索…" }: SearchInputProps) {
+export function SearchInput({ value, onChange, placeholder = t("搜索…") }: SearchInputProps) {
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {

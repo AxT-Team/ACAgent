@@ -1,8 +1,9 @@
 import type { Tone } from "../components/ui/Badge";
 import type { PluginHostState, PluginTarget } from "../api/types";
+import { t } from "../i18n";
 
 export const pluginRisk =
-  "插件是第三方程序，ACAgent 官方不审核、不担保。信任后它会在主机上以 Agent 服务的权限运行，没有额外的沙箱：能读取 Agent 能读取的内容、访问网络，并把数据发回面板。插件自带的页面可以读取面板里的监控数据（不含凭据、API Key 和用户，也不能修改任何东西）并联网，读到的数据可以被发到外部。只安装你了解来源并愿意承担风险的插件。";
+  t("插件是第三方程序，ACAgent 官方不审核、不担保。信任后它会在主机上以 Agent 服务的权限运行，没有额外的沙箱：能读取 Agent 能读取的内容、访问网络，并把数据发回面板。插件自带的页面可以读取面板里的监控数据（不含凭据、API Key 和用户，也不能修改任何东西）并联网，读到的数据可以被发到外部。只安装你了解来源并愿意承担风险的插件。");
 
 export const pluginsSnippet = `plugins:
   enabled: true`;
@@ -10,13 +11,13 @@ export const pluginsSnippet = `plugins:
 export const trustCommand = (id: string) => `sudo acagent plugin trust ${id}`;
 
 export const hostStateLabel: Record<PluginHostState, string> = {
-  pending: "等待主机响应",
-  disabled: "主机未开启插件",
-  rejected: "主机拒绝",
-  downloading: "下载中",
-  untrusted: "待信任",
-  running: "运行中",
-  error: "出错",
+  pending: t("等待主机响应"),
+  disabled: t("主机未开启插件"),
+  rejected: t("主机拒绝"),
+  downloading: t("下载中"),
+  untrusted: t("待信任"),
+  running: t("运行中"),
+  error: t("出错"),
 };
 
 export const hostStateTone: Record<PluginHostState, Tone> = {

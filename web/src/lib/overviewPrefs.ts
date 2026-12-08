@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // Overview layout preferences. Stored server-side per user under the
 // "overview" key; normalize() keeps old or hand-edited documents usable.
 
@@ -5,14 +6,14 @@ export const tileKeys = ["hosts", "uptime", "cpu", "bandwidth", "mem", "disk", "
 export type TileKey = (typeof tileKeys)[number];
 
 export const tileMeta: Record<TileKey, { label: string; hint: string }> = {
-  hosts: { label: "在线主机", hint: "在线数量与每台主机的 CPU 柱" },
-  uptime: { label: "24 小时可用率", hint: "全部服务的平均可用率与心跳" },
-  cpu: { label: "平均 CPU", hint: "在线主机平均 CPU 与实时趋势" },
-  bandwidth: { label: "实时带宽", hint: "全部主机上下行合计" },
-  mem: { label: "平均内存", hint: "在线主机平均内存占用" },
-  disk: { label: "磁盘用量", hint: "全部主机磁盘已用 / 总量" },
-  alerts: { label: "触发中告警", hint: "当前未恢复的告警数量" },
-  latency: { label: "平均延迟", hint: "最近一次成功检查的平均响应时间" },
+  hosts: { label: t("在线主机"), hint: t("在线数量与每台主机的 CPU 柱") },
+  uptime: { label: t("24 小时可用率"), hint: t("全部服务的平均可用率与心跳") },
+  cpu: { label: t("平均 CPU"), hint: t("在线主机平均 CPU 与实时趋势") },
+  bandwidth: { label: t("实时带宽"), hint: t("全部主机上下行合计") },
+  mem: { label: t("平均内存"), hint: t("在线主机平均内存占用") },
+  disk: { label: t("磁盘用量"), hint: t("全部主机磁盘已用 / 总量") },
+  alerts: { label: t("触发中告警"), hint: t("当前未恢复的告警数量") },
+  latency: { label: t("平均延迟"), hint: t("最近一次成功检查的平均响应时间") },
 };
 
 export const loadColumns = ["cpu", "mem", "disk", "swap", "load", "net", "tcp"] as const;
@@ -20,12 +21,12 @@ export type LoadColumn = (typeof loadColumns)[number];
 
 export const loadColumnMeta: Record<LoadColumn, string> = {
   cpu: "CPU",
-  mem: "内存",
-  disk: "磁盘",
+  mem: t("内存"),
+  disk: t("磁盘"),
   swap: "Swap",
-  load: "负载",
-  net: "网络",
-  tcp: "TCP 连接",
+  load: t("负载"),
+  net: t("网络"),
+  tcp: t("TCP 连接"),
 };
 
 export const loadSorts = ["cpu", "mem", "disk", "net", "name"] as const;
@@ -35,10 +36,10 @@ export const svcColumns = ["beats", "uptime", "uptime7d", "latency"] as const;
 export type SvcColumn = (typeof svcColumns)[number];
 
 export const svcColumnMeta: Record<SvcColumn, string> = {
-  beats: "检查记录",
-  uptime: "24h 可用率",
-  uptime7d: "7d 可用率",
-  latency: "延迟",
+  beats: t("检查记录"),
+  uptime: t("24h 可用率"),
+  uptime7d: t("7d 可用率"),
+  latency: t("延迟"),
 };
 
 export const svcSorts = ["status", "name", "uptime", "latency"] as const;

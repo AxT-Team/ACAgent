@@ -26,6 +26,8 @@ import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
 import { bytes } from "../lib/format";
 import { pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
+import { t, tServer } from "../i18n";
+import { tx } from "../i18n/tx";
 
 type Tab = "installed" | "store";
 
@@ -39,10 +41,10 @@ export function PluginsPage() {
 
   const remove = async (p: Plugin) => {
     const ok = await confirm({
-      title: `卸载 ${p.title}`,
+      title: t("卸载 {0}", p.title),
       message:
-        "面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。",
-      confirm: "卸载",
+        t("面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。"),
+      confirm: t("卸载"),
       danger: true,
     });
     if (!ok) {
@@ -51,7 +53,7 @@ export function PluginsPage() {
     try {
       await api.del(`/api/plugins/${p.id}`);
       await reload();
-      toast(`已卸载 ${p.title}`);
+      toast(t("已卸载 {0}", p.title));
     } catch (err) {
       toast((err as Error).message, "error");
     }
@@ -72,32 +74,32 @@ export function PluginsPage() {
   // about this specific package.
   const acceptRisk = async (what: string, detail: string) => {
     const first = await confirm({
-      title: "安装第三方插件",
+      title: t("安装第三方插件"),
       message: pluginRisk,
-      confirm: "我了解风险，继续",
+      confirm: t("我了解风险，继续"),
       danger: true,
     });
     if (!first) {
       return false;
     }
     return confirm({
-      title: `确认安装 ${what}`,
+      title: t("确认安装 {0}", what),
       message: (
         <>
           {detail}
           <br />
           <br />
-          安装只是把插件包保存到面板，不会发给任何主机。之后下发到主机时会再次确认，并且每台主机都要由管理员在本机执行信任命令后才会运行。
+          {t("安装只是把插件包保存到面板，不会发给任何主机。之后下发到主机时会再次确认，并且每台主机都要由管理员在本机执行信任命令后才会运行。")}
         </>
       ),
-      confirm: "安装",
+      confirm: t("安装"),
       danger: true,
     });
   };
 
   const done = async (p: Plugin, replaced: boolean) => {
     await reload();
-    toast(replaced ? `${p.title} 已更新到 ${p.version}，主机需要重新信任` : `已安装 ${p.title}`);
+    toast(replaced ? t("{0} 已更新到 {1}，主机需要重新信任", p.title, p.version) : t("已安装 {0}", p.title));
     navigate(pluginSettingsPath(p));
   };
 
@@ -105,9 +107,7 @@ export function PluginsPage() {
     const old = installedByName.get(e.name);
     const ok = await acceptRisk(
       `${e.title} ${e.version}`,
-      `来源：${e.url}。作者“${e.author || "未填写"}”和描述由插件仓库提供，未经验证。${
-        old ? `这会替换已安装的 ${old.version}，新版本是另一个 sha256，所有主机都要重新信任。` : ""
-      }`,
+      t("来源：{0}。作者“{1}”和描述由插件仓库提供，未经验证。{2}", e.url, e.author || t("未填写"), old ? t("这会替换已安装的 {0}，新版本是另一个 sha256，所有主机都要重新信任。", old.version) : ""),
     );
     if (!ok) {
       return;
@@ -125,7 +125,7 @@ export function PluginsPage() {
   const upload = async (file: File) => {
     const ok = await acceptRisk(
       file.name,
-      `你正在上传本地文件 ${file.name}（${bytes(file.size)}）。手动上传的插件没有经过任何仓库，请确认它来自你信任的开发者。`,
+      t("你正在上传本地文件 {0}（{1}）。手动上传的插件没有经过任何仓库，请确认它来自你信任的开发者。", file.name, bytes(file.size)),
     );
     if (!ok) {
       return;
@@ -150,20 +150,17 @@ export function PluginsPage() {
     <div className="page">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">插件商店</h1>
+          <h1 className="page-title">{t("插件商店")}</h1>
           <p className="page-sub">
-            已安装 <b>{plugins.length}</b> 个
-            {isAdmin && (
-              <>
-                ，商店 <b>{storeCount}</b> 个
-              </>
-            )}
+            {isAdmin
+              ? tx("已安装 {0} 个，商店 {1} 个", <b>{plugins.length}</b>, <b>{storeCount}</b>)
+              : tx("已安装 {0} 个", <b>{plugins.length}</b>)}
           </p>
         </div>
         <div className="page-actions admin-only">
-          <button type="button" className="btn" onClick={() => setEditIndex(true)} title="插件仓库">
+          <button type="button" className="btn" onClick={() => setEditIndex(true)} title={t("插件仓库")}>
             <Settings2 size={14} />
-            <span className="btn-text">插件仓库</span>
+            <span className="btn-text">{t("插件仓库")}</span>
           </button>
           <button
             type="button"
@@ -172,7 +169,7 @@ export function PluginsPage() {
             onClick={() => fileInput.current?.click()}
           >
             <Upload size={14} />
-            {busy === "upload" ? "上传中…" : "上传插件包"}
+            {busy === "upload" ? t("上传中…") : t("上传插件包")}
           </button>
           <input
             ref={fileInput}
@@ -195,19 +192,19 @@ export function PluginsPage() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "installed", label: "已安装", count: plugins.length },
-            { value: "store", label: "商店", count: storeCount },
+            { value: "installed", label: t("已安装"), count: plugins.length },
+            { value: "store", label: t("商店"), count: storeCount },
           ]}
         />
         <div className="plugin-toolbar-end">
-          <SearchInput value={query} onChange={setQuery} placeholder="搜索插件…" />
+          <SearchInput value={query} onChange={setQuery} placeholder={t("搜索插件…")} />
           {tab === "store" && isAdmin && (
             <button
               type="button"
               className="btn btn-icon"
               onClick={() => void store.reload()}
-              title="刷新插件仓库"
-              aria-label="刷新插件仓库"
+              title={t("刷新插件仓库")}
+              aria-label={t("刷新插件仓库")}
             >
               <RefreshCw size={14} />
             </button>
@@ -219,7 +216,7 @@ export function PluginsPage() {
         <div className="notice plugin-risk">
           <ShieldAlert size={15} />
           <div className="plugin-risk-text">
-            <b>第三方插件以 Agent 服务的权限运行</b>
+            <b>{t("第三方插件以 Agent 服务的权限运行")}</b>
             <span>{pluginRisk}</span>
           </div>
         </div>
@@ -230,10 +227,10 @@ export function PluginsPage() {
           <div className="card">
             <Empty
               icon={<Puzzle size={16} />}
-              title={plugins.length === 0 ? "还没有安装插件" : "没有匹配的插件"}
+              title={plugins.length === 0 ? t("还没有安装插件") : t("没有匹配的插件")}
               hint={
                 plugins.length === 0
-                  ? "从商店安装，或上传一个插件包。安装后每个插件在侧边栏有自己的页面，设置在这里。"
+                  ? t("从商店安装，或上传一个插件包。安装后每个插件在侧边栏有自己的页面，设置在这里。")
                   : undefined
               }
             />
@@ -262,14 +259,14 @@ export function PluginsPage() {
                         <span className={`plugin-dot ${tone}`} />
                         <span className="plugin-state">
                           {p.panel_only
-                            ? "只有页面"
+                            ? t("只有页面")
                             : !p.enabled
-                              ? "未下发"
-                              : `${running}/${p.targets.length} 台运行中`}
+                              ? t("未下发")
+                              : t("{0}/{1} 台运行中", running, p.targets.length)}
                         </span>
-                        {waiting > 0 && <span className="plugin-waiting">{waiting} 台待信任</span>}
+                        {waiting > 0 && <span className="plugin-waiting">{t("{0} 台待信任", waiting)}</span>}
                         <span className="mono">{p.name}</span>
-                        <span className="hide-sm">{p.author || "未填写作者"}</span>
+                        <span className="hide-sm">{p.author || t("未填写作者")}</span>
                       </div>
                     </div>
                   </div>
@@ -280,8 +277,8 @@ export function PluginsPage() {
                         target="_blank"
                         rel="noreferrer noopener"
                         className="btn btn-ghost btn-icon btn-sm"
-                        data-tip="插件主页"
-                        aria-label="插件主页"
+                        data-tip={t("插件主页")}
+                        aria-label={t("插件主页")}
                       >
                         <ExternalLink size={14} />
                       </a>
@@ -289,8 +286,8 @@ export function PluginsPage() {
                       <Link
                         to={pluginPath(p)}
                         className="btn btn-ghost btn-icon btn-sm"
-                        data-tip="插件页面"
-                        aria-label="插件页面"
+                        data-tip={t("插件页面")}
+                        aria-label={t("插件页面")}
                       >
                         <AppWindow size={14} />
                       </Link>
@@ -300,16 +297,16 @@ export function PluginsPage() {
                         <Link
                           to={pluginSettingsPath(p)}
                           className="btn btn-ghost btn-icon btn-sm"
-                          data-tip="设置"
-                          aria-label="设置"
+                          data-tip={t("设置")}
+                          aria-label={t("设置")}
                         >
                           <Settings2 size={14} />
                         </Link>
                         <button
                           type="button"
                           className="btn btn-ghost btn-icon btn-sm"
-                          data-tip="删除"
-                          aria-label="删除"
+                          data-tip={t("删除")}
+                          aria-label={t("删除")}
                           onClick={() => void remove(p)}
                         >
                           <Trash2 size={14} />
@@ -324,21 +321,21 @@ export function PluginsPage() {
         )
       ) : !isAdmin ? (
         <div className="card">
-          <Empty icon={<Store size={16} />} title="只有管理员可以浏览商店和安装插件" />
+          <Empty icon={<Store size={16} />} title={t("只有管理员可以浏览商店和安装插件")} />
         </div>
       ) : store.loading ? (
         <div className="card">
-          <Empty icon={<Store size={16} />} title="正在读取插件仓库…" />
+          <Empty icon={<Store size={16} />} title={t("正在读取插件仓库…")} />
         </div>
       ) : store.data?.error || store.error ? (
         <div className="card">
           <Empty
             icon={<Store size={16} />}
-            title="读取插件仓库失败"
-            hint={store.data?.error || store.error}
+            title={t("读取插件仓库失败")}
+            hint={tServer(store.data?.error) || store.error}
             action={
               <button type="button" className="btn" onClick={() => setEditIndex(true)}>
-                设置插件仓库
+                {t("设置插件仓库")}
               </button>
             }
           />
@@ -347,15 +344,15 @@ export function PluginsPage() {
         <div className="card">
           <Empty
             icon={<Store size={16} />}
-            title={store.data?.index_url ? "仓库里没有匹配的插件" : "还没有设置插件仓库"}
+            title={store.data?.index_url ? t("仓库里没有匹配的插件") : t("还没有设置插件仓库")}
             hint={
               store.data?.index_url
                 ? undefined
-                : "插件仓库是一个列出插件包地址和 sha256 的 JSON 文件。填入社区仓库的地址，或直接上传插件包。"
+                : t("插件仓库是一个列出插件包地址和 sha256 的 JSON 文件。填入社区仓库的地址，或直接上传插件包。")
             }
             action={
               <button type="button" className="btn" onClick={() => setEditIndex(true)}>
-                设置插件仓库
+                {t("设置插件仓库")}
               </button>
             }
           />
@@ -374,12 +371,12 @@ export function PluginsPage() {
                   <div className="plugin-title-line">
                     <span className="plugin-title ellipsis">{e.title}</span>
                     <span className="plugin-version">{e.version}</span>
-                    <Badge tone="amber">第三方</Badge>
+                    <Badge tone="amber">{t("第三方")}</Badge>
                   </div>
                 </div>
-                <p className="plugin-desc">{e.description || "没有描述"}</p>
+                <p className="plugin-desc">{e.description || t("没有描述")}</p>
                 <div className="plugin-meta">
-                  <span className="ellipsis">{e.author || "未填写作者"}</span>
+                  <span className="ellipsis">{e.author || t("未填写作者")}</span>
                   <span className="mono" title={e.sha256}>
                     {shortId(e.sha256)}
                   </span>
@@ -392,7 +389,7 @@ export function PluginsPage() {
                       target="_blank"
                       rel="noreferrer noopener"
                       className="btn btn-ghost btn-icon btn-sm"
-                      title="插件主页"
+                      title={t("插件主页")}
                     >
                       <ExternalLink size={14} />
                     </a>
@@ -401,7 +398,7 @@ export function PluginsPage() {
                   )}
                   {same ? (
                     <Link to={pluginPath(e)} className="btn btn-sm plugin-action">
-                      已安装
+                      {t("已安装")}
                     </Link>
                   ) : (
                     <button
@@ -409,9 +406,9 @@ export function PluginsPage() {
                       className="btn btn-sm btn-primary plugin-action"
                       disabled={busy !== ""}
                       onClick={() => void install(e)}
-                      title={old ? `当前 ${old.version}` : undefined}
+                      title={old ? t("当前 {0}", old.version) : undefined}
                     >
-                      {busy === e.sha256 ? "安装中…" : old ? "更新" : "安装"}
+                      {busy === e.sha256 ? t("安装中…") : old ? t("更新") : t("安装")}
                     </button>
                   )}
                 </div>
@@ -450,25 +447,25 @@ function IndexModal({ url, onClose, onSaved }: { url: string; onClose: () => voi
   return (
     <Modal
       open
-      crumb="插件商店"
-      title="插件仓库"
+      crumb={t("插件商店")}
+      title={t("插件仓库")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" onClick={save}>
-            保存
+            {t("保存")}
           </button>
         </>
       }
     >
       <div className="stack">
         <Field
-          label="仓库索引地址"
-          hint="一个 JSON 文件的 http(s) 地址，由面板服务器读取。留空则只能手动上传插件包。"
+          label={t("仓库索引地址")}
+          hint={t("一个 JSON 文件的 http(s) 地址，由面板服务器读取。留空则只能手动上传插件包。")}
           full
         >
           <input
@@ -482,7 +479,7 @@ function IndexModal({ url, onClose, onSaved }: { url: string; onClose: () => voi
         <div className="notice plugin-risk">
           <ShieldAlert size={14} />
           <span>
-            仓库由第三方维护。仓库里的名称、作者和描述都是仓库自己写的，ACAgent 不会验证，也不审核其中的插件。
+            {t("仓库由第三方维护。仓库里的名称、作者和描述都是仓库自己写的，ACAgent 不会验证，也不审核其中的插件。")}
           </span>
         </div>
       </div>

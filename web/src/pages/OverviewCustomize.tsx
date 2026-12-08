@@ -23,6 +23,7 @@ import {
   type SvcSort,
   type TileKey,
 } from "../lib/overviewPrefs";
+import { t } from "../i18n";
 
 export type CustomizeTab = "tiles" | "load" | "services";
 
@@ -37,7 +38,7 @@ interface Props {
 }
 
 const limits = [
-  { value: "0", label: "全部" },
+  { value: "0", label: t("全部") },
   { value: "5", label: "5" },
   { value: "8", label: "8" },
   { value: "12", label: "12" },
@@ -98,7 +99,7 @@ function Picker<T extends string | number>({
         checked={all}
         onChange={(v) => onChange(v ? [] : items.map((i) => i.id))}
         label={allLabel}
-        hint={all ? "新接入的也会自动显示" : `已选 ${value.length} / ${items.length}`}
+        hint={all ? t("新接入的也会自动显示") : t("已选 {0} / {1}", value.length, items.length)}
       />
       {!all && <CheckList items={items} value={value} onChange={onChange} min={1} />}
     </div>
@@ -150,7 +151,7 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
   return (
     <Modal
       open={open}
-      title="自定义概览"
+      title={t("自定义概览")}
       onClose={onClose}
       footer={
         <>
@@ -160,13 +161,13 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
             style={{ marginRight: "auto" }}
             onClick={() => setDraft(defaultOverviewPrefs)}
           >
-            恢复默认
+            {t("恢复默认")}
           </button>
           <button type="button" className="btn" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void submit()}>
-            {saving ? "保存中…" : "保存"}
+            {saving ? t("保存中…") : t("保存")}
           </button>
         </>
       }
@@ -176,16 +177,16 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
           value={tab ?? "tiles"}
           onChange={onTab}
           options={[
-            { value: "tiles", label: "指标卡" },
-            { value: "load", label: "资源负载" },
-            { value: "services", label: "服务状态" },
+            { value: "tiles", label: t("指标卡") },
+            { value: "load", label: t("资源负载") },
+            { value: "services", label: t("服务状态") },
           ]}
         />
 
         {tab === "tiles" && (
           <>
             <p className="cz-hint">
-              选择 1 – {MAX_TILES} 张指标卡，按点选顺序从左到右排列。已选 {draft.tiles.length} / {MAX_TILES}
+              {t("选择 1 – {0} 张指标卡，按点选顺序从左到右排列。已选 {1} / {2}", MAX_TILES, draft.tiles.length, MAX_TILES)}
             </p>
             <div className="cz-tiles">
               {tileKeys.map((k) => {
@@ -211,7 +212,7 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
 
         {tab === "load" && (
           <div className="cz-form">
-            <Row label="显示列">
+            <Row label={t("显示列")}>
               <ColumnChips
                 all={loadColumns}
                 value={draft.load.columns}
@@ -219,29 +220,29 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
                 onChange={(columns) => setLoad({ columns })}
               />
             </Row>
-            <Row label="排序">
+            <Row label={t("排序")}>
               <Segmented<LoadSort>
                 value={draft.load.sort}
                 onChange={(sort) => setLoad({ sort })}
                 options={[
                   { value: "cpu", label: "CPU" },
-                  { value: "mem", label: "内存" },
-                  { value: "disk", label: "磁盘" },
-                  { value: "net", label: "网络" },
-                  { value: "name", label: "名称" },
+                  { value: "mem", label: t("内存") },
+                  { value: "disk", label: t("磁盘") },
+                  { value: "net", label: t("网络") },
+                  { value: "name", label: t("名称") },
                 ]}
               />
             </Row>
-            <Row label="最多显示">
+            <Row label={t("最多显示")}>
               <Segmented
                 value={String(draft.load.limit)}
                 onChange={(v) => setLoad({ limit: Number(v) })}
                 options={limits}
               />
             </Row>
-            <Row label="主机">
+            <Row label={t("主机")}>
               <Picker
-                allLabel="显示全部主机"
+                allLabel={t("显示全部主机")}
                 value={draft.load.hosts}
                 onChange={(h) => setLoad({ hosts: h })}
                 items={hosts.map((a) => ({
@@ -262,7 +263,7 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
 
         {tab === "services" && (
           <div className="cz-form">
-            <Row label="显示列">
+            <Row label={t("显示列")}>
               <ColumnChips
                 all={svcColumns}
                 value={draft.services.columns}
@@ -270,28 +271,28 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
                 onChange={(columns) => setSvc({ columns })}
               />
             </Row>
-            <Row label="排序">
+            <Row label={t("排序")}>
               <Segmented<SvcSort>
                 value={draft.services.sort}
                 onChange={(sort) => setSvc({ sort })}
                 options={[
-                  { value: "status", label: "故障优先" },
-                  { value: "name", label: "名称" },
-                  { value: "uptime", label: "可用率" },
-                  { value: "latency", label: "延迟" },
+                  { value: "status", label: t("故障优先") },
+                  { value: "name", label: t("名称") },
+                  { value: "uptime", label: t("可用率") },
+                  { value: "latency", label: t("延迟") },
                 ]}
               />
             </Row>
-            <Row label="最多显示">
+            <Row label={t("最多显示")}>
               <Segmented
                 value={String(draft.services.limit)}
                 onChange={(v) => setSvc({ limit: Number(v) })}
                 options={limits}
               />
             </Row>
-            <Row label="服务">
+            <Row label={t("服务")}>
               <Picker
-                allLabel="显示全部服务"
+                allLabel={t("显示全部服务")}
                 value={draft.services.monitors}
                 onChange={(ids) => setSvc({ monitors: ids })}
                 items={monitors.map((m) => {
