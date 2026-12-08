@@ -1,0 +1,16 @@
+# docker compose -f deploy/docker-compose.yml up -d
+# The admin password generated on first start is in: docker compose logs acserver
+services:
+  acserver:
+    image: ghcr.io/axt-team/acserver:latest
+    container_name: acserver
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - acserver-data:/data
+      # your own config; keep listen ":8080" and data_dir "/data"
+      # - ./config.yaml:/etc/acserver/config.yaml:ro
+
+volumes:
+  acserver-data:

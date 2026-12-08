@@ -72,6 +72,8 @@ fi
 case "$(uname -m)" in
 	x86_64) ARCH=amd64 ;;
 	aarch64 | arm64) ARCH=arm64 ;;
+	armv7l | armv8l) ARCH=armv7 ;;
+	i386 | i686) ARCH=386 ;;
 	*)
 		echo "unsupported arch: $(uname -m)" >&2
 		exit 1

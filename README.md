@@ -161,7 +161,7 @@ flowchart LR
 二进制方式：
 
 ```bash
-# 下载对应架构的 release 并解压后
+# 从 Releases 或 Actions 工件下载 acserver_<版本>_linux_<架构>.tar.gz 并解压后
 sudo install -m 0755 acserver /usr/local/bin/acserver
 sudo mkdir -p /etc/acserver /var/lib/acserver
 
@@ -178,7 +178,7 @@ sudo acserver passwd -config /etc/acserver/config.yaml admin
 Docker 方式：
 
 ```bash
-# 推送到 main 或打 v* tag 后，GitHub Actions 会构建 linux/amd64 + linux/arm64 镜像
+# 手动运行 release 工作流或打 v* tag 后，会构建 linux/amd64、arm64、arm/v7 镜像
 docker pull ghcr.io/axt-team/acserver:latest
 docker run -d --name acserver \
   -p 8080:8080 \
@@ -190,12 +190,24 @@ docker run -d --name acserver \
 #   -v /opt/acserver/config.yaml:/etc/acserver/config.yaml:ro
 # 容器以 uid 10001 运行，若数据目录用宿主机路径挂载，需先 chown -R 10001:10001 该目录
 
+# 或者用 compose：docker compose -f deploy/docker-compose.yml up -d
+
 # 本地构建
 docker build -f deploy/Dockerfile -t acserver .
 ```
 
-每次 CI 运行（push / PR / 手动触发）都会把 Linux 版 `acserver`（amd64、arm64）上传为工件，
-可在 Actions 运行详情页底部的 Artifacts 中下载。
+构建产物：
+
+| 工作流 | 触发 | 内容 |
+|---|---|---|
+| `ci` | 每次 push / PR | 格式、lint、测试，以及 linux/amd64 的 `acserver` 和 `acagent` |
+| `release` | Actions 页手动运行，或推送 `v*` tag | linux（amd64 / arm64 / armv7 / 386）、windows（amd64 / arm64）、macOS（amd64 / arm64）、freebsd/amd64 的压缩包和 `SHA256SUMS`；可选发布 GitHub Release、推送 Docker 镜像 |
+
+压缩包在 Actions 运行详情页底部的 Artifacts 中下载，`acagent_<版本>_all` 包含全部平台。
+本地打包：`make web && make package TARGETS="linux/arm64 windows/amd64"`，产物在 `dist/`。
+
+安装脚本从最新的 GitHub Release 下载 Agent。还没有 Release 时，可以把 `acagent-linux-<架构>`
+放到任意 HTTPS 地址，安装命令后加 `--download https://你的地址/目录`。
 
 然后用 Caddy / Nginx 或 CDN 为其提供 HTTPS，访问管理后台。
 
@@ -338,7 +350,7 @@ internal/plugin/    Agent 与 Server 共用的插件包格式与校验
 examples/plugins/   示例插件
 proto/              Protobuf 协议定义
 web/                React 前端
-deploy/             systemd 单元、Dockerfile、安装脚本
+deploy/             systemd 单元、Dockerfile、docker-compose、安装脚本
 docs/               设计文档
 ```
 

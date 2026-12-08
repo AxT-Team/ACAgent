@@ -1,13 +1,23 @@
 name: ci
 
+# Checks and a Linux amd64 build on every push and pull request.
+# Builds for every platform and the Docker image are in release.yml.
+
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Web
         run: make web
       - name: Format
@@ -27,26 +39,12 @@ jobs:
         run: make lint
       - name: Test
         run: make test
-      - name: Build
-        run: make build
-      - name: Build Linux acserver
+      - name: Build linux/amd64
         run: |
           VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
-          for arch in amd64 arm64; do
-            dir=dist/acserver_linux_${arch}
-            mkdir -p "$dir"
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=${VERSION}" -o "$dir/acserver" ./cmd/acserver
-            cp deploy/server.example.yaml deploy/acserver.service "$dir/"
-            (cd "$dir" && sha256sum acserver > acserver.sha256)
-          done
-      - name: Upload acserver linux-amd64
-        uses: actions/upload-artifact@v4
+          TARGETS=linux/amd64 VERSION="$VERSION" scripts/package.sh
+      - uses: actions/upload-artifact@v4
         with:
-          name: acserver_linux_amd64
-          path: dist/acserver_linux_amd64
-      - name: Upload acserver linux-arm64
-        uses: actions/upload-artifact@v4
-        with:
-          name: acserver_linux_arm64
-          path: dist/acserver_linux_arm64
+          name: acagent_linux_amd64
+          path: dist/*
+          if-no-files-found: error
