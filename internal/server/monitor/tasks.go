@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -57,6 +58,12 @@ func ToTask(m *store.Monitor) (*pb.ProbeTask, error) {
 	return task, nil
 }
 
+// Limits for fields that only the server checks.
+const (
+	MaxRetries  = 10
+	MaxWarnDays = 365
+)
+
 // Validate checks a monitor before it is saved.
 func Validate(m *store.Monitor) error {
 	if strings.TrimSpace(m.Name) == "" {
@@ -67,6 +74,12 @@ func Validate(m *store.Monitor) error {
 	}
 	if m.TimeoutS == 0 {
 		m.TimeoutS = 10
+	}
+	if m.Retries < 0 || m.Retries > MaxRetries {
+		return fmt.Errorf("重试次数为 0–%d", MaxRetries)
+	}
+	if m.Spec.WarnDays > MaxWarnDays {
+		return fmt.Errorf("提前告警天数最多 %d 天", MaxWarnDays)
 	}
 	if m.Executor == "" {
 		m.Executor = "server"

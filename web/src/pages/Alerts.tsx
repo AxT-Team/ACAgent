@@ -1,3 +1,4 @@
+import { NumberInput } from "../components/ui/NumberInput";
 import {
   Activity,
   BellRing,
@@ -71,7 +72,9 @@ const kinds: Record<AlertKind, KindMeta> = {
     key: "suspicious",
     icon: ScanEye,
     target: "agent",
-    hint: t("发现新程序、从临时目录运行或可执行文件已删除的进程时告警，每个进程单独通知，标记已处理或加入白名单后恢复。"),
+    hint: t(
+      "发现新程序、从临时目录运行或可执行文件已删除的进程时告警，每个进程单独通知，标记已处理或加入白名单后恢复。",
+    ),
   },
   process_usage: {
     label: t("进程高占用"),
@@ -82,7 +85,11 @@ const kinds: Record<AlertKind, KindMeta> = {
   },
 };
 
-const allTargets: Record<TargetType, string> = { agent: t("全部主机"), monitor: t("全部监控"), file: t("全部文件监控") };
+const allTargets: Record<TargetType, string> = {
+  agent: t("全部主机"),
+  monitor: t("全部监控"),
+  file: t("全部文件监控"),
+};
 
 function seconds(s: number): string {
   return s % 60 === 0 ? `${s / 60}m` : `${s}s`;
@@ -428,11 +435,11 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
             </select>
           </Field>
           <Field label={t("持续时长（秒）")}>
-            <input
-              className="input"
-              type="number"
+            <NumberInput
+              min={0}
+              max={86400}
               value={r.duration_s}
-              onChange={(e) => setR({ ...r, duration_s: Number(e.target.value) })}
+              onChange={(v) => setR({ ...r, duration_s: v ?? 0 })}
             />
           </Field>
           {kind.threshold && (
@@ -440,11 +447,12 @@ function RuleModal({ rule, targets: targetLists, channels, onClose, onSaved }: R
               label={t("阈值{0}", kind.unit ? t("（{0}）", kind.unit === "d" ? t("天") : kind.unit) : "")}
               hint={r.kind === "cert_expiry" ? t("剩余天数低于该值时告警") : t("高于该值时告警")}
             >
-              <input
-                className="input"
-                type="number"
+              <NumberInput
+                min={0}
+                max={kind.unit === "%" ? 100 : undefined}
+                decimal={r.kind !== "cert_expiry"}
                 value={r.threshold}
-                onChange={(e) => setR({ ...r, threshold: Number(e.target.value) })}
+                onChange={(v) => setR({ ...r, threshold: v ?? 0 })}
               />
             </Field>
           )}

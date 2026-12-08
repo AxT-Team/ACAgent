@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -46,6 +47,10 @@ func (s *Server) saveRule(w http.ResponseWriter, r *http.Request) {
 	}
 	if rule.DurationS < 0 {
 		rule.DurationS = 0
+	}
+	if rule.Threshold < 0 || math.IsNaN(rule.Threshold) || math.IsInf(rule.Threshold, 0) {
+		writeError(w, http.StatusBadRequest, "阈值不能为负数")
+		return
 	}
 	if err := s.store.SaveAlertRule(r.Context(), rule); err != nil {
 		s.internalError(w, err)

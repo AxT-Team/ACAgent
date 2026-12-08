@@ -310,12 +310,16 @@
 }
 
 .segmented.fill {
-  display: flex;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
 }
 
 .segmented.fill button {
-  flex: 1 0 auto;
   justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .segmented button:hover {

@@ -1,3 +1,4 @@
+import { NumberInput } from "../components/ui/NumberInput";
 import { CheckCheck, ListChecks, Plus, ScanEye, Settings2, ShieldCheck, ShieldPlus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -139,7 +140,9 @@ export function ProcessesPage() {
       {hostList.length > 0 && enabledHosts === 0 && (
         <div style={{ marginBottom: 16 }}>
           <DeepNotice snippet={processesSnippet}>
-            {t("还没有主机开启进程监控。进程监控默认关闭，需要在主机的 /etc/acagent/config.yaml 中加入以下配置并重启 acagent，面板无法替主机开启。")}
+            {t(
+              "还没有主机开启进程监控。进程监控默认关闭，需要在主机的 /etc/acagent/config.yaml 中加入以下配置并重启 acagent，面板无法替主机开启。",
+            )}
           </DeepNotice>
         </div>
       )}
@@ -373,10 +376,20 @@ function EventRow({ event: e, host, onHandle, onAllow }: EventRowProps) {
               <ShieldPlus size={13} />
               {t("加入白名单")}
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAllow(true)} title={t("对全部主机放行")}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => onAllow(true)}
+              title={t("对全部主机放行")}
+            >
               {t("全部主机")}
             </button>
-            <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onHandle} title={t("标记为已处理")}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              onClick={onHandle}
+              title={t("标记为已处理")}
+            >
               <CheckCheck size={13} />
             </button>
           </>
@@ -466,7 +479,10 @@ function SnapshotModal({
     >
       {!host.features?.processes ? (
         <DeepNotice snippet={processesSnippet}>
-          {t("{0} 的 Agent 没有开启进程监控。在该主机的 /etc/acagent/config.yaml 中加入以下配置并重启 acagent：", host.agent_name)}
+          {t(
+            "{0} 的 Agent 没有开启进程监控。在该主机的 /etc/acagent/config.yaml 中加入以下配置并重启 acagent：",
+            host.agent_name,
+          )}
         </DeepNotice>
       ) : !s ? (
         <div className="muted">{snap.error ?? t("加载中…")}</div>
@@ -477,7 +493,13 @@ function SnapshotModal({
             <Switch checked={onlyFlagged} onChange={setOnlyFlagged} label={t("只看有标记的")} />
             <span className="spacer" />
             <span className="muted small">
-              {t("{0} 个进程 · {1} 个程序 · {2}{3}", s.total, s.groups.length, ago(s.ts), s.truncated ? t(" · 列表不完整") : "")}
+              {t(
+                "{0} 个进程 · {1} 个程序 · {2}{3}",
+                s.total,
+                s.groups.length,
+                ago(s.ts),
+                s.truncated ? t(" · 列表不完整") : "",
+              )}
             </span>
           </div>
           <div className="list-card pm-list">
@@ -624,12 +646,11 @@ function SettingsModal({ agents, onClose, onSaved }: { agents: Agent[]; onClose:
               </FieldBlock>
             )}
             <Field label={t("上报间隔（秒）")} hint={t("15–3600，主机本地的 min_interval 是下限")}>
-              <input
-                className="input"
-                type="number"
+              <NumberInput
                 min={15}
+                max={3600}
                 value={cfg.interval_s}
-                onChange={(e) => setCfg({ ...cfg, interval_s: Number(e.target.value) })}
+                onChange={(v) => setCfg({ ...cfg, interval_s: v ?? 60 })}
               />
             </Field>
           </div>
@@ -674,33 +695,25 @@ function SettingsModal({ agents, onClose, onSaved }: { agents: Agent[]; onClose:
           <div className="form-section">
             <div className="form-section-title">{t("高占用")}</div>
             <Field label={t("CPU 超过（%）")} hint={t("单核满载为 100%，0 表示不检查")}>
-              <input
-                className="input"
-                type="number"
+              <NumberInput
                 min={0}
+                max={100000}
+                decimal
                 value={cfg.cpu_percent}
-                onChange={(e) => setCfg({ ...cfg, cpu_percent: Number(e.target.value) })}
+                onChange={(v) => setCfg({ ...cfg, cpu_percent: v ?? 0 })}
               />
             </Field>
             <Field label={t("内存超过（%）")} hint={t("占主机总内存的比例，0 表示不检查")}>
-              <input
-                className="input"
-                type="number"
+              <NumberInput
                 min={0}
                 max={100}
+                decimal
                 value={cfg.mem_percent}
-                onChange={(e) => setCfg({ ...cfg, mem_percent: Number(e.target.value) })}
+                onChange={(v) => setCfg({ ...cfg, mem_percent: v ?? 0 })}
               />
             </Field>
             <Field label={t("连续次数")} hint={t("连续多少次上报超过阈值才记录")}>
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={60}
-                value={cfg.sustain}
-                onChange={(e) => setCfg({ ...cfg, sustain: Number(e.target.value) })}
-              />
+              <NumberInput min={1} max={60} value={cfg.sustain} onChange={(v) => setCfg({ ...cfg, sustain: v ?? 1 })} />
             </Field>
           </div>
           <span className="field-hint full">{t("需要通知时，在告警中心添加“可疑进程”或“进程高占用”规则。")}</span>

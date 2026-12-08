@@ -1,3 +1,4 @@
+import { NumberInput } from "../components/ui/NumberInput";
 import {
   Bug,
   FolderSearch,
@@ -222,7 +223,9 @@ export function FilesPage() {
           <Empty
             icon={<FolderSearch size={16} />}
             title={t("还没有文件监控规则")}
-            hint={t("例如：/var/log 超过 2 GB、单个日志超过 500 MB、出现核心转储文件。主机需要先在 Agent 配置中开启文件统计。")}
+            hint={t(
+              "例如：/var/log 超过 2 GB、单个日志超过 500 MB、出现核心转储文件。主机需要先在 Agent 配置中开启文件统计。",
+            )}
             action={newButton}
           />
         </div>
@@ -269,7 +272,11 @@ export function FilesPage() {
           {tab === "status" &&
             (shown.length === 0 ? (
               <div className="card">
-                <Empty icon={<FolderSearch size={16} />} title={t("没有匹配的结果")} hint={t("换个关键字或筛选条件试试")} />
+                <Empty
+                  icon={<FolderSearch size={16} />}
+                  title={t("没有匹配的结果")}
+                  hint={t("换个关键字或筛选条件试试")}
+                />
               </div>
             ) : (
               <div className="list-card">
@@ -500,7 +507,11 @@ function DetailModal({ pair, onClose, onEdit }: { pair: Pair; onClose: () => voi
         {access && (
           <div className="full">
             <DeepNotice snippet={filesSnippet}>
-              {t("{0} {1}。需要在该主机的 /etc/acagent/config.yaml 中开启，并把路径加入 allow_paths，然后重启 acagent。面板无法替主机开启。", tg.agent_name, access)}
+              {t(
+                "{0} {1}。需要在该主机的 /etc/acagent/config.yaml 中开启，并把路径加入 allow_paths，然后重启 acagent。面板无法替主机开启。",
+                tg.agent_name,
+                access,
+              )}
             </DeepNotice>
           </div>
         )}
@@ -593,13 +604,13 @@ function SizeInput({ value, onChange }: { value: number | null; onChange: (v: nu
   const [unit, setUnit] = useState(() => unitFor(value));
   return (
     <div className="input-group">
-      <input
-        className="input"
-        type="number"
+      <NumberInput
         min={0}
+        decimal
+        nullable
         placeholder={t("不检查")}
-        value={value === null ? "" : +(value / unit).toFixed(2)}
-        onChange={(e) => onChange(e.target.value === "" ? null : Math.round(Number(e.target.value) * unit))}
+        value={value === null ? null : +(value / unit).toFixed(2)}
+        onChange={(v) => onChange(v === null ? null : Math.round(v * unit))}
       />
       <select
         className="select"
@@ -736,22 +747,14 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
             />
           </Field>
           <Field label={t("最大深度")} hint={t("1 表示只统计该目录下一层，0 不限")}>
-            <input
-              className="input"
-              type="number"
-              min={0}
-              max={64}
-              value={w.max_depth}
-              onChange={(e) => setW({ ...w, max_depth: Number(e.target.value) })}
-            />
+            <NumberInput min={0} max={64} value={w.max_depth} onChange={(v) => setW({ ...w, max_depth: v ?? 0 })} />
           </Field>
           <Field label={t("只统计多少天前的文件")} hint={t("按修改时间，0 表示全部")}>
-            <input
-              className="input"
-              type="number"
+            <NumberInput
               min={0}
+              max={3650}
               value={Math.round((w.min_age_s ?? 0) / 86400)}
-              onChange={(e) => setW({ ...w, min_age_s: Number(e.target.value) * 86400 })}
+              onChange={(v) => setW({ ...w, min_age_s: (v ?? 0) * 86400 })}
             />
           </Field>
         </div>
@@ -762,13 +765,12 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
             <SizeInput value={limits.total_bytes} onChange={(v) => setLimit({ total_bytes: v })} />
           </Field>
           <Field label={t("文件数超过")} hint={t("填 0 表示出现任何文件即超限")}>
-            <input
-              className="input"
-              type="number"
+            <NumberInput
               min={0}
+              nullable
               placeholder={t("不检查")}
-              value={limits.file_count ?? ""}
-              onChange={(e) => setLimit({ file_count: e.target.value === "" ? null : Number(e.target.value) })}
+              value={limits.file_count ?? null}
+              onChange={(v) => setLimit({ file_count: v })}
             />
           </Field>
           <Field label={t("单个文件超过")}>
@@ -802,31 +804,27 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
           {blocked.length > 0 && (
             <div className="full">
               <DeepNotice snippet={filesSnippet}>
-                {t("{0}{1}无法统计该路径。需要在主机本地的 Agent 配置中开启并允许该目录：", blocked
-                  .slice(0, 4)
-                  .map((x) => t("{0}（{1}）", x.a.name, x.why ?? ""))
-                  .join(t("、")), blocked.length > 4 ? t(" 等 {0} 台主机", blocked.length) : "")}
+                {t(
+                  "{0}{1}无法统计该路径。需要在主机本地的 Agent 配置中开启并允许该目录：",
+                  blocked
+                    .slice(0, 4)
+                    .map((x) => t("{0}（{1}）", x.a.name, x.why ?? ""))
+                    .join(t("、")),
+                  blocked.length > 4 ? t(" 等 {0} 台主机", blocked.length) : "",
+                )}
               </DeepNotice>
             </div>
           )}
           <Field label={t("间隔（秒）")} hint={t("最小 60 秒")}>
-            <input
-              className="input"
-              type="number"
+            <NumberInput
               min={60}
+              max={86400}
               value={w.interval_s}
-              onChange={(e) => setW({ ...w, interval_s: Number(e.target.value) })}
+              onChange={(v) => setW({ ...w, interval_s: v ?? 300 })}
             />
           </Field>
           <Field label={t("超时（秒）")} hint={t("1–60 秒，超时后结果标记为不完整")}>
-            <input
-              className="input"
-              type="number"
-              min={1}
-              max={60}
-              value={w.timeout_s}
-              onChange={(e) => setW({ ...w, timeout_s: Number(e.target.value) })}
-            />
+            <NumberInput min={1} max={60} value={w.timeout_s} onChange={(v) => setW({ ...w, timeout_s: v ?? 30 })} />
           </Field>
           <Switch checked={!!w.enabled} onChange={(v) => setW({ ...w, enabled: v })} label={t("启用")} />
         </div>

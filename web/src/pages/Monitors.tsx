@@ -1,3 +1,4 @@
+import { NumberInput } from "../components/ui/NumberInput";
 import {
   Activity,
   Globe,
@@ -135,9 +136,7 @@ export function MonitorsPage() {
       <div className="page-head page-head-row">
         <div>
           <h1 className="page-title">{t("可用性监控")}</h1>
-          <p className="page-sub">
-            {tx("共 {0} 项，{1} 项正常", <b>{all.length}</b>, <b>{counts.up}</b>)}
-          </p>
+          <p className="page-sub">{tx("共 {0} 项，{1} 项正常", <b>{all.length}</b>, <b>{counts.up}</b>)}</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
@@ -289,7 +288,6 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
   const [error, setError] = useState("");
   const spec = m.spec ?? {};
   const setSpec = (patch: MonitorSpec) => setM({ ...m, spec: { ...spec, ...patch } });
-  const num = (v: string) => (v === "" ? undefined : Number(v));
 
   const save = async () => {
     try {
@@ -420,30 +418,26 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
               </Field>
               {m.type !== "icmp" ? (
                 <Field label={t("端口")}>
-                  <input
-                    className="input"
-                    type="number"
-                    value={spec.port ?? (m.type === "tls" ? 443 : "")}
-                    onChange={(e) => setSpec({ port: num(e.target.value) })}
+                  <NumberInput
+                    min={1}
+                    max={65535}
+                    nullable
+                    value={spec.port ?? (m.type === "tls" ? 443 : null)}
+                    onChange={(v) => setSpec({ port: v ?? undefined })}
                   />
                 </Field>
               ) : (
                 <Field label={t("包数")}>
-                  <input
-                    className="input"
-                    type="number"
-                    value={spec.count ?? 3}
-                    onChange={(e) => setSpec({ count: num(e.target.value) })}
-                  />
+                  <NumberInput min={1} max={10} value={spec.count ?? 3} onChange={(v) => setSpec({ count: v ?? 3 })} />
                 </Field>
               )}
               {m.type === "tls" && (
                 <Field label={t("提前告警天数")} hint={t("剩余天数低于该值时判定为故障")}>
-                  <input
-                    className="input"
-                    type="number"
+                  <NumberInput
+                    min={1}
+                    max={365}
                     value={spec.warn_days ?? 14}
-                    onChange={(e) => setSpec({ warn_days: num(e.target.value) })}
+                    onChange={(v) => setSpec({ warn_days: v ?? 14 })}
                   />
                 </Field>
               )}
@@ -492,7 +486,9 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
           {m.type === "push" &&
             (m.push_token ? (
               <div className="field full">
-                <span className="field-label">{t("在定时任务中请求此地址，可加 ?status=down&amp;msg=xxx 主动上报故障")}</span>
+                <span className="field-label">
+                  {t("在定时任务中请求此地址，可加 ?status=down&amp;msg=xxx 主动上报故障")}
+                </span>
                 <CopyBox text={`${window.location.origin}/api/push/${m.push_token}`} />
               </div>
             ) : (
@@ -518,28 +514,18 @@ export function MonitorModal({ monitor, agents, onClose, onSaved }: MonitorModal
             </Field>
           )}
           <Field label={t("间隔（秒）")} hint={t("最小 20 秒")}>
-            <input
-              className="input"
-              type="number"
+            <NumberInput
+              min={20}
+              max={86400}
               value={m.interval_s}
-              onChange={(e) => setM({ ...m, interval_s: Number(e.target.value) })}
+              onChange={(v) => setM({ ...m, interval_s: v ?? 60 })}
             />
           </Field>
-          <Field label={t("超时（秒）")}>
-            <input
-              className="input"
-              type="number"
-              value={m.timeout_s}
-              onChange={(e) => setM({ ...m, timeout_s: Number(e.target.value) })}
-            />
+          <Field label={t("超时（秒）")} hint={t("1–30 秒")}>
+            <NumberInput min={1} max={30} value={m.timeout_s} onChange={(v) => setM({ ...m, timeout_s: v ?? 10 })} />
           </Field>
-          <Field label={t("重试次数")} hint={t("连续失败超过该次数才判定故障")}>
-            <input
-              className="input"
-              type="number"
-              value={m.retries}
-              onChange={(e) => setM({ ...m, retries: Number(e.target.value) })}
-            />
+          <Field label={t("重试次数")} hint={t("0–10 次，连续失败超过该次数才判定故障")}>
+            <NumberInput min={0} max={10} value={m.retries} onChange={(v) => setM({ ...m, retries: v ?? 0 })} />
           </Field>
         </div>
 

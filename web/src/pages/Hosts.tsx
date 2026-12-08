@@ -10,6 +10,7 @@ import {
   List,
   Plus,
   Server,
+  Terminal,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -386,12 +387,12 @@ export type InstallOs = "linux" | "windows" | "other";
 const installOsOptions: SegmentOption<InstallOs>[] = [
   { value: "linux", label: "Linux", icon: <OsIcon os="linux" platform="" size={14} /> },
   { value: "windows", label: "Windows", icon: <OsIcon os="windows" platform="" size={14} /> },
-  { value: "other", label: "macOS / FreeBSD", icon: <OsIcon os="darwin" platform="" size={14} /> },
+  { value: "other", label: t("其他"), icon: <Terminal size={14} />, title: "macOS / FreeBSD" },
 ];
 
 function installOsHint(os: InstallOs): string {
   if (os === "windows") return t("Windows 10 / Server 2016 及以上，生成 PowerShell 安装命令");
-  if (os === "other") return t("没有安装脚本，生成配置文件后手动运行");
+  if (os === "other") return t("macOS、FreeBSD 等没有安装脚本，生成配置文件后手动运行");
   return t("amd64、arm64、armv7、386，需要 systemd");
 }
 
