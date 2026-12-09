@@ -48,13 +48,11 @@
   <img src="docs/assets/screenshots/architecture-zh-CN-light.webp" alt="ACAgent 架构">
 </picture>
 
-| 项目 | 说明 |
-| --- | --- |
-| **传输** | 一条 WSS 长连接加 Protobuf 二进制帧，兼容 CDN 和反向代理 |
-| **上报** | 默认每 5 秒一次，打开主机详情页时每秒一次 |
-| **断线缓存** | 断线期间 Agent 本地缓存，重连后补发，Server 按序号去重 |
-| **存储** | SQLite（WAL 模式），原始指标自动汇总为分钟数据，保留时长在面板里设置 |
-| **平台** | Linux、Windows、macOS、FreeBSD；Docker 镜像支持 amd64、arm64、arm/v7 |
+- **传输**：一条 WSS 长连接加 Protobuf 二进制帧，兼容 CDN 和反向代理
+- **上报**：默认每 5 秒一次，打开主机详情页时每秒一次
+- **断线缓存**：断线期间 Agent 本地缓存，重连后补发，Server 按序号去重
+- **存储**：SQLite（WAL 模式），原始指标自动汇总为分钟数据，保留时长在面板里设置
+- **平台**：Linux、Windows、macOS、FreeBSD；Docker 镜像支持 amd64、arm64、arm/v7
 
 ## 截图
 

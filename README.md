@@ -51,13 +51,11 @@
   <img src="docs/assets/screenshots/architecture-en-US-light.webp" alt="ACAgent architecture">
 </picture>
 
-| Topic | Details |
-| --- | --- |
-| **Transport** | One WSS connection with Protobuf frames; works behind CDNs and reverse proxies |
-| **Reporting** | Every 5 s by default, every second while a host's detail page is open |
-| **Offline buffering** | The agent buffers data while disconnected and resends it; the server deduplicates by sequence number |
-| **Storage** | SQLite in WAL mode; raw metrics are rolled up into per-minute data, retention is set in the dashboard |
-| **Platforms** | Linux, Windows, macOS, FreeBSD; Docker image for amd64, arm64 and arm/v7 |
+- **Transport** — One WSS connection with Protobuf frames; works behind CDNs and reverse proxies
+- **Reporting** — Every 5 s by default, every second while a host's detail page is open
+- **Offline buffering** — The agent buffers data while disconnected and resends it; the server deduplicates by sequence number
+- **Storage** — SQLite in WAL mode; raw metrics are rolled up into per-minute data, retention is set in the dashboard
+- **Platforms** — Linux, Windows, macOS, FreeBSD; Docker image for amd64, arm64 and arm/v7
 
 ## Screenshots
 
