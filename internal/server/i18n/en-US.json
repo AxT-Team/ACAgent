@@ -141,5 +141,7 @@
   "%s（%s，用户 %s）": "%s (%s, user %s)",
   "%s（%s）": "%s (%s)",
   "不支持的语言": "Unsupported language",
-  "监控 %s 故障：%s": "Monitor %s is down: %s"
+  "监控 %s 故障：%s": "Monitor %s is down: %s",
+  "官方签名无效：插件包不是 AxT-Team 签名的版本，已拒绝安装": "Invalid official signature: this package was not signed by AxT-Team, so it was not installed",
+  "插件配置项 %s 不正确：%s": "Plugin setting %s is invalid: %s"
 }

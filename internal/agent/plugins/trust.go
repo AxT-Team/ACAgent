@@ -13,6 +13,11 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/plugin"
 )
 
+// OfficialTrust is the trust file entry written by
+// "acagent plugin trust --official": packages signed with an official
+// AxT-Team key run without a line of their own.
+const OfficialTrust = "official"
+
 // Trusted is one line of the trust file.
 type Trusted struct {
 	ID      string
@@ -39,7 +44,7 @@ func LoadTrust(path string) ([]Trusted, error) {
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") || !plugin.ValidID(fields[0]) {
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") || (!plugin.ValidID(fields[0]) && fields[0] != OfficialTrust) {
 			continue
 		}
 		t := Trusted{ID: fields[0]}
@@ -130,6 +135,19 @@ func orDash(s string) string {
 // PackagePath is where the agent keeps the downloaded archive of a plugin.
 func PackagePath(dir, id string) string {
 	return filepath.Join(dir, "packages", id+".zip")
+}
+
+// SignaturePath holds the official signature the server sent with a
+// downloaded package, so "acagent plugin list" can show it.
+func SignaturePath(dir, id string) string {
+	return filepath.Join(dir, "packages", id+".sig")
+}
+
+// SignedOfficial reports whether the package id on disk came with a valid
+// official signature.
+func SignedOfficial(dir, id string) bool {
+	b, err := os.ReadFile(SignaturePath(dir, id))
+	return err == nil && plugin.VerifyOfficial(id, strings.TrimSpace(string(b)))
 }
 
 // Downloaded lists the IDs of the archives in dir.

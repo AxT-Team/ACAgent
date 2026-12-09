@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
+	"github.com/AxT-Team/ACAgent/internal/plugin"
 )
 
 // PluginReportsKept is how many reports are kept per plugin and host.
@@ -33,6 +35,10 @@ type Plugin struct {
 	InstalledAt int64    `json:"installed_at"`
 	// PanelOnly plugins have nothing to run on hosts.
 	PanelOnly bool `json:"panel_only"`
+	// Signature is the official signature the package was installed with,
+	// sent on to hosts. Official reports whether it is valid.
+	Signature string `json:"-"`
+	Official  bool   `json:"official"`
 }
 
 type PluginState struct {
@@ -53,19 +59,20 @@ type PluginReport struct {
 	DurationMs uint32          `json:"duration_ms"`
 }
 
-const pluginCols = `id, name, title, version, description, author, homepage, mode, interval_s, has_page, size, source, enabled, all_agents, agents, config, installed_at, panel_only`
+const pluginCols = `id, name, title, version, description, author, homepage, mode, interval_s, has_page, size, source, enabled, all_agents, agents, config, installed_at, panel_only, signature`
 
 func scanPlugin(row interface{ Scan(...any) error }) (*Plugin, error) {
 	p := &Plugin{}
 	var agents string
 	err := row.Scan(&p.ID, &p.Name, &p.Title, &p.Version, &p.Description, &p.Author, &p.Homepage, &p.Mode, &p.IntervalS,
-		&p.HasPage, &p.Size, &p.Source, &p.Enabled, &p.AllAgents, &agents, &p.Config, &p.InstalledAt, &p.PanelOnly)
+		&p.HasPage, &p.Size, &p.Source, &p.Enabled, &p.AllAgents, &agents, &p.Config, &p.InstalledAt, &p.PanelOnly, &p.Signature)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	p.Official = plugin.VerifyOfficial(p.ID, p.Signature)
 	_ = json.Unmarshal([]byte(agents), &p.Agents)
 	if p.Agents == nil {
 		p.Agents = []string{}
@@ -121,9 +128,10 @@ func (s *Store) InstallPlugin(ctx context.Context, p *Plugin) (replaced string, 
 	}
 	agents, _ := json.Marshal(p.Agents)
 	p.InstalledAt = nowMs()
-	_, err = tx.ExecContext(ctx, `INSERT INTO plugins (`+pluginCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	p.Official = plugin.VerifyOfficial(p.ID, p.Signature)
+	_, err = tx.ExecContext(ctx, `INSERT INTO plugins (`+pluginCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.Name, p.Title, p.Version, p.Description, p.Author, p.Homepage, p.Mode, p.IntervalS,
-		p.HasPage, p.Size, p.Source, p.Enabled, p.AllAgents, string(agents), p.Config, p.InstalledAt, p.PanelOnly)
+		p.HasPage, p.Size, p.Source, p.Enabled, p.AllAgents, string(agents), p.Config, p.InstalledAt, p.PanelOnly, p.Signature)
 	if err != nil {
 		return "", err
 	}

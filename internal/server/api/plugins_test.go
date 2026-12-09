@@ -13,6 +13,7 @@ import (
 	"github.com/AxT-Team/ACAgent/internal/plugin"
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
+	pb "github.com/AxT-Team/ACAgent/proto/acagentv1"
 )
 
 func testPackage(t *testing.T) []byte {
@@ -159,5 +160,72 @@ func TestPageOnlyPluginStaysInThePanel(t *testing.T) {
 	}
 	if _, ok := e.plugins.PackageFor("a1", p.ID); ok {
 		t.Fatal("a page-only plugin was offered to a host")
+	}
+}
+
+func schemaPackage(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range map[string]string{
+		plugin.ManifestName: `{"name":"keys","version":"1","command":{"*":["sh","run.sh"]},"config_schema":{"fields":[
+			{"key":"region","type":"select","options":[{"value":"eu"},{"value":"us"}]},
+			{"key":"api_key","type":"secret","required":true}]}}`,
+		"run.sh": "echo {}",
+	} {
+		w, _ := zw.Create(name)
+		_, _ = w.Write([]byte(body))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// Secret config fields reach agents and nobody else.
+func TestPluginSecretsOnlyGoToAgents(t *testing.T) {
+	e := newEnv(t)
+	admin, viewer := e.login("boss"), e.login("guest")
+	ctx := context.Background()
+	if err := e.store.CreateAgent(ctx, "a1", "edge", "", "hash"); err != nil {
+		t.Fatal(err)
+	}
+	data := schemaPackage(t)
+	id := plugin.ID(data)
+	if res := e.upload(admin, "?accept_risk=1", data); res.Code != http.StatusOK {
+		t.Fatalf("upload: %d %s", res.Code, res.Body)
+	}
+	path := "/api/plugins/" + id
+	if res := e.do(admin, "PUT", path, `{"config":{"region":"eu"}}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("missing required secret: %d", res.Code)
+	}
+	if res := e.do(admin, "PUT", path, `{"config":{"region":"mars","api_key":"k"}}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("bad option: %d", res.Code)
+	}
+	res := e.do(admin, "PUT", path, `{"enabled":true,"agents":["a1"],"accept_risk":true,"config":{"region":"eu","api_key":"sk-live"}}`)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "sk-live") {
+		t.Fatalf("save: %d %s", res.Code, res.Body)
+	}
+	for _, who := range []string{admin, viewer} {
+		res := e.do(who, "GET", "/api/plugins", "")
+		if strings.Contains(res.Body.String(), "sk-live") || !strings.Contains(res.Body.String(), `\"api_key\":\"********@api_key\"`) ||
+			!strings.Contains(res.Body.String(), `"config_schema":{"fields":[`) {
+			t.Fatalf("list: %s", res.Body)
+		}
+	}
+	// saving the mask back keeps the secret
+	if res := e.do(admin, "PUT", path, `{"config":{"region":"us","api_key":"********@api_key"}}`); res.Code != http.StatusOK {
+		t.Fatalf("resave: %d %s", res.Code, res.Body)
+	}
+	sync := &pb.TaskSync{}
+	e.plugins.AddTasks("a1", sync)
+	if len(sync.Plugins) != 1 || sync.Plugins[0].GetConfig() != `{"api_key":"sk-live","region":"us"}` {
+		t.Fatalf("agent task = %v", sync.Plugins)
+	}
+	if p, _ := e.store.GetPlugin(ctx, id); p.Official {
+		t.Fatal("unsigned upload is official")
+	}
+	if res := e.upload(admin, "?accept_risk=1&signature=AAAA", data); res.Code != http.StatusBadRequest {
+		t.Fatalf("bad signature: %d", res.Code)
 	}
 }

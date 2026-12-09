@@ -190,7 +190,7 @@ message PluginState {
   // disabled   本地未开启 plugins.enabled
   // rejected   超出本地数量 / 体积上限
   // downloading 正在下载
-  // untrusted  已下载，等待在主机上执行 acagent plugin trust
+  // untrusted  已下载，等待在主机上执行 acagent plugin trust（或 --official）
   // running    已信任并运行
   // error      下载、校验、解包或启动失败
   string state = 2;
@@ -230,13 +230,16 @@ message TaskSync {
 }
 
 // 插件只按内容寻址：Agent 下载后校验 sha256，并且只运行在主机上被
-// acagent plugin trust 信任过的 id。Server 无法让未信任的插件运行。
+// acagent plugin trust 信任过的 id；主机执行过 acagent plugin trust --official
+// 时，还运行带有效官方签名的包。官方签名的私钥不在 Server 上，
+// Server 无法让未信任的插件运行。
 message PluginTask {
   string id = 1;                     // 插件包的 sha256（十六进制）
   string name = 2;
   string version = 3;
   uint64 size = 4;                   // 插件包字节数
-  string config = 5;                 // 传给插件的 JSON 配置，<= 16 KB
+  string config = 5;                 // 传给插件的 JSON 配置，<= 16 KB，含密钥类配置项
+  string signature = 6;              // 官方签名：base64(ed25519("acagent-plugin-v1:" + id))，没有则为空
 }
 
 // 统计一个文件或目录的大小和数量。只读取元数据，不打开文件内容，

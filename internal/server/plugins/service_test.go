@@ -50,7 +50,7 @@ func newService(t *testing.T) (*Service, *store.Store) {
 func TestOnlyTargetedHostsGetThePlugin(t *testing.T) {
 	s, st := newService(t)
 	ctx := context.Background()
-	p, err := s.Install(ctx, pkgZip(t, "1"), SourceUpload)
+	p, err := s.Install(ctx, pkgZip(t, "1"), SourceUpload, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestOnlyTargetedHostsGetThePlugin(t *testing.T) {
 
 	// a new version replaces the old one, keeps its targets and has a new
 	// id, so hosts must trust it again
-	p2, err := s.Install(ctx, pkgZip(t, "2"), SourceUpload)
+	p2, err := s.Install(ctx, pkgZip(t, "2"), SourceUpload, "")
 	if err != nil {
 		t.Fatal(err)
 	}

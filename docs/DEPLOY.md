@@ -182,9 +182,12 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 | `--deep-files /var/log,/var/cache` | 开启文件统计，并允许统计这些目录 |
 | `--deep-processes` | 开启进程监控 |
 | `--deep-cmdline` | 进程监控同时上报命令行（自动脱敏） |
+| `--plugins` | 开启插件（每个插件仍要在主机上信任） |
+| `--trust-official` | 开启插件，并信任 AxT-Team 签名的官方插件（`acagent plugin trust --official`） |
+| `--docker` | 把 Agent 加入 `docker` 组，供 Docker 监控插件访问 `docker.sock`。docker 组相当于 root 权限 |
 | `--uninstall` | 卸载 |
 
-重新执行安装命令即升级，已有配置里的 `deep:` 部分会保留。
+重新执行安装命令即升级，已有配置里的 `deep:`、`plugins:` 部分和 docker 组设置会保留。
 
 ### 一键安装（Windows）
 
@@ -210,9 +213,11 @@ SYSTEM 能访问，日志写在其中的 `acagent.log`。服务以 LocalSystem �
 | `-DeepFiles 'C:\logs,D:\data'` | 开启文件统计，并允许统计这些目录 |
 | `-DeepProcesses` | 开启进程监控 |
 | `-DeepCmdline` | 进程监控同时上报命令行（自动脱敏） |
+| `-Plugins` | 开启插件（每个插件仍要在主机上信任） |
+| `-TrustOfficial` | 开启插件，并信任 AxT-Team 签名的官方插件（`acagent plugin trust --official`） |
 | `-Uninstall` | 卸载 |
 
-重新执行安装命令即升级，已有配置里的 `deep:` 部分会保留。
+重新执行安装命令即升级，已有配置里的 `deep:` 和 `plugins:` 部分会保留。
 
 ### 手动安装
 

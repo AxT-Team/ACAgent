@@ -53,6 +53,11 @@ type IndexEntry struct {
 	URL         string `json:"url"`
 	SHA256      string `json:"sha256"`
 	Size        int64  `json:"size"`
+	// Signature is the official signature of the package (see
+	// plugin.VerifyOfficial). Official is set by acserver, never read from
+	// the index.
+	Signature string `json:"signature,omitempty"`
+	Official  bool   `json:"official"`
 }
 
 type Service struct {
@@ -66,6 +71,7 @@ type Service struct {
 	mu      sync.Mutex
 	plugins map[string]*store.Plugin
 	pages   map[string]string // plugin ID -> its page file in the package
+	schemas map[string]*plugin.ConfigSchema
 	resync  func(context.Context) error
 }
 
@@ -96,32 +102,34 @@ func (s *Service) load(ctx context.Context) error {
 		return err
 	}
 	s.mu.Lock()
-	known := s.pages
+	known, knownSchemas := s.pages, s.schemas
 	s.mu.Unlock()
-	// the page file is named by the manifest; a package never changes, so
-	// each one is opened once
+	// the page file and config schema come from the manifest; a package
+	// never changes, so each one is opened once
 	pages := map[string]string{}
+	schemas := map[string]*plugin.ConfigSchema{}
 	for _, p := range list {
-		if !p.HasPage {
-			continue
-		}
 		page, ok := known[p.ID]
+		schema := knownSchemas[p.ID]
 		if !ok {
 			pkg, err := plugin.OpenFile(s.packagePath(p.ID))
 			if err != nil || pkg.ID != p.ID {
-				s.log.Warn("plugin package unreadable, its page is not served", "plugin", p.Name, "err", err)
+				s.log.Warn("plugin package unreadable, its page and config form are not available", "plugin", p.Name, "err", err)
 				continue
 			}
-			page = pkg.Manifest.Page
+			page, schema = pkg.Manifest.Page, pkg.Manifest.ConfigSchema
 		}
 		pages[p.ID] = page
+		if schema != nil {
+			schemas[p.ID] = schema
+		}
 	}
 	s.mu.Lock()
 	s.plugins = map[string]*store.Plugin{}
 	for _, p := range list {
 		s.plugins[p.ID] = p
 	}
-	s.pages = pages
+	s.pages, s.schemas = pages, schemas
 	s.mu.Unlock()
 	return nil
 }
@@ -149,7 +157,7 @@ func (s *Service) AddTasks(agentID string, sync *pb.TaskSync) {
 	for _, p := range s.plugins {
 		if Covers(p, agentID) {
 			sync.Plugins = append(sync.Plugins, &pb.PluginTask{
-				Id: p.ID, Name: p.Name, Version: p.Version, Size: uint64(p.Size), Config: p.Config,
+				Id: p.ID, Name: p.Name, Version: p.Version, Size: uint64(p.Size), Config: p.Config, Signature: p.Signature,
 			})
 		}
 	}
@@ -174,18 +182,22 @@ func (s *Service) PackageFor(agentID, id string) (string, bool) {
 }
 
 // Install checks a package and stores it. It is not sent anywhere until
-// it is enabled for hosts.
-func (s *Service) Install(ctx context.Context, data []byte, source string) (*store.Plugin, error) {
+// it is enabled for hosts. signature is an official signature of the
+// package or ""; one that does not verify is refused.
+func (s *Service) Install(ctx context.Context, data []byte, source, signature string) (*store.Plugin, error) {
 	pkg, err := plugin.Open(data)
 	if err != nil {
 		return nil, err
+	}
+	if signature != "" && !plugin.VerifyOfficial(pkg.ID, signature) {
+		return nil, errors.New("官方签名无效：插件包不是 AxT-Team 签名的版本，已拒绝安装")
 	}
 	m := pkg.Manifest
 	p := &store.Plugin{
 		ID: pkg.ID, Name: m.Name, Title: m.Title, Version: m.Version, Description: m.Description,
 		Author: m.Author, Homepage: m.Homepage, Mode: m.Mode, IntervalS: m.IntervalS,
 		HasPage: m.Page != "", Size: pkg.Size, Source: source, Agents: []string{},
-		PanelOnly: m.PanelOnly(),
+		PanelOnly: m.PanelOnly(), Signature: signature,
 	}
 	tmp := s.packagePath(p.ID) + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
@@ -203,6 +215,29 @@ func (s *Service) Install(ctx context.Context, data []byte, source string) (*sto
 	}
 	s.log.Info("plugin installed", "name", p.Name, "version", p.Version, "id", p.ID, "source", source)
 	return p, s.Reload(ctx)
+}
+
+// Schema returns the config schema of a plugin, or nil without one.
+func (s *Service) Schema(id string) *plugin.ConfigSchema {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.schemas[id]
+}
+
+// MaskedConfig returns the config of p as the panel may show it: secrets
+// are replaced by masks naming them. Only agents get the real values.
+func (s *Service) MaskedConfig(p *store.Plugin) string {
+	schema := s.Schema(p.ID)
+	if schema == nil || !schema.HasSecrets() {
+		return p.Config
+	}
+	var cfg map[string]any
+	if json.Unmarshal([]byte(p.Config), &cfg) != nil || cfg == nil {
+		return "{}"
+	}
+	schema.MaskSecrets(cfg)
+	out, _ := json.Marshal(cfg)
+	return string(out)
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
@@ -375,6 +410,7 @@ func (s *Service) Index(ctx context.Context) ([]IndexEntry, error) {
 		if e.Title == "" {
 			e.Title = e.Name
 		}
+		e.Official = plugin.VerifyOfficial(e.SHA256, e.Signature)
 		out = append(out, e)
 	}
 	return out, nil
@@ -398,7 +434,7 @@ func (s *Service) InstallFromIndex(ctx context.Context, sha string) (*store.Plug
 		if plugin.ID(data) != sha {
 			return nil, errors.New("下载的插件包与仓库索引中的 sha256 不一致，已拒绝安装")
 		}
-		return s.Install(ctx, data, e.URL)
+		return s.Install(ctx, data, e.URL, e.Signature)
 	}
 	return nil, errors.New("插件仓库中没有这个插件")
 }

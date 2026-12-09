@@ -19,6 +19,7 @@ import type { Agent, AgentCredentials, Monitor } from "../api/types";
 import { useToast } from "../components/feedback/Toast";
 import { HostCard } from "../components/HostCard";
 import { CopyBox } from "../components/ui/CopyBox";
+import { pluginsSnippet, trustOfficialCommand } from "../lib/plugins";
 import { Empty } from "../components/ui/Empty";
 import { Field, FieldBlock, Segmented, type SegmentOption } from "../components/ui/Field";
 import { Flag } from "../components/ui/Flag";
@@ -407,16 +408,27 @@ export function Credentials({ creds, os = "linux" }: { creds: AgentCredentials; 
   const [tab, setTab] = useState<CredTab>(os === "other" ? "manual" : "install");
   const [deepFiles, setDeepFiles] = useState(false);
   const [deepProcs, setDeepProcs] = useState(false);
+  const [plugins, setPlugins] = useState(false);
+  const [official, setOfficial] = useState(false);
+  const [docker, setDocker] = useState(false);
   const windows = os === "windows";
+  const linux = os === "linux";
   const flags = windows
-    ? [deepProcs && "-DeepProcesses"].filter(Boolean)
-    : [deepFiles && "--deep-files /var/log,/var/cache", deepProcs && "--deep-processes"].filter(Boolean);
+    ? [deepProcs && "-DeepProcesses", plugins && !official && "-Plugins", official && "-TrustOfficial"].filter(Boolean)
+    : [
+        deepFiles && "--deep-files /var/log,/var/cache",
+        deepProcs && "--deep-processes",
+        plugins && !official && "--plugins",
+        official && "--trust-official",
+        docker && linux && "--docker",
+      ].filter(Boolean);
   const install = [windows ? creds.install_windows : creds.install, ...flags].join(" ");
   const files = deepFiles && !windows;
   const deepYaml = [
     (files || deepProcs) && "deep:",
     files && "  files:\n    enabled: true\n    allow_paths:\n      - /var/log\n      - /var/cache",
     deepProcs && "  processes:\n    enabled: true",
+    plugins && pluginsSnippet,
   ]
     .filter(Boolean)
     .join("\n");
@@ -458,6 +470,15 @@ export function Credentials({ creds, os = "linux" }: { creds: AgentCredentials; 
         <>
           <p className="text-2 small">{manualHint}</p>
           <CopyBox text={config} />
+          {official && (
+            <>
+              <p className="text-2 small">{t("然后执行下面的命令信任官方插件：")}</p>
+              <CopyBox
+                text={windows ? "acagent plugin trust --official" : trustOfficialCommand}
+                prompt={windows ? "PS>" : "$"}
+              />
+            </>
+          )}
         </>
       )}
       {!windows && (
@@ -474,6 +495,34 @@ export function Credentials({ creds, os = "linux" }: { creds: AgentCredentials; 
         label={t("开启进程监控")}
         hint={t("上报进程列表用于白名单比对，不上报命令行")}
       />
+      <Switch
+        checked={plugins}
+        onChange={(v) => {
+          setPlugins(v);
+          if (!v) {
+            setOfficial(false);
+            setDocker(false);
+          }
+        }}
+        label={t("开启插件")}
+        hint={t("接受面板下发的插件，插件的配置都在面板里填写。每个插件仍要在主机上信任后才会运行")}
+      />
+      {plugins && (
+        <Switch
+          checked={official}
+          onChange={setOfficial}
+          label={t("信任官方插件")}
+          hint={t("AxT-Team 签名的插件和它们的更新直接运行，不用逐个信任；第三方插件仍要逐个信任")}
+        />
+      )}
+      {plugins && linux && (
+        <Switch
+          checked={docker}
+          onChange={setDocker}
+          label={t("允许插件访问 Docker")}
+          hint={t("把 Agent 加入 docker 组，Docker 监控插件需要。docker 组能控制 Docker，相当于这台主机的 root 权限")}
+        />
+      )}
     </div>
   );
 }

@@ -41,8 +41,9 @@
   UI and SQLite built in, so there is no database or runtime to install.
 - **Secure by design** — The agent only dials out and has no remote commands, terminal, file manager or remote
   upgrade. A compromised dashboard cannot run code on your hosts.
-- **Extensible** — Community plugins add new metrics and pages. A plugin runs on a host only after its administrator
-  runs `acagent plugin trust <sha256>` there.
+- **Extensible** — Plugins add new metrics and pages, configured with forms in the dashboard. A plugin runs on a host
+  only after its administrator runs `acagent plugin trust <sha256>` there, or `acagent plugin trust --official` once
+  for plugins signed by AxT-Team.
 
 ## How it works
 

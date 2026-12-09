@@ -20,7 +20,10 @@ Commands:
   info ID              show what a downloaded plugin contains and runs
   trust [-y] ID        allow this host to run the plugin with this ID
   trust [-y] FILE.zip  the same for a package file, before the server sends it
+  trust [-y] --official
+                       run every package signed by AxT-Team, including updates
   untrust ID           stop running the plugin
+  untrust --official   stop trusting packages for their official signature
 
 ID is the SHA-256 of the plugin package. A unique prefix of at least 12
 characters is accepted for plugins that have been downloaded.
@@ -65,17 +68,28 @@ func pluginCommand(args []string) int {
 	case "trust":
 		tf := flag.NewFlagSet("trust", flag.ContinueOnError)
 		yes := tf.Bool("y", false, "do not ask for confirmation")
-		if tf.Parse(rest) != nil || tf.NArg() != 1 {
+		official := tf.Bool("official", false, "run every package signed by AxT-Team")
+		if tf.Parse(rest) != nil || tf.NArg() != btoi(!*official) {
 			fs.Usage()
 			return 2
 		}
-		err = pluginTrust(pc, tf.Arg(0), *yes)
+		if *official {
+			err = pluginTrustOfficial(pc, *yes)
+		} else {
+			err = pluginTrust(pc, tf.Arg(0), *yes)
+		}
 	case "untrust":
-		if len(rest) != 1 {
+		uf := flag.NewFlagSet("untrust", flag.ContinueOnError)
+		official := uf.Bool("official", false, "stop trusting packages for their official signature")
+		if uf.Parse(rest) != nil || uf.NArg() != btoi(!*official) {
 			fs.Usage()
 			return 2
 		}
-		err = pluginUntrust(pc, rest[0])
+		if *official {
+			err = pluginUntrustOfficial(pc)
+		} else {
+			err = pluginUntrust(pc, uf.Arg(0))
+		}
 	default:
 		fs.Usage()
 		return 2
@@ -99,6 +113,9 @@ func pluginList(pc config.Plugins) error {
 	for _, t := range trusted {
 		isTrusted[t.ID] = true
 	}
+	if isTrusted[plugins.OfficialTrust] {
+		fmt.Println("Official plugins are trusted: packages signed by AxT-Team run without trusting each one.")
+	}
 	downloaded := map[string]bool{}
 	for _, id := range plugins.Downloaded(pc.Dir) {
 		downloaded[id] = true
@@ -106,18 +123,25 @@ func pluginList(pc config.Plugins) error {
 		if pkg, err := openVerified(pc, id); err == nil {
 			name = pkg.Manifest.Name + " " + pkg.Manifest.Version
 		}
+		signed := plugins.SignedOfficial(pc.Dir, id)
 		state := "NOT TRUSTED"
-		if isTrusted[id] {
+		switch {
+		case isTrusted[id]:
 			state = "trusted"
+		case signed && isTrusted[plugins.OfficialTrust]:
+			state = "official"
+		}
+		if signed {
+			name += " (signed by AxT-Team)"
 		}
 		fmt.Printf("%s  %-12s %s\n", id, state, name)
 	}
 	for _, t := range trusted {
-		if !downloaded[t.ID] {
+		if !downloaded[t.ID] && t.ID != plugins.OfficialTrust {
 			fmt.Printf("%s  %-12s %s %s (not downloaded)\n", t.ID, "trusted", t.Name, t.Version)
 		}
 	}
-	if len(downloaded) == 0 && len(trusted) == 0 {
+	if len(downloaded) == 0 && len(trusted) == btoi(isTrusted[plugins.OfficialTrust]) {
 		fmt.Println("no plugins")
 	}
 	return nil
@@ -240,6 +264,53 @@ the package on this host, not from the panel.
 		return fmt.Errorf("write %s: %w (run this command as root)", pc.TrustFile, err)
 	}
 	fmt.Printf("Trusted %s %s. The agent starts it within 15 seconds.\n", pkg.Manifest.Name, pkg.Manifest.Version)
+	return nil
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func pluginTrustOfficial(pc config.Plugins, yes bool) error {
+	fmt.Print(`Trust official plugins on this host.
+
+Every plugin package signed with the AxT-Team release key, including later
+versions, will run here once the panel sends it, without trusting each
+package. The key is held by the AxT-Team plugin store, not by your panel, so
+a compromised panel can still only send packages AxT-Team signed. Official
+plugins run with the privileges of the acagent service, without a sandbox of
+their own. Third-party plugins still need "acagent plugin trust <sha256>".
+Undo with "acagent plugin untrust --official".
+`)
+	if !pc.Enabled {
+		fmt.Println("\nNote: plugins.enabled is false in the agent config, so no plugin runs until that is turned on and the agent restarted.")
+	}
+	if !yes {
+		fmt.Print("\nType yes to trust official plugins: ")
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if strings.TrimSpace(strings.ToLower(line)) != "yes" {
+			return fmt.Errorf("not trusted")
+		}
+	}
+	if err := plugins.AddTrust(pc.TrustFile, plugins.Trusted{ID: plugins.OfficialTrust}); err != nil {
+		return fmt.Errorf("write %s: %w (run this command as root)", pc.TrustFile, err)
+	}
+	fmt.Println("Official plugins are trusted. The agent starts them within 15 seconds.")
+	return nil
+}
+
+func pluginUntrustOfficial(pc config.Plugins) error {
+	removed, err := plugins.RemoveTrust(pc.TrustFile, plugins.OfficialTrust)
+	if err != nil {
+		return fmt.Errorf("write %s: %w (run this command as root)", pc.TrustFile, err)
+	}
+	if !removed {
+		return fmt.Errorf("official plugins were not trusted")
+	}
+	fmt.Println("Removed. Official plugins that are not trusted one by one stop within 15 seconds.")
 	return nil
 }
 

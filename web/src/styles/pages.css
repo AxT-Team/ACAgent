@@ -4666,3 +4666,61 @@ a.sv-row:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* plugin config form, from the plugin's config_schema */
+.pcf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px 16px;
+  min-width: 0;
+}
+
+.pcf-grid > *,
+.pcf-full {
+  min-width: 0;
+}
+
+.pcf-full,
+.pcf-grid > .field.full {
+  grid-column: 1 / -1;
+}
+
+.pcf-secret {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pcf-secret .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pcf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pcf-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.pcf-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.pcf-add {
+  align-self: flex-start;
+}

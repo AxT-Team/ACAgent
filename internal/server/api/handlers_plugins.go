@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -34,8 +35,16 @@ type pluginTarget struct {
 type pluginView struct {
 	*store.Plugin
 	// PageURL is where the plugin's page is served for the console to frame.
-	PageURL string         `json:"page_url"`
-	Targets []pluginTarget `json:"targets"`
+	PageURL      string               `json:"page_url"`
+	ConfigSchema *plugin.ConfigSchema `json:"config_schema"`
+	Targets      []pluginTarget       `json:"targets"`
+}
+
+// masked returns p with its secrets masked, the only form the panel gets.
+func (s *Server) masked(p *store.Plugin) *store.Plugin {
+	c := *p
+	c.Config = s.plugins.MaskedConfig(p)
+	return &c
 }
 
 func (s *Server) listPlugins(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +71,7 @@ func (s *Server) listPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []pluginView{}
 	for _, p := range list {
-		v := pluginView{Plugin: p, PageURL: s.plugins.PageURL(p.ID), Targets: []pluginTarget{}}
+		v := pluginView{Plugin: s.masked(p), PageURL: s.plugins.PageURL(p.ID), ConfigSchema: s.plugins.Schema(p.ID), Targets: []pluginTarget{}}
 		latest, err := s.store.LatestPluginReports(ctx, p.ID)
 		if err != nil {
 			s.internalError(w, err)
@@ -141,10 +150,11 @@ func (s *Server) installPlugin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, p)
+	writeJSON(w, http.StatusOK, s.masked(p))
 }
 
-// uploadPlugin installs a package sent as the raw request body.
+// uploadPlugin installs a package sent as the raw request body. The
+// signature query parameter may carry its official signature.
 func (s *Server) uploadPlugin(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("accept_risk") != "1" {
 		writeError(w, http.StatusBadRequest, riskNotAccepted)
@@ -155,12 +165,12 @@ func (s *Server) uploadPlugin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "插件包不能超过 64 MB")
 		return
 	}
-	p, err := s.plugins.Install(r.Context(), data, plugins.SourceUpload)
+	p, err := s.plugins.Install(r.Context(), data, plugins.SourceUpload, r.URL.Query().Get("signature"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "不是有效的插件包："+err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, p)
+	writeJSON(w, http.StatusOK, s.masked(p))
 }
 
 func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
@@ -203,6 +213,24 @@ func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "插件配置必须是 JSON 对象，且不超过 16 KB")
 			return
 		}
+		if schema := s.plugins.Schema(p.ID); schema != nil {
+			var old map[string]any
+			_ = json.Unmarshal([]byte(before.Config), &old)
+			schema.RestoreSecrets(obj, old)
+			if err := schema.Check(obj); err != nil {
+				var ce *plugin.ConfigError
+				if errors.As(err, &ce) {
+					writeError(w, http.StatusBadRequest, fmt.Sprintf("插件配置项 %s 不正确：%s", ce.Path, ce.Err))
+				} else {
+					writeError(w, http.StatusBadRequest, err.Error())
+				}
+				return
+			}
+			if raw, err = json.Marshal(obj); err != nil || len(raw) > plugin.MaxConfigSize {
+				writeError(w, http.StatusBadRequest, "插件配置必须是 JSON 对象，且不超过 16 KB")
+				return
+			}
+		}
 		p.Config = string(raw)
 	}
 	if p.PanelOnly {
@@ -231,7 +259,7 @@ func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, p)
+	writeJSON(w, http.StatusOK, s.masked(p))
 }
 
 // widens reports whether after sends the plugin to a host before did not.

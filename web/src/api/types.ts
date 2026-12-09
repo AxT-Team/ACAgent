@@ -556,7 +556,37 @@ export interface Plugin {
   panel_only: boolean;
   // where the page is served, "" without one
   page_url: string;
+  // signed by AxT-Team, checked by the server
+  official: boolean;
+  // the form for config; null means config is edited as JSON. Secret
+  // values in config are masks (SECRET_MASK + "@" + path).
+  config_schema: ConfigSchema | null;
   targets: PluginTarget[];
+}
+
+// ConfigText is one string, or one per language ("" for any language).
+export type ConfigText = Record<string, string>;
+
+export type ConfigFieldType =
+  "string" | "text" | "secret" | "number" | "integer" | "boolean" | "select" | "string_list" | "list";
+
+export interface ConfigField {
+  key: string;
+  type: ConfigFieldType;
+  label?: ConfigText;
+  help?: ConfigText;
+  placeholder?: ConfigText;
+  required?: boolean;
+  default?: unknown;
+  min?: number;
+  max?: number;
+  options?: { value: string; label?: ConfigText }[];
+  fields?: ConfigField[];
+  max_items?: number;
+}
+
+export interface ConfigSchema {
+  fields: ConfigField[];
 }
 
 export interface PluginIndexEntry {
@@ -569,6 +599,8 @@ export interface PluginIndexEntry {
   url: string;
   sha256: string;
   size: number;
+  // signed by AxT-Team, checked by the server
+  official: boolean;
 }
 
 export interface PluginStore {

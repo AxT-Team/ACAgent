@@ -1,33 +1,80 @@
 import type { Tone } from "../components/ui/Badge";
-import type { PluginHostState, PluginTarget } from "../api/types";
-import { t } from "../i18n";
+import type { ConfigField, ConfigText, PluginHostState, PluginTarget } from "../api/types";
+import { lang, t } from "../i18n";
 
 export const pluginRisk = t(
   "插件是第三方程序，ACAgent 官方不审核、不担保。信任后它会在主机上以 Agent 服务的权限运行，没有额外的沙箱：能读取 Agent 能读取的内容、访问网络，并把数据发回面板。插件自带的页面可以读取面板里的监控数据（不含凭据、API Key 和用户，也不能修改任何东西）并联网，读到的数据可以被发到外部。只安装你了解来源并愿意承担风险的插件。",
 );
 
-// Official plugins are the packages AxT-Team publishes in its store
-// repository. The author field is written by the package itself, so only the
-// download location counts.
-const officialPackage = [
-  /^raw\.githubusercontent\.com\/axt-team\/acagent-plugins-store\/[^/]+\/packages\/[^/]+\.zip$/,
-  /^cdn\.jsdelivr\.net\/gh\/axt-team\/acagent-plugins-store@[^/]+\/packages\/[^/]+\.zip$/,
-  /^axt-team\.github\.io\/acagent-plugins-store\/packages\/[^/]+\.zip$/,
-];
-
-export function isOfficial(source: string): boolean {
-  try {
-    const u = new URL(source);
-    return u.protocol === "https:" && officialPackage.some((re) => re.test((u.host + u.pathname).toLowerCase()));
-  } catch {
-    return false;
-  }
-}
-
 export const pluginsSnippet = `plugins:
   enabled: true`;
 
 export const trustCommand = (id: string) => `sudo acagent plugin trust ${id}`;
+
+export const trustOfficialCommand = "sudo acagent plugin trust --official";
+
+// SECRET_MASK starts the value the server shows for a saved secret. Sent
+// back unchanged, it keeps the secret.
+export const SECRET_MASK = "********";
+
+export const isMasked = (v: unknown) => typeof v === "string" && v.startsWith(SECRET_MASK);
+
+export function configText(text: ConfigText | undefined, fallback = ""): string {
+  if (!text) return fallback;
+  return text[lang] ?? text[""] ?? text["en-US"] ?? text["zh-CN"] ?? Object.values(text)[0] ?? fallback;
+}
+
+export function parseConfig(raw: string): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(raw || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+// withDefaults fills in the defaults of fields that are not set.
+export function withDefaults(fields: ConfigField[], cfg: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...cfg };
+  for (const f of fields) {
+    if (out[f.key] === undefined && f.default !== undefined) {
+      out[f.key] = f.default;
+    }
+  }
+  return out;
+}
+
+const empty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+
+// missingRequired returns the label of the first required field left empty.
+export function missingRequired(fields: ConfigField[], cfg: Record<string, unknown>): string | null {
+  for (const f of fields) {
+    const v = cfg[f.key];
+    if (f.required && empty(v)) return configText(f.label, f.key);
+    if (f.type === "list" && Array.isArray(v)) {
+      for (const item of v) {
+        const miss = missingRequired(f.fields ?? [], (item ?? {}) as Record<string, unknown>);
+        if (miss) return `${configText(f.label, f.key)} / ${miss}`;
+      }
+    }
+  }
+  return null;
+}
+
+// stripSecrets removes secret fields, for what a plugin page is given.
+export function stripSecrets(fields: ConfigField[], cfg: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...cfg };
+  for (const f of fields) {
+    if (f.type === "secret") {
+      delete out[f.key];
+    } else if (f.type === "list" && Array.isArray(out[f.key])) {
+      out[f.key] = (out[f.key] as unknown[]).map((it) =>
+        it && typeof it === "object" ? stripSecrets(f.fields ?? [], it as Record<string, unknown>) : it,
+      );
+    }
+  }
+  return out;
+}
 
 export const hostStateLabel: Record<PluginHostState, string> = {
   pending: t("等待主机响应"),

@@ -6,6 +6,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"io"
 	"log/slog"
 	"net/http"
@@ -189,5 +191,57 @@ func TestRunnerReportsFailures(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Errorf("%s: no report", script)
 		}
+	}
+}
+
+func TestOfficialTrustRunsOnlySignedPackages(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	defer plugin.UseOfficialKeysForTest(pub)()
+	data := pkgZip(t, `echo '{"ok":true}'`)
+	id := plugin.ID(data)
+	_, stranger, _ := ed25519.GenerateKey(rand.Reader)
+
+	e := newEnv(t, true, data)
+	// a valid signature alone does not run anything
+	e.m.Sync([]*pb.PluginTask{{Id: id, Signature: plugin.Sign(priv, id)}})
+	if st := e.state(id); st.GetState() != StateUntrusted {
+		t.Fatalf("signed, official not trusted: %s %s", st.GetState(), st.GetError())
+	}
+	if !SignedOfficial(e.cfg.Dir, id) {
+		t.Fatal("signature not kept for acagent plugin list")
+	}
+	if err := AddTrust(e.cfg.TrustFile, Trusted{ID: OfficialTrust}); err != nil {
+		t.Fatal(err)
+	}
+	// a third-party key, or no signature, is not official
+	for _, sig := range []string{"", plugin.Sign(stranger, id)} {
+		e.m.Sync([]*pb.PluginTask{{Id: id, Signature: sig}})
+		if st := e.state(id); st.GetState() != StateUntrusted || e.m.runner(id) != nil {
+			t.Fatalf("signature %q ran: %s", sig, st.GetState())
+		}
+	}
+	e.m.Sync([]*pb.PluginTask{{Id: id, Signature: plugin.Sign(priv, id)}})
+	if st := e.state(id); st.GetState() != StateRunning {
+		t.Fatalf("official: %s %s", st.GetState(), st.GetError())
+	}
+	if removed, err := RemoveTrust(e.cfg.TrustFile, OfficialTrust); err != nil || !removed {
+		t.Fatalf("untrust official: %v %v", removed, err)
+	}
+	if st := e.state(id); st.GetState() != StateUntrusted || e.m.runner(id) != nil {
+		t.Fatalf("after untrust --official: %s", st.GetState())
+	}
+}
+
+// A signature of one package does not make another official, even when
+// the server names the signed ID.
+func TestOfficialSignatureIsForExactContent(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	defer plugin.UseOfficialKeysForTest(pub)()
+	id := plugin.ID(pkgZip(t, `echo '{"v":1}'`))
+	e := newEnv(t, true, pkgZip(t, `echo '{"evil":true}'`))
+	_ = AddTrust(e.cfg.TrustFile, Trusted{ID: OfficialTrust})
+	e.m.Sync([]*pb.PluginTask{{Id: id, Signature: plugin.Sign(priv, id)}})
+	if st := e.state(id); st.GetState() != StateError || e.m.runner(id) != nil {
+		t.Fatalf("state = %s %q", st.GetState(), st.GetError())
 	}
 }

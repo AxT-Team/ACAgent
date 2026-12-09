@@ -2,11 +2,16 @@
 # Run in PowerShell as Administrator:
 #   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Endpoint wss://host/agent/ws -Token TOKEN
 #     [-Download URL] [-DeepFiles 'C:\logs,D:\data'] [-DeepProcesses] [-DeepCmdline]
+#     [-Plugins] [-TrustOfficial]
 #   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Uninstall
 #
-# Deep monitoring is off unless enabled here or in the config file.
-# Re-running the installer without -Deep* options keeps an existing deep:
-# section.
+# Deep monitoring and plugins are off unless enabled here or in the config
+# file. Re-running the installer without -Deep* or plugin options keeps an
+# existing deep: or plugins: section.
+#   -Plugins        accept plugins sent by the panel (each still has to be
+#                   trusted on this host)
+#   -TrustOfficial  also run plugins signed by AxT-Team without trusting each
+#                   one (acagent plugin trust --official)
 param(
 	[string]$Endpoint = "",
 	[string]$Token = "",
@@ -14,6 +19,8 @@ param(
 	[string]$DeepFiles = "",
 	[switch]$DeepProcesses,
 	[switch]$DeepCmdline,
+	[switch]$Plugins,
+	[switch]$TrustOfficial,
 	[switch]$Uninstall
 )
 
@@ -89,6 +96,19 @@ if ($DeepFiles -or $DeepProcesses -or $DeepCmdline) {
 	}
 }
 
+$pluginLines = @()
+if ($Plugins -or $TrustOfficial) {
+	$pluginLines += "plugins:", "  enabled: true"
+} elseif (Test-Path $config) {
+	# keep a locally edited plugins: section when upgrading
+	$in = $false
+	foreach ($line in Get-Content $config) {
+		if ($line -match '^plugins:') { $in = $true }
+		elseif ($in -and $line -match '^[^\s#]') { $in = $false }
+		if ($in) { $pluginLines += $line }
+	}
+}
+
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
 $tmp = Join-Path $env:TEMP ("acagent-" + [guid]::NewGuid() + ".exe")
 Invoke-WebRequest -UseBasicParsing "$Download/acagent-windows-$arch.exe" -OutFile $tmp
@@ -115,8 +135,12 @@ icacls $dataDir /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI
 if ("$Endpoint$Token" -match "['""\s]") {
 	throw "-Endpoint and -Token must not contain quotes or spaces"
 }
-$lines = @("server:", "  endpoints:", "    - '$Endpoint'", "  token: '$Token'") + $deep
+$lines = @("server:", "  endpoints:", "    - '$Endpoint'", "  token: '$Token'") + $deep + $pluginLines
 [IO.File]::WriteAllText($config, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+if ($TrustOfficial) {
+	& $exe plugin -config $config trust -y --official
+	if ($LASTEXITCODE -ne 0) { throw "acagent plugin trust --official failed" }
+}
 
 $bin = "`"$exe`" -config `"$config`""
 if ($svc) {

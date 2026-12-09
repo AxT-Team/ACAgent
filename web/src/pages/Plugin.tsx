@@ -20,13 +20,18 @@ import {
   bridgeRequest,
   hostStateLabel,
   hostStateTone,
-  isOfficial,
+  missingRequired,
+  parseConfig,
   pluginRisk,
   pluginSettingsPath,
   pluginsSnippet,
+  stripSecrets,
   targetState,
   trustCommand,
+  trustOfficialCommand,
+  withDefaults,
 } from "../lib/plugins";
+import { PluginConfigForm } from "../components/PluginConfigForm";
 import { useTheme } from "../lib/theme";
 import { t } from "../i18n";
 import { tx } from "../i18n/tx";
@@ -242,7 +247,7 @@ export function PluginSettingsPage() {
         <div className="pc-risk">
           <ShieldAlert size={14} />
           <span>
-            {isOfficial(plugin.source)
+            {plugin.official
               ? t(
                   "AxT-Team 发布的官方插件。{0}{1}",
                   !plugin.panel_only ? t("它在主机上以 Agent 服务的权限运行。") : "",
@@ -407,12 +412,8 @@ function PluginFrame({ plugin }: { plugin: Plugin }) {
   }, [plugin.id]);
 
   const message = useMemo(() => {
-    let config: unknown = {};
-    try {
-      config = JSON.parse(plugin.config || "{}");
-    } catch {
-      // keep {}
-    }
+    // secrets never reach the page; the server only sent masks anyway
+    const config = stripSecrets(plugin.config_schema?.fields ?? [], parseConfig(plugin.config));
     return {
       type: "acagent:data",
       theme,
@@ -510,11 +511,23 @@ function HostsSection({ plugin }: { plugin: Plugin }) {
                 <CopyBox text={pluginsSnippet} />
               </li>
             )}
+            {plugin.official && (
+              <li>
+                <p>
+                  {t(
+                    "这是 AxT-Team 签名的官方插件。在主机上执行一次下面的命令后，所有官方插件和它们以后的更新都会直接运行，不用逐个信任；第三方插件不受影响。",
+                  )}
+                </p>
+                <CopyBox text={trustOfficialCommand} prompt="$" />
+              </li>
+            )}
             <li>
               <p>
-                {t(
-                  "在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。",
-                )}
+                {plugin.official
+                  ? t("也可以只信任这个版本。命令会先打印插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。")
+                  : t(
+                      "在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。",
+                    )}
               </p>
               <CopyBox text={trustCommand(plugin.id)} prompt="$" />
             </li>
@@ -543,7 +556,9 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
   const [enabled, setEnabled] = useState(plugin.enabled);
   const [all, setAll] = useState(plugin.all_agents);
   const [selected, setSelected] = useState(plugin.agents);
+  const fields = plugin.config_schema?.fields?.length ? plugin.config_schema.fields : null;
   const [config, setConfig] = useState(plugin.config || "{}");
+  const [form, setForm] = useState(() => withDefaults(fields ?? [], parseConfig(plugin.config)));
   const [saving, setSaving] = useState(false);
 
   const hosts = agents ?? [];
@@ -554,14 +569,23 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
 
   const save = async () => {
     let parsed: unknown;
-    try {
-      parsed = JSON.parse(config.trim() || "{}");
-    } catch {
-      parsed = null;
-    }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      toast(t("插件配置必须是一个 JSON 对象"), "error");
-      return;
+    if (fields) {
+      const missing = missingRequired(fields, form);
+      if (missing) {
+        toast(t("请填写“{0}”", missing), "error");
+        return;
+      }
+      parsed = form;
+    } else {
+      try {
+        parsed = JSON.parse(config.trim() || "{}");
+      } catch {
+        parsed = null;
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        toast(t("插件配置必须是一个 JSON 对象"), "error");
+        return;
+      }
     }
     if (widens) {
       const names = added.map((id) => hosts.find((a) => a.id === id)?.name ?? id);
@@ -660,19 +684,25 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
       )}
       <div className="pc-field">
         <div className="pc-field-label">{t("插件配置")}</div>
-        <textarea
-          className="textarea mono pc-config"
-          rows={6}
-          value={config}
-          onChange={(e) => setConfig(e.target.value)}
-          spellCheck={false}
-        />
-        <div className="pc-field-hint">
-          {tx(
-            "一个 JSON 对象，原样交给插件（环境变量 {0} 指向的文件），含义由插件决定。",
-            <code>ACAGENT_PLUGIN_CONFIG</code>,
-          )}
-        </div>
+        {fields ? (
+          <PluginConfigForm fields={fields} value={form} onChange={setForm} />
+        ) : (
+          <>
+            <textarea
+              className="textarea mono pc-config"
+              rows={6}
+              value={config}
+              onChange={(e) => setConfig(e.target.value)}
+              spellCheck={false}
+            />
+            <div className="pc-field-hint">
+              {tx(
+                "一个 JSON 对象，原样交给插件（环境变量 {0} 指向的文件），含义由插件决定。",
+                <code>ACAGENT_PLUGIN_CONFIG</code>,
+              )}
+            </div>
+          </>
+        )}
       </div>
       <footer className="pc-save">
         <span>{widens ? t("会多出要下发的主机，需要再确认一次风险。") : t("保存后立即生效。")}</span>

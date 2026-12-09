@@ -7,6 +7,7 @@ import { lang } from "../i18n";
 import { NOT_HANDLED, deepCounts, deepRoute } from "./deep";
 import { toEnglish } from "./en";
 import { channelKinds, getDefaultTheme, groupThemes, setDefaultTheme } from "./extras";
+import type { ConfigSchema } from "../api/types";
 import type {
   Agent,
   ApiKey,
@@ -1076,7 +1077,71 @@ const pluginIndex: PluginIndexEntry[] = [
       : `https://plugins.example.com/${e.name}-${e.version}.zip`,
   sha256: sha(e.name + e.version),
   size: 20_000 + e.name.length * 9_000,
+  official: e.author === "AxT-Team",
 }));
+
+// config forms of the mock plugins, as their plugin.json would declare them
+const mockSchemas: Record<string, ConfigSchema> = {
+  docker: {
+    fields: [
+      {
+        key: "include_stopped",
+        type: "boolean",
+        label: { "zh-CN": "包含已停止的容器", "en-US": "Include stopped containers" },
+        default: true,
+      },
+      {
+        key: "max_containers",
+        type: "integer",
+        label: { "zh-CN": "最多容器数", "en-US": "Max containers" },
+        min: 1,
+        max: 500,
+        default: 100,
+      },
+      {
+        key: "cpu_warn_pct",
+        type: "number",
+        label: { "zh-CN": "CPU 告警阈值 (%)", "en-US": "CPU warning (%)" },
+        min: 1,
+        max: 100,
+        default: 80,
+      },
+      { key: "exclude_names", type: "string_list", label: { "zh-CN": "排除的容器名", "en-US": "Excluded containers" } },
+    ],
+  },
+  "openai-usage": {
+    fields: [
+      {
+        key: "endpoints",
+        type: "list",
+        label: { "zh-CN": "接口", "en-US": "Endpoints" },
+        required: true,
+        max_items: 10,
+        fields: [
+          { key: "name", type: "string", label: { "zh-CN": "名称", "en-US": "Name" }, required: true },
+          {
+            key: "base_url",
+            type: "string",
+            label: { "": "Base URL" },
+            placeholder: { "": "https://api.openai.com/v1" },
+            required: true,
+          },
+          { key: "api_key", type: "secret", label: { "": "API Key" } },
+          {
+            key: "probe_mode",
+            type: "select",
+            label: { "zh-CN": "检测方式", "en-US": "Probe" },
+            options: [
+              { value: "models", label: { "zh-CN": "列出模型", "en-US": "List models" } },
+              { value: "chat", label: { "zh-CN": "发送一次对话", "en-US": "One chat request" } },
+            ],
+            default: "models",
+          },
+        ],
+      },
+    ],
+  },
+};
 
 let pluginIndexURL = "https://plugins.example.com/index.json";
 
@@ -1092,6 +1157,19 @@ const pluginList: MockPlugin[] = [
   },
 ];
 pluginList.push({ ...pluginFrom(pluginIndex.find((e) => e.name === "fleet-report")!), has_page: true });
+pluginList.push({
+  ...pluginFrom(pluginIndex.find((e) => e.name === "openai-usage")!),
+  config: JSON.stringify({
+    endpoints: [
+      {
+        name: "OpenAI",
+        base_url: "https://api.openai.com/v1",
+        api_key: "********@endpoints.0.api_key",
+        probe_mode: "chat",
+      },
+    ],
+  }),
+});
 pluginList[0].agents.forEach((id, i) => {
   hostStates[`${pluginList[0].id}:${id}`] = i < 2 ? "running" : "untrusted";
 });
@@ -1117,6 +1195,8 @@ function pluginFrom(e: PluginIndexEntry): MockPlugin {
     installed_at: now(),
     panel_only: e.name === "fleet-report",
     page_url: "",
+    official: e.official,
+    config_schema: mockSchemas[e.name] ?? null,
   };
 }
 

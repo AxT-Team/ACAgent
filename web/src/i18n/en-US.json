@@ -1073,5 +1073,20 @@
   "请求头名称": "Header name",
   "值": "Value",
   "请求头的值": "Header value",
-  "添加请求头": "Add header"
+  "添加请求头": "Add header",
+  "未设置": "Not set",
+  "请选择": "Choose one",
+  "只发给 Agent，保存后面板和插件页面都看不到。": "Sent only to agents. Once saved, neither the panel nor plugin pages can see it.",
+  "每行一项。": "One per line.",
+  "已保存，留空保持不变": "Saved. Leave empty to keep it",
+  "然后执行下面的命令信任官方插件：": "Then run this command to trust official plugins:",
+  "开启插件": "Enable plugins",
+  "接受面板下发的插件，插件的配置都在面板里填写。每个插件仍要在主机上信任后才会运行": "Accept plugins sent by the panel; their settings are filled in on the panel. Each plugin still runs only after it is trusted on this host",
+  "信任官方插件": "Trust official plugins",
+  "AxT-Team 签名的插件和它们的更新直接运行，不用逐个信任；第三方插件仍要逐个信任": "Plugins signed by AxT-Team and their updates run without trusting each one; third-party plugins still need to be trusted one by one",
+  "允许插件访问 Docker": "Let plugins use Docker",
+  "把 Agent 加入 docker 组，Docker 监控插件需要。docker 组能控制 Docker，相当于这台主机的 root 权限": "Adds the agent to the docker group, which the Docker plugin needs. The docker group controls Docker, which amounts to root on this host",
+  "这是 AxT-Team 签名的官方插件。在主机上执行一次下面的命令后，所有官方插件和它们以后的更新都会直接运行，不用逐个信任；第三方插件不受影响。": "This is an official plugin signed by AxT-Team. After running the command below once on a host, every official plugin and its later updates run there without trusting each one. Third-party plugins are not affected.",
+  "也可以只信任这个版本。命令会先打印插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。": "Or trust only this version. The command first prints the package's name, author, command and files; check them, then type yes.",
+  "请填写“{0}”": "Fill in “{0}”"
 }

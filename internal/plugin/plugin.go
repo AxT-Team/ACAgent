@@ -56,6 +56,9 @@ type Manifest struct {
 	// Page is an optional HTML file shown as the plugin's page in the
 	// panel. It may load any other file of the package by relative URL.
 	Page string `json:"page"`
+	// ConfigSchema describes the plugin's config so the panel can show a
+	// form for it. Optional.
+	ConfigSchema *ConfigSchema `json:"config_schema,omitempty"`
 }
 
 // PanelOnly reports whether the plugin has nothing to run on hosts: it is
@@ -137,6 +140,11 @@ func (m *Manifest) validate() error {
 	}
 	if m.Page != "" && !localPath(m.Page) {
 		return errors.New("page must be a file inside the package")
+	}
+	if m.ConfigSchema != nil {
+		if err := m.ConfigSchema.validate(); err != nil {
+			return err
+		}
 	}
 	return nil
 }

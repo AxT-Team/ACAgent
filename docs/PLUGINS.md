@@ -12,12 +12,15 @@
 插件仓库 / 本地 zip ──安装──▶ 面板 ──下发──▶ Agent（下载，校验 sha256，待信任）
                                                 │
                               主机管理员在本机： sudo acagent plugin trust <sha256>
+                                 （官方插件也可以一次性：sudo acagent plugin trust --official）
                                                 ▼
                                    Agent 以子进程运行插件 ──JSON──▶ 面板里的插件页面
 ```
 
 - **插件 ID 就是插件包的 sha256。** 改动任何一个字节都是另一个插件。
-- **面板只能下发，不能让插件运行。** 每台主机都要由管理员在本机信任一次；插件更新后要重新信任。
+- **面板只能下发，不能让插件运行。** 每台主机都要由管理员在本机信任：第三方插件按包逐个信任，更新后要重新信任；
+  AxT-Team 签名的官方插件可以在主机上一次性信任，之后官方插件和它们的更新直接运行（见 2.3）。
+- **插件的配置都在面板里填写。** 插件在 `plugin.json` 里声明配置项，面板据此生成表单；密钥类配置项只发给 Agent（见 3.1.1）。
 - 所有主机用同一个 Agent 程序，`plugins.enabled` 默认关闭，不开启就和没有这个功能一样。
 - **插件也可以只有页面**，不在主机上运行任何东西：读取面板里已有的数据做分析和展示（见 2.5、3.4）。
 
@@ -32,8 +35,18 @@ plugins:
   enabled: true
 ```
 
-重启 Agent（`systemctl restart acagent`）。随附的 systemd 单元已经带有 `StateDirectory=acagent`，
+重启 Agent（`systemctl restart acagent`）。随附的 systemd 单元和安装脚本写入的单元都带有 `StateDirectory=acagent`，
 插件包保存在 `/var/lib/acagent/plugins`。
+
+也可以在安装时就开启：**主机 → 添加主机** 里打开“开启插件”，安装命令会带上下面的参数，不用再到主机上改配置。
+
+| Linux（install.sh） | Windows（install.ps1） | 作用 |
+| --- | --- | --- |
+| `--plugins` | `-Plugins` | 写入 `plugins: enabled: true` |
+| `--trust-official` | `-TrustOfficial` | 同上，并执行 `acagent plugin trust -y --official`（见 2.3） |
+| `--docker` | 无 | 在 systemd 单元里加 `SupplementaryGroups=docker`，让插件能访问 `docker.sock`（见 2.4） |
+
+重新执行安装命令时不带这些参数，已有的 `plugins:` 配置和 docker 组设置会保留。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -47,6 +60,7 @@ plugins:
 
 1. **插件商店**：从插件仓库安装，或上传一个 zip 包。安装只是把包保存在面板上。
 2. 在 **已安装** 列表里点插件的设置按钮，进入插件配置页：选择下发范围（不下发 / 指定主机 / 全部主机）、填写配置、卸载。
+   插件声明了 `config_schema` 时，配置是一张表单；没有声明的插件仍然直接编辑 JSON。
 3. 配置页的 **主机状态** 显示每台主机的状态，**在主机上信任** 给出要在主机上执行的命令。
 4. 侧边栏 **插件** 分类下是这个插件自己的页面，整个内容区都交给插件。
 
@@ -66,7 +80,8 @@ plugins:
       "homepage": "https://example.com/hello",
       "url": "hello-1.0.0.zip",
       "sha256": "<插件包的 sha256>",
-      "size": 1829
+      "size": 1829,
+      "signature": "<官方签名，可省略>"
     }
   ]
 }
@@ -74,8 +89,10 @@ plugins:
 
 `url` 可以是相对于索引文件的地址。面板下载后会核对 `sha256`，不一致就拒绝安装。
 任何人都可以维护仓库；仓库里的名称、作者、描述没有经过验证。
-插件包从官方插件仓库 [AxT-Team/acagent-plugins-store](https://github.com/AxT-Team/acagent-plugins-store) 的 `packages/`
-下载时，商店显示“官方”标签；从其他地址下载的都显示“第三方”。这个标签只看下载地址，不看包里填写的作者。
+`signature` 是官方签名（格式见 3.5.1）。面板用 ACAgent 内置的 AxT-Team 公钥校验它：校验通过的显示“官方”标签，
+没有签名的显示“第三方”；写了签名但校验不通过的拒绝安装。标签只看签名，不看下载地址，也不看包里填写的作者。
+官方插件仓库是 [AxT-Team/acagent-plugins-store](https://github.com/AxT-Team/acagent-plugins-store)。
+手动上传的包可以在上传接口加 `?signature=<签名>` 保留官方身份。
 
 ### 2.3 在主机上信任
 
@@ -97,13 +114,26 @@ Type yes to trust this plugin:
 命令打印的内容读自主机上已下载的包。**以这里显示的为准，而不是面板上的描述**；ID 或内容和预期不符就不要信任。
 Agent 会在 15 秒内启动插件，不需要重启。
 
+**官方插件一次性信任。** 在主机上执行一次：
+
+```console
+$ sudo acagent plugin trust --official
+```
+
+之后，面板下发的包只要带有有效的 AxT-Team 官方签名就会运行，包括以后的更新，不用逐个信任。
+签名的私钥只在官方插件仓库的 CI 里，面板没有，所以面板被攻破也只能下发 AxT-Team 签过名的包。
+第三方插件不受影响，仍要用 `acagent plugin trust <sha256>` 逐个信任。撤销用 `acagent plugin untrust --official`。
+`acagent plugin list` 会把带官方签名的包标成 `signed by AxT-Team`，按官方信任运行的显示 `official`。
+
 | 命令 | 作用 |
 | --- | --- |
 | `acagent plugin list` | 已下载的插件包和信任状态 |
 | `acagent plugin info <id>` | 查看包的清单、命令和文件列表 |
 | `acagent plugin trust [-y] <id>` | 信任一个已下载的包；ID 可以只写前 12 位以上 |
 | `acagent plugin trust [-y] <file.zip>` | 预先信任一个本地文件的内容（面板下发前就可以做） |
+| `acagent plugin trust [-y] --official` | 信任所有带官方签名的包，包括以后的更新 |
 | `acagent plugin untrust <id>` | 撤销信任，Agent 在 15 秒内停止插件 |
+| `acagent plugin untrust --official` | 撤销官方信任；没有逐个信任过的官方插件在 15 秒内停止 |
 
 配置文件不在默认位置时加 `-config`：`acagent plugin -config /path/config.yaml list`。
 
@@ -112,7 +142,8 @@ Agent 会在 15 秒内启动插件，不需要重启。
 插件是 Agent 的子进程，继承 Agent 服务的全部限制（`deploy/acagent.service`）：非 root 的动态用户、
 文件系统只读、`MemoryDenyWriteExecute`、`MemoryMax=128M` 等。常见情况：
 
-- **要访问 `docker.sock`**：`SupplementaryGroups=docker`
+- **要访问 `docker.sock`**：`SupplementaryGroups=docker`。用安装脚本安装的主机可以直接重新执行安装命令并加上 `--docker`。
+  注意 docker 组能控制 Docker，相当于这台主机的 root 权限
 - **用 Node、Java 等带 JIT 的运行时**：`MemoryDenyWriteExecute=no`，并调大 `MemoryMax`
 - **要读某个目录**：确保 Agent 用户可读；要写则加 `ReadWritePaths=`
 
@@ -175,11 +206,78 @@ sha256sum ../hello.zip   # 这就是插件 ID
 | `interval_s` | 否 | `interval` 模式的运行间隔，5～86400，默认 60 |
 | `timeout_s` | 否 | 单次运行的超时，1～600，默认 30（不超过间隔） |
 | `page` | 否 | 包内一个 HTML 文件，作为插件在面板里的页面，最大 2 MB |
+| `config_schema` | 否 | 配置项的声明，面板据此生成配置表单，见 3.1.1 |
 
 `command` 和 `page` 至少要有一个。没有 `command` 的插件只有页面：不会下发到主机，也不需要在主机上信任。
 
 包的限制：zip 最大 64 MB，解包后最大 256 MB，最多 2000 个文件；不能有符号链接、绝对路径或 `..`。
 解包出的文件都带可执行权限，不依赖 zip 里记录的权限位。
+
+#### 3.1.1 `config_schema`：配置表单
+
+```json
+"config_schema": {
+  "fields": [
+    { "key": "include_stopped", "type": "boolean", "label": { "zh-CN": "包含已停止的容器", "en-US": "Include stopped containers" }, "default": true },
+    { "key": "max_containers", "type": "integer", "label": "Max containers", "min": 1, "max": 500, "default": 100 },
+    { "key": "exclude_names", "type": "string_list", "label": "Excluded containers" },
+    {
+      "key": "endpoints", "type": "list", "label": "Endpoints", "required": true, "max_items": 10,
+      "fields": [
+        { "key": "base_url", "type": "string", "label": "Base URL", "required": true, "placeholder": "https://api.openai.com/v1" },
+        { "key": "api_key", "type": "secret", "label": "API Key" },
+        { "key": "probe_mode", "type": "select", "default": "models",
+          "options": [{ "value": "models", "label": "List models" }, { "value": "chat", "label": "Chat" }] }
+      ]
+    }
+  ]
+}
+```
+
+面板按 `fields` 的顺序生成表单，保存的结果就是交给插件的配置对象（`ACAGENT_PLUGIN_CONFIG` 指向的文件），
+键名就是 `key`。上面的声明保存出来是：
+
+```json
+{ "include_stopped": true, "max_containers": 100, "exclude_names": ["watchtower"],
+  "endpoints": [{ "base_url": "https://api.openai.com/v1", "api_key": "sk-…", "probe_mode": "models" }] }
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `key` | 必填。小写字母开头，小写字母、数字、`_`，最长 40 个字符；同一层内不能重复 |
+| `type` | 必填，见下表 |
+| `label` `help` `placeholder` | 显示用。一个字符串，或按语言写的对象 `{"zh-CN": "…", "en-US": "…"}`；没有 `label` 时显示 `key` |
+| `required` | 为空时不能保存 |
+| `default` | 配置里还没有这一项时表单填入的值，类型必须符合 `type` |
+| `min` `max` | `number` 和 `integer` 的范围 |
+| `options` | `select` 的选项：`[{"value": "…", "label": …}]`，1～64 个，`value` 不能重复 |
+| `fields` `max_items` | `list` 每一项的字段，和每项最多几条（默认 20，最大 100） |
+
+| `type` | 表单控件 | 配置里的值 |
+| --- | --- | --- |
+| `string` | 单行输入 | 字符串，最长 2048 字节 |
+| `text` | 多行输入 | 字符串，最长 8192 字节 |
+| `secret` | 密码输入 | 字符串，最长 2048 字节，见下文 |
+| `number` / `integer` | 数字输入 | 数字 / 整数 |
+| `boolean` | 开关 | `true` / `false` |
+| `select` | 下拉选择 | 选中项的 `value` |
+| `string_list` | 每行一项 | 字符串数组，最多 100 项 |
+| `list` | 可增删的一组子表单 | 对象数组；`list` 里不能再嵌套 `list` |
+
+一个层级最多 64 个字段。清单里的 `config_schema` 不合法时整个包会被拒绝。面板保存时按声明校验，
+声明以外的键保持原样。没有设置的项不会出现在配置里，插件要自己处理缺省值。
+
+**密钥（`secret`）**
+
+- 配置原样保存在面板的数据库里，原样下发给 Agent，插件读到的是真实的值。
+- 面板接口返回配置时，每个已保存的密钥都换成 `********@<路径>`（例如 `********@api_key`、
+  `********@endpoints.0.api_key`），管理员也看不到原值。表单里显示“已保存，留空保持不变”。
+- 保存时，以 `********` 开头的值换回它所指的已保存的密钥；只能换回同名的密钥字段，指不到的就删掉。
+  所以删除或调整 `list` 里的项不会让密钥错位。
+- 插件页面收到的 `acagent:data` 里**没有**任何 `secret` 字段（连掩码也删掉）。
+- `secret` 不能有 `default`。
+
+所以插件不需要再从主机的环境变量或文件读取 API Key 一类的凭据，直接声明一个 `secret` 字段即可。
 
 ### 3.2 运行约定
 
@@ -197,7 +295,7 @@ sha256sum ../hello.zip   # 这就是插件 ID
 | `ACAGENT_PLUGIN_NAME` / `ACAGENT_PLUGIN_VERSION` | 清单里的名称和版本 |
 | `ACAGENT_PLUGIN_DIR` | 解包后的插件目录 |
 | `ACAGENT_PLUGIN_DATA` | 可写的数据目录，按插件名区分，更新版本后保留 |
-| `ACAGENT_PLUGIN_CONFIG` | 一个 JSON 文件的路径，内容是面板里填写的插件配置（一个 JSON 对象，最大 16 KB，默认 `{}`） |
+| `ACAGENT_PLUGIN_CONFIG` | 一个 JSON 文件的路径，内容是面板里填写的插件配置（一个 JSON 对象，最大 16 KB，默认 `{}`），`secret` 字段是真实的值。文件只有 Agent 用户可读 |
 
 配置来自面板，也就是来自 Server。**不要把配置里的值当作命令或路径直接执行**，否则信任你插件的主机
 就等于把执行权交给了面板。
@@ -318,3 +416,35 @@ const points = await acagent.get("/api/agents/" + hosts[0].id + "/metrics?range=
 
 把 zip 放到任何能下载的地方，在仓库索引里写上地址和 sha256（见 2.2）。
 建议同时公开源码和构建方式，让使用者可以自己核对 sha256。
+
+#### 3.5.1 官方签名
+
+官方插件仓库的 CI 给每个包签名，写进索引的 `signature`：
+
+- 算法：Ed25519。
+- 签名的内容：ASCII 字符串 `acagent-plugin-v1:` 加上 zip 的 sha256（64 位小写十六进制），不带换行。
+  sha256 覆盖包的每个字节，所以签名只对这一个包有效。
+- `signature`：64 字节签名的标准 Base64（带 `=` 填充）。
+- 公钥内置在 `acagent` 和 `acserver` 里（`internal/plugin/official.go`），可以有多把，用来轮换。
+- 私钥是 32 字节 Ed25519 种子的 Base64，只放在插件仓库 CI 的机密变量里。
+
+仓库自带的工具：
+
+```sh
+go run ./scripts/plugin-sign keygen signing.key        # 生成私钥，打印公钥
+go run ./scripts/plugin-sign sign signing.key pkg.zip   # 打印 "sha256 签名"；KEYFILE 写 - 时读环境变量 ACAGENT_SIGNING_KEY
+go run ./scripts/plugin-sign verify pkg.zip <签名>      # 用内置公钥校验
+```
+
+在 CI 里用 Python 签名：
+
+```python
+import base64, hashlib, os
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ["ACAGENT_SIGNING_KEY"]))
+sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+signature = base64.b64encode(key.sign(f"acagent-plugin-v1:{sha}".encode())).decode()
+```
+
+第三方插件不需要也不能签官方签名，正常发布即可。

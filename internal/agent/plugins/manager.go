@@ -137,7 +137,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 				st.State, st.Error = StateRejected, "config is too large"
 			default:
 				keep[t.GetId()] = true
-				st.State, st.Error = m.ensure(ctx, t, trusted[t.GetId()])
+				st.State, st.Error = m.ensure(ctx, t, trusted[t.GetId()] || (trusted[OfficialTrust] && plugin.VerifyOfficial(t.GetId(), t.GetSignature())))
 			}
 			states = append(states, st)
 		}
@@ -164,6 +164,7 @@ func (m *Manager) ensure(ctx context.Context, t *pb.PluginTask, trusted bool) (s
 			return fail(fmt.Errorf("download: %w", err))
 		}
 	}
+	m.saveSignature(id, t.GetSignature())
 	if !trusted {
 		m.stop(id)
 		return StateUntrusted, ""
@@ -224,6 +225,21 @@ func (m *Manager) ensure(ctx context.Context, t *pb.PluginTask, trusted bool) (s
 	m.log.Info("plugin started", "name", pkg.Manifest.Name, "version", pkg.Manifest.Version, "id", id)
 	go r.run(rctx)
 	return StateRunning, ""
+}
+
+// saveSignature keeps a valid official signature next to the package for
+// "acagent plugin list". It is informational: the running agent only
+// trusts the signature from the task it verifies itself.
+func (m *Manager) saveSignature(id, sig string) {
+	path := SignaturePath(m.cfg.Dir, id)
+	if !plugin.VerifyOfficial(id, sig) {
+		_ = os.Remove(path)
+		return
+	}
+	if old, err := os.ReadFile(path); err == nil && string(old) == sig {
+		return
+	}
+	_ = os.WriteFile(path, []byte(sig), 0o600)
 }
 
 // download fetches the archive from the first endpoint that has it and
@@ -344,6 +360,7 @@ func (m *Manager) cleanup(keep map[string]bool) {
 	for _, id := range Downloaded(m.cfg.Dir) {
 		if !keep[id] {
 			_ = os.Remove(PackagePath(m.cfg.Dir, id))
+			_ = os.Remove(SignaturePath(m.cfg.Dir, id))
 		}
 	}
 	entries, _ := os.ReadDir(filepath.Join(m.cfg.Dir, "run"))

@@ -315,4 +315,8 @@ ALTER TABLE plugins ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE plugins ADD COLUMN granted INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE plugins ADD COLUMN panel_only INTEGER NOT NULL DEFAULT 0;
 `,
+	`
+-- official signature of the package from the plugin index, base64
+ALTER TABLE plugins ADD COLUMN signature TEXT NOT NULL DEFAULT '';
+`,
 }

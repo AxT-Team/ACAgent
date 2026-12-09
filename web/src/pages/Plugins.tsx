@@ -25,7 +25,7 @@ import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
 import { bytes } from "../lib/format";
-import { isOfficial, pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
+import { pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
 import { t, tServer } from "../i18n";
 import { tx } from "../i18n/tx";
 
@@ -383,11 +383,7 @@ export function PluginsPage() {
                   <div className="plugin-title-line">
                     <span className="plugin-title ellipsis">{e.title}</span>
                     <span className="plugin-version">{e.version}</span>
-                    {isOfficial(e.url) ? (
-                      <Badge tone="green">{t("官方")}</Badge>
-                    ) : (
-                      <Badge tone="amber">{t("第三方")}</Badge>
-                    )}
+                    {e.official ? <Badge tone="green">{t("官方")}</Badge> : <Badge tone="amber">{t("第三方")}</Badge>}
                   </div>
                 </div>
                 <p className="plugin-desc">{e.description || t("没有描述")}</p>
