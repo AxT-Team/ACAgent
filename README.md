@@ -9,7 +9,6 @@
 
 <p align="center">
   <b>Self-hosted server monitoring, uptime checks and status pages.</b><br>
-  One binary for the server, one for the agent, and an agent that cannot run remote commands.
 </p>
 
 <p align="center">
