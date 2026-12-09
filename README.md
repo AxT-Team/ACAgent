@@ -37,25 +37,12 @@
 
 <br>
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h3>Lightweight</h3>
-      The agent targets under 20 MB of memory and has no CGO. The server is one Go binary with the web UI and
-      SQLite built in, so there is no database or runtime to install.
-    </td>
-    <td width="33%" valign="top">
-      <h3>Secure by design</h3>
-      The agent only dials out and has no remote commands, terminal, file manager or remote upgrade. A compromised
-      dashboard cannot run code on your hosts.
-    </td>
-    <td width="33%" valign="top">
-      <h3>Extensible</h3>
-      Community plugins add new metrics and pages. A plugin runs on a host only after its administrator runs
-      <code>acagent plugin trust &lt;sha256&gt;</code> there.
-    </td>
-  </tr>
-</table>
+- **Lightweight** — The agent targets under 20 MB of memory and has no CGO. The server is one Go binary with the web
+  UI and SQLite built in, so there is no database or runtime to install.
+- **Secure by design** — The agent only dials out and has no remote commands, terminal, file manager or remote
+  upgrade. A compromised dashboard cannot run code on your hosts.
+- **Extensible** — Community plugins add new metrics and pages. A plugin runs on a host only after its administrator
+  runs `acagent plugin trust <sha256>` there.
 
 ## How it works
 

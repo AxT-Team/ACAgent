@@ -37,23 +37,9 @@
 
 <br>
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h3>轻量</h3>
-      Agent 常驻内存目标低于 20 MB，无 CGO。Server 是内嵌前端和 SQLite 的单个 Go 程序，不需要另装数据库或运行环境。
-    </td>
-    <td width="33%" valign="top">
-      <h3>默认安全</h3>
-      Agent 只做出站连接，没有远程命令、终端、文件管理和远程升级。即使面板被攻破，也无法借它在主机上执行代码。
-    </td>
-    <td width="33%" valign="top">
-      <h3>可扩展</h3>
-      社区插件可以增加监控项目和页面。插件必须由主机管理员在本机执行
-      <code>acagent plugin trust &lt;sha256&gt;</code> 后才会运行。
-    </td>
-  </tr>
-</table>
+- **轻量**：Agent 常驻内存目标低于 20 MB，无 CGO。Server 是内嵌前端和 SQLite 的单个 Go 程序，不需要另装数据库或运行环境。
+- **默认安全**：Agent 只做出站连接，没有远程命令、终端、文件管理和远程升级。即使面板被攻破，也无法借它在主机上执行代码。
+- **可扩展**：社区插件可以增加监控项目和页面。插件必须由主机管理员在本机执行 `acagent plugin trust <sha256>` 后才会运行。
 
 ## 工作方式
 
