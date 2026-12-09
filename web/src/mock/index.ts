@@ -1037,14 +1037,14 @@ const pluginIndex: PluginIndexEntry[] = [
     title: "Docker 容器",
     version: "0.4.1",
     description: "列出容器的状态、重启次数和 CPU / 内存占用。需要 Agent 能访问 docker.sock。",
-    author: "community/alice",
+    author: "AxT-Team",
   },
   {
     name: "openai-usage",
     title: "OpenAI 接口用量",
     version: "1.2.0",
     description: "定期调用兼容 OpenAI 的接口，记录可用性、延迟和账户余额。",
-    author: "community/bob",
+    author: "AxT-Team",
   },
   {
     name: "nginx-status",
@@ -1070,7 +1070,10 @@ const pluginIndex: PluginIndexEntry[] = [
 ].map((e) => ({
   ...e,
   homepage: `https://github.com/example/acagent-plugin-${e.name}`,
-  url: `https://plugins.example.com/${e.name}-${e.version}.zip`,
+  url:
+    e.author === "AxT-Team"
+      ? `https://raw.githubusercontent.com/AxT-Team/acagent-plugins-store/main/packages/${e.name}-${e.version}.zip`
+      : `https://plugins.example.com/${e.name}-${e.version}.zip`,
   sha256: sha(e.name + e.version),
   size: 20_000 + e.name.length * 9_000,
 }));

@@ -20,6 +20,7 @@ import {
   bridgeRequest,
   hostStateLabel,
   hostStateTone,
+  isOfficial,
   pluginRisk,
   pluginSettingsPath,
   pluginsSnippet,
@@ -101,7 +102,9 @@ export function PluginSettingsPage() {
       title: t("卸载 {0}", plugin.title),
       message: plugin.panel_only
         ? t("面板会删除这个插件包和它的页面。")
-        : t("面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。"),
+        : t(
+            "面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。",
+          ),
       confirm: t("卸载"),
       danger: true,
     });
@@ -169,7 +172,9 @@ export function PluginSettingsPage() {
           <div className="pc-stats">
             <div className="pc-stat">
               <div className="pc-stat-label">{t("运行方式")}</div>
-              <div className="pc-stat-value text">{plugin.mode === "daemon" ? t("常驻进程") : t("每 {0} 秒", plugin.interval_s)}</div>
+              <div className="pc-stat-value text">
+                {plugin.mode === "daemon" ? t("常驻进程") : t("每 {0} 秒", plugin.interval_s)}
+              </div>
               <div className="pc-stat-foot">
                 {plugin.mode === "daemon" ? t("持续运行，逐行上报") : t("定时运行一次并上报")}
               </div>
@@ -237,7 +242,17 @@ export function PluginSettingsPage() {
         <div className="pc-risk">
           <ShieldAlert size={14} />
           <span>
-            {t("第三方插件，ACAgent 官方不审核，作者由插件自己填写。{0}{1}", !plugin.panel_only ? t("它在主机上以 Agent 服务的权限运行。") : "", plugin.has_page ? t("它的页面可以读取面板里的监控数据并联网。") : "")}
+            {isOfficial(plugin.source)
+              ? t(
+                  "AxT-Team 发布的官方插件。{0}{1}",
+                  !plugin.panel_only ? t("它在主机上以 Agent 服务的权限运行。") : "",
+                  plugin.has_page ? t("它的页面可以读取面板里的监控数据并联网。") : "",
+                )
+              : t(
+                  "第三方插件，ACAgent 官方不审核，作者由插件自己填写。{0}{1}",
+                  !plugin.panel_only ? t("它在主机上以 Agent 服务的权限运行。") : "",
+                  plugin.has_page ? t("它的页面可以读取面板里的监控数据并联网。") : "",
+                )}
           </span>
         </div>
       </section>
@@ -487,20 +502,28 @@ function HostsSection({ plugin }: { plugin: Plugin }) {
             {off && (
               <li>
                 <p>
-                  {tx("显示“主机未开启插件”的主机，先在 Agent 配置文件（默认 {0}）里加上这两行，然后重启 Agent。", <code>/etc/acagent/config.yaml</code>)}
+                  {tx(
+                    "显示“主机未开启插件”的主机，先在 Agent 配置文件（默认 {0}）里加上这两行，然后重启 Agent。",
+                    <code>/etc/acagent/config.yaml</code>,
+                  )}
                 </p>
                 <CopyBox text={pluginsSnippet} />
               </li>
             )}
             <li>
               <p>
-                {t("在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。")}
+                {t(
+                  "在显示“待信任”的主机上执行。命令会先打印这个插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。",
+                )}
               </p>
               <CopyBox text={trustCommand(plugin.id)} prompt="$" />
             </li>
             <li>
               <p>
-                {tx("信任的是这个 sha256 对应的内容，以主机上命令打印的信息为准。两边的 ID 或内容对不上就不要信任；撤销用 {0}。", <code>acagent plugin untrust</code>)}
+                {tx(
+                  "信任的是这个 sha256 对应的内容，以主机上命令打印的信息为准。两边的 ID 或内容对不上就不要信任；撤销用 {0}。",
+                  <code>acagent plugin untrust</code>,
+                )}
               </p>
             </li>
           </ol>
@@ -560,8 +583,9 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
       }
       const second = await confirm({
         title: t("再次确认"),
-        message:
-          t("下发后，这些主机会下载插件包并等待信任。只有主机管理员在本机执行信任命令后插件才会运行；一旦运行，它造成的任何后果由你自己承担。确定要下发吗？"),
+        message: t(
+          "下发后，这些主机会下载插件包并等待信任。只有主机管理员在本机执行信任命令后插件才会运行；一旦运行，它造成的任何后果由你自己承担。确定要下发吗？",
+        ),
         confirm: t("下发"),
         danger: true,
       });
@@ -644,7 +668,10 @@ function ManageSection({ plugin }: { plugin: Plugin }) {
           spellCheck={false}
         />
         <div className="pc-field-hint">
-          {tx("一个 JSON 对象，原样交给插件（环境变量 {0} 指向的文件），含义由插件决定。", <code>ACAGENT_PLUGIN_CONFIG</code>)}
+          {tx(
+            "一个 JSON 对象，原样交给插件（环境变量 {0} 指向的文件），含义由插件决定。",
+            <code>ACAGENT_PLUGIN_CONFIG</code>,
+          )}
         </div>
       </div>
       <footer className="pc-save">

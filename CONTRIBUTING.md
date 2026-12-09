@@ -20,7 +20,6 @@ internal/filescan/  Agent 与 Server 共用的文件统计实现与参数校验
 internal/plugin/    Agent 与 Server 共用的插件包格式与校验
 proto/              Protobuf 协议定义
 web/                React + TypeScript + Vite 前端，构建后嵌入 acserver
-examples/plugins/   示例插件
 deploy/             systemd 单元、Dockerfile、docker-compose、配置模板
 scripts/            检查与打包脚本
 docs/               文档

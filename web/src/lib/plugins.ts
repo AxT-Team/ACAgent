@@ -2,8 +2,27 @@ import type { Tone } from "../components/ui/Badge";
 import type { PluginHostState, PluginTarget } from "../api/types";
 import { t } from "../i18n";
 
-export const pluginRisk =
-  t("插件是第三方程序，ACAgent 官方不审核、不担保。信任后它会在主机上以 Agent 服务的权限运行，没有额外的沙箱：能读取 Agent 能读取的内容、访问网络，并把数据发回面板。插件自带的页面可以读取面板里的监控数据（不含凭据、API Key 和用户，也不能修改任何东西）并联网，读到的数据可以被发到外部。只安装你了解来源并愿意承担风险的插件。");
+export const pluginRisk = t(
+  "插件是第三方程序，ACAgent 官方不审核、不担保。信任后它会在主机上以 Agent 服务的权限运行，没有额外的沙箱：能读取 Agent 能读取的内容、访问网络，并把数据发回面板。插件自带的页面可以读取面板里的监控数据（不含凭据、API Key 和用户，也不能修改任何东西）并联网，读到的数据可以被发到外部。只安装你了解来源并愿意承担风险的插件。",
+);
+
+// Official plugins are the packages AxT-Team publishes in its store
+// repository. The author field is written by the package itself, so only the
+// download location counts.
+const officialPackage = [
+  /^raw\.githubusercontent\.com\/axt-team\/acagent-plugins-store\/[^/]+\/packages\/[^/]+\.zip$/,
+  /^cdn\.jsdelivr\.net\/gh\/axt-team\/acagent-plugins-store@[^/]+\/packages\/[^/]+\.zip$/,
+  /^axt-team\.github\.io\/acagent-plugins-store\/packages\/[^/]+\.zip$/,
+];
+
+export function isOfficial(source: string): boolean {
+  try {
+    const u = new URL(source);
+    return u.protocol === "https:" && officialPackage.some((re) => re.test((u.host + u.pathname).toLowerCase()));
+  } catch {
+    return false;
+  }
+}
 
 export const pluginsSnippet = `plugins:
   enabled: true`;

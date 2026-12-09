@@ -674,6 +674,8 @@
   "还没有设置插件仓库": "No plugin repository set up yet",
   "插件仓库是一个列出插件包地址和 sha256 的 JSON 文件。填入社区仓库的地址，或直接上传插件包。": "A plugin repository is a JSON file listing plugin package URLs and their sha256. Enter a community repository URL, or upload a plugin package directly.",
   "第三方": "Third-party",
+  "官方": "Official",
+  "AxT-Team 发布的官方插件。{0}{1}": "Official plugin published by AxT-Team. {0}{1}",
   "没有描述": "No description",
   "当前 {0}": "Current {0}",
   "安装中…": "Installing…",

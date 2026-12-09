@@ -74,6 +74,8 @@ plugins:
 
 `url` 可以是相对于索引文件的地址。面板下载后会核对 `sha256`，不一致就拒绝安装。
 任何人都可以维护仓库；仓库里的名称、作者、描述没有经过验证。
+插件包从官方插件仓库 [AxT-Team/acagent-plugins-store](https://github.com/AxT-Team/acagent-plugins-store) 的 `packages/`
+下载时，商店显示“官方”标签；从其他地址下载的都显示“第三方”。这个标签只看下载地址，不看包里填写的作者。
 
 ### 2.3 在主机上信任
 
@@ -133,10 +135,10 @@ Agent 会在 15 秒内启动插件，不需要重启。
 ## 3. 开发插件
 
 一个插件是一个 zip 包，根目录有 `plugin.json`，加上要运行的程序（脚本或二进制，语言不限）。
-完整例子见 [`examples/plugins/hello`](../examples/plugins/hello)。
+完整的例子见插件仓库 [AxT-Team/acagent-plugins-store](https://github.com/AxT-Team/acagent-plugins-store/tree/main/plugins) 里的官方插件。
 
 ```sh
-cd examples/plugins/hello
+cd hello
 zip -X ../hello.zip plugin.json run.sh page.html
 sha256sum ../hello.zip   # 这就是插件 ID
 ```
@@ -278,12 +280,12 @@ acagent.h("td", { class: "ac-num" }, 42); // 创建元素，文字按文本写�
 ```
 
 这套样式是可选的：不引入它，页面的布局和配色完全由你决定，只是需要自己根据 `acagent.theme` 处理暗色模式。
-完整的例子见 `examples/plugins/hello` 和 `examples/plugins/fleet-report`。
+完整的例子见插件仓库里的 [`docker-monitor`](https://github.com/AxT-Team/acagent-plugins-store/tree/main/plugins/docker-monitor) 和 [`openai-monitor`](https://github.com/AxT-Team/acagent-plugins-store/tree/main/plugins/openai-monitor)。
 
 ### 3.4 读取面板数据
 
 `acagent.get(path)` 请面板替页面发一个 GET 请求，返回 Promise。完整例子见
-[`examples/plugins/fleet-report`](../examples/plugins/fleet-report)（只有页面的插件，汇总各主机 24 小时的负载）。
+[`docker-monitor`](https://github.com/AxT-Team/acagent-plugins-store/tree/main/plugins/docker-monitor) 的 `app.js`。
 
 ```js
 const hosts = await acagent.get("/api/agents");

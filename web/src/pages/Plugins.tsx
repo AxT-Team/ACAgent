@@ -25,7 +25,7 @@ import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
 import { bytes } from "../lib/format";
-import { pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
+import { isOfficial, pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
 import { t, tServer } from "../i18n";
 import { tx } from "../i18n/tx";
 
@@ -42,8 +42,9 @@ export function PluginsPage() {
   const remove = async (p: Plugin) => {
     const ok = await confirm({
       title: t("卸载 {0}", p.title),
-      message:
-        t("面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。"),
+      message: t(
+        "面板会删除插件包和它上报的数据，主机会停止并删除这个插件。主机上的信任记录需要用 acagent plugin untrust 手动清除。",
+      ),
       confirm: t("卸载"),
       danger: true,
     });
@@ -89,7 +90,9 @@ export function PluginsPage() {
           {detail}
           <br />
           <br />
-          {t("安装只是把插件包保存到面板，不会发给任何主机。之后下发到主机时会再次确认，并且每台主机都要由管理员在本机执行信任命令后才会运行。")}
+          {t(
+            "安装只是把插件包保存到面板，不会发给任何主机。之后下发到主机时会再次确认，并且每台主机都要由管理员在本机执行信任命令后才会运行。",
+          )}
         </>
       ),
       confirm: t("安装"),
@@ -107,7 +110,12 @@ export function PluginsPage() {
     const old = installedByName.get(e.name);
     const ok = await acceptRisk(
       `${e.title} ${e.version}`,
-      t("来源：{0}。作者“{1}”和描述由插件仓库提供，未经验证。{2}", e.url, e.author || t("未填写"), old ? t("这会替换已安装的 {0}，新版本是另一个 sha256，所有主机都要重新信任。", old.version) : ""),
+      t(
+        "来源：{0}。作者“{1}”和描述由插件仓库提供，未经验证。{2}",
+        e.url,
+        e.author || t("未填写"),
+        old ? t("这会替换已安装的 {0}，新版本是另一个 sha256，所有主机都要重新信任。", old.version) : "",
+      ),
     );
     if (!ok) {
       return;
@@ -125,7 +133,11 @@ export function PluginsPage() {
   const upload = async (file: File) => {
     const ok = await acceptRisk(
       file.name,
-      t("你正在上传本地文件 {0}（{1}）。手动上传的插件没有经过任何仓库，请确认它来自你信任的开发者。", file.name, bytes(file.size)),
+      t(
+        "你正在上传本地文件 {0}（{1}）。手动上传的插件没有经过任何仓库，请确认它来自你信任的开发者。",
+        file.name,
+        bytes(file.size),
+      ),
     );
     if (!ok) {
       return;
@@ -371,7 +383,11 @@ export function PluginsPage() {
                   <div className="plugin-title-line">
                     <span className="plugin-title ellipsis">{e.title}</span>
                     <span className="plugin-version">{e.version}</span>
-                    <Badge tone="amber">{t("第三方")}</Badge>
+                    {isOfficial(e.url) ? (
+                      <Badge tone="green">{t("官方")}</Badge>
+                    ) : (
+                      <Badge tone="amber">{t("第三方")}</Badge>
+                    )}
                   </div>
                 </div>
                 <p className="plugin-desc">{e.description || t("没有描述")}</p>
