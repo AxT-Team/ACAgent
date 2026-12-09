@@ -9,7 +9,6 @@
 
 <p align="center">
   <b>自托管的服务器探针、可用性监控与状态页。</b><br>
-  Server 和 Agent 各一个二进制文件，Agent 没有任何远程执行能力。
 </p>
 
 <p align="center">
