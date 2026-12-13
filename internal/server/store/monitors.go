@@ -272,29 +272,32 @@ func (s *Store) Uptime(ctx context.Context, id int64, since time.Duration) (floa
 	return float64(ok.Int64) / float64(total.Int64), nil
 }
 
-// DayUptime is the number of checks and successful checks in one UTC day.
+// DayUptime is the number of checks and successful checks in one day.
 type DayUptime struct {
 	Day   int64 `json:"day"`
 	Total int64 `json:"total"`
 	OK    int64 `json:"ok"`
 }
 
-// DailyUptime returns one bucket per UTC day for the last `days` days,
-// oldest first. Days without results have Total == 0.
-func (s *Store) DailyUptime(ctx context.Context, id int64, days int) ([]DayUptime, error) {
+// DailyUptime returns one bucket per day for the last `days` days, oldest
+// first, with days starting at midnight in the zone `offset` east of UTC.
+// Day is the start of the day in Unix ms. Days without results have
+// Total == 0.
+func (s *Store) DailyUptime(ctx context.Context, id int64, days int, offset time.Duration) ([]DayUptime, error) {
 	const dayMs = int64(24 * time.Hour / time.Millisecond)
-	today := time.Now().UnixMilli() / dayMs
+	off := offset.Milliseconds()
+	today := (time.Now().UnixMilli() + off) / dayMs
 	first := today - int64(days) + 1
 
 	out := make([]DayUptime, days)
 	for i := range out {
-		out[i].Day = (first + int64(i)) * dayMs
+		out[i].Day = (first+int64(i))*dayMs - off
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT ts / ?, COUNT(*), SUM(ok) FROM monitor_results
-		WHERE monitor_id = ? AND ts >= ? GROUP BY ts / ?`,
-		dayMs, id, first*dayMs, dayMs)
+		SELECT (ts + ?) / ?, COUNT(*), SUM(ok) FROM monitor_results
+		WHERE monitor_id = ? AND ts >= ? GROUP BY (ts + ?) / ?`,
+		off, dayMs, id, first*dayMs-off, off, dayMs)
 	if err != nil {
 		return nil, err
 	}

@@ -279,6 +279,7 @@ export interface PublicStatus {
     state: string;
     uptime_24h: number;
     recent: boolean[];
+    checks?: { ts: number; ok: boolean }[]; // oldest first
     days: DayUptime[];
   }[];
   days: DayUptime[];
@@ -350,6 +351,7 @@ export interface StatusTheme {
   uptime_days?: number;
   node_style?: "" | "detail" | "compact";
   refresh_s?: number;
+  bar_mode?: "" | "recent" | "daily";
   // "g:<group id>" or "m:<monitor id>", top to bottom
   service_order?: string[] | null;
   css?: string;

@@ -164,6 +164,13 @@ export interface ResolvedTheme {
   sections: StatusSection[];
   uptimeDays: number;
   refreshS: number;
+  barMode: "recent" | "daily";
+}
+
+// zoneQuery tells the server the visitor's UTC offset, so each day of the
+// uptime bars starts at the visitor's midnight.
+export function zoneQuery(): string {
+  return `tz=${-new Date().getTimezoneOffset()}`;
 }
 
 export type ServiceItem = { key: string; name: string; group: boolean; monitors: number[] };
@@ -233,6 +240,7 @@ export function resolveTheme(t: StatusTheme | undefined): ResolvedTheme {
     sections: t?.sections?.length ? t.sections : defaultSections,
     uptimeDays: t?.uptime_days || 90,
     refreshS: t?.refresh_s || 15,
+    barMode: t?.bar_mode || "recent",
   };
 }
 

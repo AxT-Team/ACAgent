@@ -110,10 +110,26 @@ type publicMonitor struct {
 	State     string            `json:"state"`
 	Uptime24h float64           `json:"uptime_24h"`
 	Recent    []bool            `json:"recent"`
+	Checks    []publicCheck     `json:"checks"`
 	Days      []store.DayUptime `json:"days"`
 }
 
+type publicCheck struct {
+	TS int64 `json:"ts"`
+	OK bool  `json:"ok"`
+}
+
 const statusDays = 90
+
+// zoneOffset is the visitor's UTC offset from ?tz= in minutes east of UTC,
+// so daily uptime starts at the visitor's midnight; UTC when absent.
+func zoneOffset(r *http.Request) time.Duration {
+	m, err := strconv.Atoi(r.URL.Query().Get("tz"))
+	if err != nil || m < -14*60 || m > 14*60 {
+		return 0
+	}
+	return time.Duration(m) * time.Minute
+}
 
 // publicStatus exposes a redacted view of hosts and monitors flagged public:
 // no IPs, endpoints or targets.
@@ -272,15 +288,17 @@ func (s *Server) statusPayload(r *http.Request, agents []*store.Agent, views []m
 
 	outMonitors := []publicMonitor{}
 	overall := make([]store.DayUptime, statusDays)
+	offset := zoneOffset(r)
 	for _, v := range views {
-		p := publicMonitor{Name: v.Name, Type: v.Type, State: v.Status.State, Uptime24h: v.Uptime24h, Recent: []bool{}}
+		p := publicMonitor{Name: v.Name, Type: v.Type, State: v.Status.State, Uptime24h: v.Uptime24h, Recent: []bool{}, Checks: []publicCheck{}}
 		if withIDs {
 			p.ID = v.ID
 		}
 		for _, res := range v.Recent {
 			p.Recent = append(p.Recent, res.OK)
+			p.Checks = append(p.Checks, publicCheck{TS: res.TS, OK: res.OK})
 		}
-		days, err := s.store.DailyUptime(r.Context(), v.ID, statusDays)
+		days, err := s.store.DailyUptime(r.Context(), v.ID, statusDays, offset)
 		if err != nil {
 			return nil, err
 		}

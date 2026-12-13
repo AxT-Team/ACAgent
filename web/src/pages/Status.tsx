@@ -7,7 +7,15 @@ import { Progress } from "../components/ui/Progress";
 import { StatusIcon } from "../components/ui/StatusIcon";
 import { useApi } from "../hooks/useApi";
 import { clock, rate, shortDate } from "../lib/format";
-import { isSandboxed, refreshLabel, resolveTheme, safeHref, sectionMeta, themeVars } from "../lib/statusTheme";
+import {
+  isSandboxed,
+  refreshLabel,
+  resolveTheme,
+  safeHref,
+  sectionMeta,
+  themeVars,
+  zoneQuery,
+} from "../lib/statusTheme";
 import { t } from "../i18n";
 
 function ratio(days: DayUptime[]): number {
@@ -37,6 +45,40 @@ function UptimeBars({ days, compact }: { days: DayUptime[]; compact?: boolean })
 }
 
 type PublicMonitor = PublicStatus["monitors"][number];
+type Check = { ts: number; ok: boolean };
+type BarMode = "recent" | "daily";
+
+const checkSlots = 40;
+
+// CheckBars shows one bar per recent check, newest on the right; slots
+// without a check yet stay empty on the left. A slot of a group is down when
+// any of its monitors' checks in that slot failed.
+function CheckBars({ lists }: { lists: Check[][] }) {
+  const slots = Array.from({ length: checkSlots }, (_, i) => {
+    const back = checkSlots - i;
+    const checks = lists.map((l) => l[l.length - back]).filter(Boolean);
+    return checks.length === 0
+      ? null
+      : { ts: Math.max(...checks.map((c) => c.ts)), down: checks.filter((c) => !c.ok).length, n: checks.length };
+  });
+  return (
+    <div className="uptime-bars compact">
+      {slots.map((c, i) => {
+        if (!c) {
+          return <span key={i} className="none" />;
+        }
+        const state = c.down === 0 ? t("正常") : lists.length > 1 ? t("{0} 项故障", c.down) : t("故障");
+        const cls = c.down === 0 ? "" : c.down < c.n ? "warn" : "bad";
+        return <span key={i} className={cls} data-tip={`${clock(c.ts)}\n${state}`} />;
+      })}
+    </div>
+  );
+}
+
+function uptime24h(monitors: PublicMonitor[]): number {
+  const known = monitors.filter((m) => m.uptime_24h >= 0);
+  return known.length === 0 ? -1 : known.reduce((s, m) => s + m.uptime_24h, 0) / known.length;
+}
 
 type ServiceBlock =
   { kind: "group"; name: string; monitors: PublicMonitor[] } | { kind: "monitor"; monitor: PublicMonitor };
@@ -80,7 +122,17 @@ function monitorState(state: string) {
   return state === "down" ? "down" : state === "up" ? "up" : "pending";
 }
 
-function ServiceRow({ monitor: m, n, nested }: { monitor: PublicMonitor; n: number; nested?: boolean }) {
+function ServiceRow({
+  monitor: m,
+  n,
+  mode,
+  nested,
+}: {
+  monitor: PublicMonitor;
+  n: number;
+  mode: BarMode;
+  nested?: boolean;
+}) {
   const md = m.days.slice(-n);
   return (
     <div className={`svc sp-service ${nested ? "nested" : ""}`} data-state={m.state}>
@@ -90,14 +142,26 @@ function ServiceRow({ monitor: m, n, nested }: { monitor: PublicMonitor; n: numb
           <span className="ellipsis">{m.name}</span>
           {m.state === "down" && <span className="svc-flag">{t("故障")}</span>}
         </div>
-        <span className="svc-pct">{t("{0} 可用", pctText(ratio(md)))}</span>
+        <span className="svc-pct">
+          {mode === "recent" ? t("24 小时 {0}", pctText(uptime24h([m]))) : t("{0} 可用", pctText(ratio(md)))}
+        </span>
       </div>
-      <UptimeBars days={md} compact />
+      {mode === "recent" ? <CheckBars lists={[m.checks ?? []]} /> : <UptimeBars days={md} compact />}
     </div>
   );
 }
 
-function ServiceGroup({ name, monitors, n }: { name: string; monitors: PublicMonitor[]; n: number }) {
+function ServiceGroup({
+  name,
+  monitors,
+  n,
+  mode,
+}: {
+  name: string;
+  monitors: PublicMonitor[];
+  n: number;
+  mode: BarMode;
+}) {
   const [open, setOpen] = useState(false);
   const days = sumDays(monitors.map((m) => m.days.slice(-n)));
   const down = monitors.filter((m) => m.state === "down").length;
@@ -115,14 +179,20 @@ function ServiceGroup({ name, monitors, n }: { name: string; monitors: PublicMon
             </button>
             {down > 0 && <span className="svc-flag">{t("{0} 项故障", down)}</span>}
           </div>
-          <span className="svc-pct">{t("{0} 可用", pctText(ratio(days)))}</span>
+          <span className="svc-pct">
+            {mode === "recent" ? t("24 小时 {0}", pctText(uptime24h(monitors))) : t("{0} 可用", pctText(ratio(days)))}
+          </span>
         </div>
-        <UptimeBars days={days} compact />
+        {mode === "recent" ? (
+          <CheckBars lists={monitors.map((m) => m.checks ?? [])} />
+        ) : (
+          <UptimeBars days={days} compact />
+        )}
       </div>
       {open && (
         <div className="svc-children">
           {monitors.map((m) => (
-            <ServiceRow key={m.name} monitor={m} n={n} nested />
+            <ServiceRow key={m.name} monitor={m} n={n} mode={mode} nested />
           ))}
         </div>
       )}
@@ -182,7 +252,11 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
   const preview = useMemo(isPreview, []);
   const sandboxed = useMemo(isSandboxed, []);
   const status = useApi<PublicStatus>(
-    preview ? null : slug ? `/api/public/status/${encodeURIComponent(slug)}` : "/api/public/status",
+    preview
+      ? null
+      : slug
+        ? `/api/public/status/${encodeURIComponent(slug)}?${zoneQuery()}`
+        : `/api/public/status?${zoneQuery()}`,
   );
   const [posted, setPosted] = useState<PreviewMessage>({});
 
@@ -378,14 +452,18 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
             {t("服务")}
             <span className="muted">{s.monitors.length}</span>
           </div>
-          {days.length > 0 && <span className="mono muted small">{t("{0} – 今天", shortDate(days[0].day))}</span>}
+          {resolved.barMode === "recent" ? (
+            <span className="mono muted small">{t("最近 {0} 次检查", checkSlots)}</span>
+          ) : (
+            days.length > 0 && <span className="mono muted small">{t("{0} – 今天", shortDate(days[0].day))}</span>
+          )}
         </div>
         <div className="svc-list">
           {serviceBlocks(s).map((b) =>
             b.kind === "group" ? (
-              <ServiceGroup key={`g-${b.name}`} name={b.name} monitors={b.monitors} n={n} />
+              <ServiceGroup key={`g-${b.name}`} name={b.name} monitors={b.monitors} n={n} mode={resolved.barMode} />
             ) : (
-              <ServiceRow key={`m-${b.monitor.name}`} monitor={b.monitor} n={n} />
+              <ServiceRow key={`m-${b.monitor.name}`} monitor={b.monitor} n={n} mode={resolved.barMode} />
             ),
           )}
         </div>

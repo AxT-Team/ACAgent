@@ -947,6 +947,7 @@ function publicStatus(group?: StatusGroup): PublicStatus {
       state: m.status.state,
       uptime_24h: m.uptime_24h,
       recent: m.recent.map((r) => r.ok),
+      checks: m.recent.map((r) => ({ ts: r.ts, ok: r.ok })),
       days,
     })),
     days: (pub[0]?.days ?? []).map((d, i) => ({

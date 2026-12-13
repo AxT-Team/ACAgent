@@ -36,6 +36,7 @@ import {
   serviceItems,
   themeExamples,
   type ServiceItem,
+  zoneQuery,
 } from "../lib/statusTheme";
 import { t } from "../i18n";
 
@@ -117,7 +118,7 @@ export function StatusDesigner({
 
   // the preview cannot fetch a private group's data itself, so the console does
   useEffect(() => {
-    const path = group ? `/api/groups/${group.id}/status` : "/api/status-theme/preview";
+    const path = `${group ? `/api/groups/${group.id}/status` : "/api/status-theme/preview"}?${zoneQuery()}`;
     const load = () =>
       api
         .get<PublicStatus>(path)
@@ -737,6 +738,23 @@ function LayoutTab({
             {t("恢复默认顺序")}
           </button>
         )}
+      </FieldBlock>
+      <FieldBlock
+        label={t("服务条形图")}
+        hint={
+          (draft.bar_mode || "recent") === "recent"
+            ? t("每格是一次检查，显示最近 40 次")
+            : t("每格是一天，天数和下面的可用率天数一致")
+        }
+      >
+        <Segmented
+          value={draft.bar_mode || "recent"}
+          onChange={(v) => set({ bar_mode: v })}
+          options={[
+            { value: "recent", label: t("最近检查") },
+            { value: "daily", label: t("按天") },
+          ]}
+        />
       </FieldBlock>
       <FieldBlock label={t("可用率天数")}>
         <Segmented

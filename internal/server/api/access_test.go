@@ -683,3 +683,54 @@ func TestStatusServiceOrder(t *testing.T) {
 		t.Fatalf("group order: %s", names)
 	}
 }
+
+func TestStatusChecksAndZone(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	ctx := context.Background()
+	if err := e.store.SaveMonitor(ctx, &store.Monitor{Name: "a", Type: "http", Executor: "server", IntervalS: 60, Enabled: true, Public: true}); err != nil {
+		t.Fatal(err)
+	}
+	const day = int64(24 * time.Hour / time.Millisecond)
+	off := int64(8 * time.Hour / time.Millisecond)
+	now := time.Now().UnixMilli()
+	midnight := (now+off)/day*day - off // today's midnight at UTC+8
+	for _, r := range []store.MonitorResult{
+		{MonitorID: 1, TS: midnight - 1, OK: false},
+		{MonitorID: 1, TS: midnight, OK: true},
+		{MonitorID: 1, TS: now - 1000, OK: true},
+	} {
+		if err := e.store.InsertMonitorResult(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var d struct {
+		Monitors []struct {
+			Checks []struct {
+				TS int64 `json:"ts"`
+				OK bool  `json:"ok"`
+			} `json:"checks"`
+			Days []store.DayUptime `json:"days"`
+		} `json:"monitors"`
+	}
+	res := e.do("", "GET", "/api/public/status?tz=480", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("status: %d %s", res.Code, res.Body)
+	}
+	_ = json.Unmarshal(res.Body.Bytes(), &d)
+	m := d.Monitors[0]
+	if n := len(m.Checks); n != 3 || m.Checks[0].OK || m.Checks[n-1].TS != now-1000 {
+		t.Fatalf("checks, oldest first: %+v", m.Checks)
+	}
+	last, prev := m.Days[len(m.Days)-1], m.Days[len(m.Days)-2]
+	if last.Day != midnight || last.Total != 2 || last.OK != 2 || prev.Total != 1 || prev.OK != 0 {
+		t.Fatalf("days at UTC+8: %+v %+v", prev, last)
+	}
+
+	if res := e.do(boss, "PUT", "/api/status-theme", `{"bar_mode":"hourly"}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("bad bar mode: %d", res.Code)
+	}
+	if res := e.do(boss, "PUT", "/api/status-theme", `{"bar_mode":"daily"}`); res.Code != http.StatusOK {
+		t.Fatalf("save bar mode: %d %s", res.Code, res.Body)
+	}
+}

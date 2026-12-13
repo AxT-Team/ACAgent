@@ -1132,5 +1132,12 @@
   "页面上还没有服务": "No services on this page yet",
   "上移": "Move up",
   "下移": "Move down",
-  "恢复默认顺序": "Reset to default order"
+  "恢复默认顺序": "Reset to default order",
+  "服务条形图": "Service bars",
+  "每格是一次检查，显示最近 40 次": "Each bar is one check; the last 40 are shown",
+  "每格是一天，天数和下面的可用率天数一致": "Each bar is one day, over the uptime days set below",
+  "最近检查": "Recent checks",
+  "按天": "By day",
+  "24 小时 {0}": "24h {0}",
+  "最近 {0} 次检查": "Last {0} checks"
 }

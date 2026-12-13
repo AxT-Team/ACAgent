@@ -114,6 +114,9 @@ func normalizeTheme(t *store.StatusTheme) error {
 	if !slices.Contains([]int{0, 10, 15, 30, 60, 300}, t.RefreshS) {
 		return errors.New("刷新间隔为 10、15、30、60 或 300 秒")
 	}
+	if !slices.Contains([]string{"", "recent", "daily"}, t.BarMode) {
+		return errors.New("服务条形图为 recent 或 daily")
+	}
 	if len(t.ServiceOrder) > maxServiceOrder {
 		return fmt.Errorf("服务顺序最多 %d 项", maxServiceOrder)
 	}
