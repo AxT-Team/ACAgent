@@ -188,7 +188,6 @@ h1 {
 }
 .hero-cmd code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prompt { color: var(--text-3); font-family: var(--mono); user-select: none; }
-.hero-copy { position: relative; z-index: 1; }
 .hero-shot { position: relative; width: min(1360px, 100%); margin: clamp(-24px, -1.2vw, 0px) auto 0; }
 .hero-shot img { position: relative; width: 100%; -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent 99%); mask-image: linear-gradient(to bottom, #000 78%, transparent 99%); }
 .hero-shot-glow { position: absolute; inset: 6% 12% 40%; background: radial-gradient(closest-side, var(--glow), transparent); filter: blur(40px); }
