@@ -151,7 +151,7 @@ code, pre { font-family: var(--mono); font-feature-settings: "liga" 0; }
 .mobile-menu .btn { width: 100%; margin-top: 20px; height: 46px; font-size: 15px; }
 
 /* ---------- Hero ---------- */
-.hero { position: relative; padding-top: clamp(132px, 17vh, 176px); text-align: center; }
+.hero { position: relative; padding-top: clamp(116px, 14vh, 152px); text-align: center; }
 .hero-bg { position: absolute; inset: 0 0 auto 0; height: 900px; z-index: -1; pointer-events: none; overflow: hidden; }
 .hero-grid {
   position: absolute; inset: 0;
@@ -181,14 +181,15 @@ h1 {
 :lang(zh-CN) h1 { max-width: none; font-size: clamp(2.15rem, 6vw, 4.25rem); line-height: 1.16; letter-spacing: -0.02em; }
 .hero-sub { margin: 24px auto 0; max-width: 620px; color: var(--text-2); font-size: clamp(1.02rem, 1.5vw, 1.18rem); line-height: 1.6; text-wrap: pretty; }
 :lang(zh-CN) .hero-sub { max-width: 600px; line-height: 1.75; }
-.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 34px; }
+.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
 .hero-cmd {
-  display: inline-flex; align-items: center; gap: 10px; max-width: 100%; margin-top: 22px; padding: 0 6px 0 14px; height: 38px;
+  display: inline-flex; align-items: center; gap: 10px; max-width: 100%; margin-top: 16px; padding: 0 6px 0 14px; height: 38px;
   border-radius: 10px; color: var(--text-2); font-size: 13px;
 }
 .hero-cmd code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prompt { color: var(--text-3); font-family: var(--mono); user-select: none; }
-.hero-shot { position: relative; width: min(1360px, 100%); margin: clamp(28px, 5vw, 56px) auto 0; }
+.hero-copy { position: relative; z-index: 1; }
+.hero-shot { position: relative; width: min(1360px, 100%); margin: clamp(-24px, -1.2vw, 0px) auto 0; }
 .hero-shot img { position: relative; width: 100%; -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent 99%); mask-image: linear-gradient(to bottom, #000 78%, transparent 99%); }
 .hero-shot-glow { position: absolute; inset: 6% 12% 40%; background: radial-gradient(closest-side, var(--glow), transparent); filter: blur(40px); }
 
