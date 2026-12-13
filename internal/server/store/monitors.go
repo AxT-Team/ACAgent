@@ -138,6 +138,15 @@ func (s *Store) DeleteMonitor(ctx context.Context, id int64) error {
 	return err
 }
 
+// ClearMonitorResults deletes a monitor's check history and keeps the monitor.
+func (s *Store) ClearMonitorResults(ctx context.Context, id int64) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM monitor_results WHERE monitor_id = ?`, id)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func (s *Store) InsertMonitorResult(ctx context.Context, r MonitorResult) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO monitor_results (monitor_id, ts, ok, latency_ms, status_code, cert_expire, error)

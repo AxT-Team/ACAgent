@@ -567,3 +567,49 @@ func TestMonitorHeadersAreReplacedAndMasked(t *testing.T) {
 		t.Fatalf("headers after update: %v", m.Spec.Headers)
 	}
 }
+
+func TestClearMonitorResultsKeepsMonitor(t *testing.T) {
+	e := newEnv(t)
+	boss, guest := e.login("boss"), e.login("guest")
+	ctx := context.Background()
+	for _, name := range []string{"web", "db"} {
+		if err := e.store.SaveMonitor(ctx, &store.Monitor{Name: name, Type: "http", Executor: "server", IntervalS: 60, Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UnixMilli()
+	if err := e.store.InsertMonitorResults(ctx, []store.MonitorResult{
+		{MonitorID: 1, TS: now - 1000, OK: true, LatencyMs: 40},
+		{MonitorID: 1, TS: now, OK: false},
+		{MonitorID: 2, TS: now, OK: true, LatencyMs: 10},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if res := e.do(guest, "DELETE", "/api/monitors/1/results", ""); res.Code != http.StatusForbidden {
+		t.Fatalf("viewer clear: %d", res.Code)
+	}
+	if res := e.do(boss, "DELETE", "/api/monitors/9/results", ""); res.Code != http.StatusNotFound {
+		t.Fatalf("missing monitor: %d", res.Code)
+	}
+	res := e.do(boss, "DELETE", "/api/monitors/1/results", "")
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"deleted":2`) {
+		t.Fatalf("clear: %d %s", res.Code, res.Body)
+	}
+
+	if m, err := e.store.GetMonitor(ctx, 1); err != nil || m.Name != "web" {
+		t.Fatalf("monitor gone: %v %v", m, err)
+	}
+	if got, _ := e.store.MonitorResults(ctx, 1, 24*time.Hour, 100); len(got) != 0 {
+		t.Fatalf("monitor 1 still has %d results", len(got))
+	}
+	if got, _ := e.store.MonitorResults(ctx, 2, 24*time.Hour, 100); len(got) != 1 {
+		t.Fatalf("monitor 2 lost results: %d", len(got))
+	}
+	if err := e.store.InsertMonitorResults(ctx, []store.MonitorResult{{MonitorID: 1, TS: time.Now().UnixMilli(), OK: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.store.MonitorResults(ctx, 1, 24*time.Hour, 100); len(got) != 1 {
+		t.Fatalf("new check after clear: %d", len(got))
+	}
+}

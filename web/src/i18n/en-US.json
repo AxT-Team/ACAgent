@@ -1115,5 +1115,10 @@
   "按顺序使用": "In order",
   "下载地址": "Download URL",
   "需要以 http:// 或 https:// 开头，已忽略": "Must start with http:// or https://, ignored",
-  "可选，默认从 GitHub Release 下载。可以填内网镜像的目录地址": "Optional. Downloads from GitHub Releases by default; enter the directory URL of a mirror instead"
+  "可选，默认从 GitHub Release 下载。可以填内网镜像的目录地址": "Optional. Downloads from GitHub Releases by default; enter the directory URL of a mirror instead",
+  "清空 {0} 的检查记录": "Clear check history of {0}",
+  "心跳条、可用率和响应时间都会从零开始，监控项和设置保留。此操作无法撤销。": "Heartbeats, uptime and response times start over from zero. The monitor and its settings are kept. This cannot be undone.",
+  "清空": "Clear",
+  "已清空 {0} 的检查记录": "Cleared check history of {0}",
+  "清空检查记录": "Clear check history"
 }

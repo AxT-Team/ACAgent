@@ -150,6 +150,30 @@ func (s *Server) deleteMonitor(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// clearMonitorResults deletes a monitor's check history but keeps the
+// monitor and its settings.
+func (s *Server) clearMonitorResults(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	if _, err := s.store.GetMonitor(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "monitor not found")
+		return
+	} else if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	n, err := s.store.ClearMonitorResults(r.Context(), id)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	s.monitors.ResetStatus(id)
+	writeJSON(w, http.StatusOK, map[string]int64{"deleted": n})
+}
+
 func (s *Server) monitorResults(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CalendarClock,
   Clock,
+  Eraser,
   Gauge,
   Pencil,
   Server,
@@ -106,6 +107,21 @@ export function MonitorDetailPage() {
     }
   };
 
+  const clear = async () => {
+    const ok = await confirm({
+      title: t("清空 {0} 的检查记录", m.name),
+      message: t("心跳条、可用率和响应时间都会从零开始，监控项和设置保留。此操作无法撤销。"),
+      confirm: t("清空"),
+      danger: true,
+    });
+    if (ok) {
+      await api.del(`/api/monitors/${m.id}/results`);
+      toast(t("已清空 {0} 的检查记录", m.name));
+      void monitors.reload();
+      void latency.reload();
+    }
+  };
+
   const recent = [...m.recent].reverse().slice(0, 12);
 
   return (
@@ -125,6 +141,9 @@ export function MonitorDetailPage() {
         <div className="page-actions admin-only">
           <button type="button" className="btn btn-icon" onClick={() => setEditing(true)} title={t("编辑监控")}>
             <Pencil size={14} />
+          </button>
+          <button type="button" className="btn btn-icon" onClick={clear} title={t("清空检查记录")}>
+            <Eraser size={14} />
           </button>
           <button type="button" className="btn btn-danger btn-icon" onClick={remove} title={t("删除监控")}>
             <Trash2 size={14} />

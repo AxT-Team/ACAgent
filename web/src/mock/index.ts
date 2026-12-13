@@ -471,6 +471,7 @@ interface MockMonitor {
   monitor: Monitor;
   seed: MonitorSeed;
   days: DayUptime[];
+  cleared?: number;
 }
 
 function makeMonitor(s: MonitorSeed, i: number): MockMonitor {
@@ -551,8 +552,13 @@ function mockLatency(list: MockMonitor[], range: string): LatencyData {
       const failed = checks.map((c) =>
         rand() < (1 - s.okRate) * 3 ? Math.max(1, Math.round(c * between(0.1, 1))) : 0,
       );
+      if (m.cleared) {
+        times.forEach((t, i) => {
+          if (t < m.cleared!) checks[i] = failed[i] = 0;
+        });
+      }
       const avg = times.map((t, i) => {
-        if (s.type === "push" || failed[i] === checks[i]) return null;
+        if (s.type === "push" || checks[i] === 0 || failed[i] === checks[i]) return null;
         const wave = 1 + 0.18 * Math.sin(t / (5 * 3600e3) + m.monitor.id);
         const spike = rand() < 0.03 ? between(1.8, 3.5) : 1;
         return Math.round(s.latency * wave * between(0.85, 1.15) * spike * 10) / 10;
@@ -1593,6 +1599,16 @@ function route(method: string, path: string, body: unknown): unknown {
     return mockLatency(found ? [found] : [], url.searchParams.get("range") ?? "24h");
   }
   if ((r = m(/^\/api\/monitors\/(\d+)\/results$/))) {
+    const found = monitors.find((x) => x.monitor.id === Number(r![1]));
+    if (method === "DELETE" && found) {
+      const deleted = found.monitor.recent.length;
+      found.cleared = now();
+      found.monitor.recent = [];
+      found.monitor.uptime_24h = -1;
+      found.monitor.uptime_7d = -1;
+      found.monitor.status = { monitor_id: found.monitor.id, state: "pending", since: now(), failures: 0, last: null };
+      return { deleted };
+    }
     return monitors.find((x) => x.monitor.id === Number(r![1]))?.monitor.recent ?? [];
   }
   if ((r = m(/^\/api\/monitors\/(\d+)$/))) {

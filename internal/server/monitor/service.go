@@ -114,6 +114,21 @@ func (s *Service) Reload(ctx context.Context) error {
 	return s.Resync(ctx)
 }
 
+// ResetStatus forgets a monitor's last result and failure count, after its
+// history was cleared; the next check sets the state again.
+func (s *Service) ResetStatus(id int64) {
+	s.mu.Lock()
+	st, ok := s.status[id]
+	if !ok {
+		s.mu.Unlock()
+		return
+	}
+	*st = Status{MonitorID: id, State: StatePending, Since: time.Now().UnixMilli()}
+	snapshot := *st
+	s.mu.Unlock()
+	s.hub.Publish("monitor", snapshot)
+}
+
 // AddSource registers a provider of extra agent tasks. Call before Start.
 func (s *Service) AddSource(src TaskSource) {
 	s.mu.Lock()

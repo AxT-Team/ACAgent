@@ -98,6 +98,7 @@ func (s *Server) Handler() http.Handler {
 	route("PUT /api/monitors/{id}", s.saveMonitor)
 	route("DELETE /api/monitors/{id}", s.deleteMonitor)
 	route("GET /api/monitors/{id}/results", s.monitorResults)
+	route("DELETE /api/monitors/{id}/results", s.clearMonitorResults)
 	route("GET /api/monitors/{id}/latency", s.monitorLatency)
 
 	route("GET /api/files", s.listFileWatches)
