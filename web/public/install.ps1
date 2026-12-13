@@ -1,20 +1,28 @@
 # ACAgent installer for Windows. Served by acserver at /install.ps1.
 # Run in PowerShell as Administrator:
 #   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Endpoint wss://host/agent/ws -Token TOKEN
-#     [-Download URL] [-DeepFiles 'C:\logs,D:\data'] [-DeepProcesses] [-DeepCmdline]
-#     [-Plugins] [-TrustOfficial]
+#     [-Selection auto|ordered] [-Interval SECONDS] [-NoProbes] [-Download URL]
+#     [-DeepFiles 'C:\logs,D:\data'] [-DeepProcesses] [-DeepCmdline] [-Plugins] [-TrustOfficial]
 #   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Uninstall
 #
 # Deep monitoring and plugins are off unless enabled here or in the config
-# file. Re-running the installer without -Deep* or plugin options keeps an
-# existing deep: or plugins: section.
+# file. Re-running the installer keeps the report:, probes:, deep: and
+# plugins: sections of an existing config unless the matching options are
+# given, and always keeps collect: and buffer:.
+#   -Endpoint       one or more addresses: -Endpoint 'wss://a/agent/ws','wss://b/agent/ws'
+#   -Selection      auto picks the fastest endpoint, ordered the first that works
+#   -Interval       report interval in seconds, 1-60 (default 5)
+#   -NoProbes       refuse ping / TCP / HTTP probes sent by the panel
 #   -Plugins        accept plugins sent by the panel (each still has to be
 #                   trusted on this host)
 #   -TrustOfficial  also run plugins signed by AxT-Team without trusting each
 #                   one (acagent plugin trust --official)
 param(
-	[string]$Endpoint = "",
+	[string[]]$Endpoint = @(),
 	[string]$Token = "",
+	[ValidateSet("", "auto", "ordered")][string]$Selection = "",
+	[ValidateRange(0, 60)][int]$Interval = 0,
+	[switch]$NoProbes,
 	[string]$Download = "https://github.com/AxT-Team/ACAgent/releases/latest/download",
 	[string]$DeepFiles = "",
 	[switch]$DeepProcesses,
@@ -61,12 +69,28 @@ if ($Uninstall) {
 if (-not $Endpoint -or -not $Token) {
 	throw "-Endpoint and -Token are required"
 }
+foreach ($e in $Endpoint) {
+	if ($e -notmatch '^wss?://[^\s''"\\]+$') { throw "-Endpoint: $e is not a ws:// or wss:// URL" }
+}
 
 $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 switch ($cpu) {
 	"AMD64" { $arch = "amd64" }
 	"ARM64" { $arch = "arm64" }
 	default { throw "unsupported arch: $cpu" }
+}
+
+# Get-Section returns a top-level section of the existing config.
+function Get-Section([string]$section) {
+	$out = @()
+	if (-not (Test-Path $config)) { return $out }
+	$in = $false
+	foreach ($line in Get-Content $config) {
+		if ($line -match "^${section}:") { $in = $true }
+		elseif ($in -and $line -match '^[^\s#]') { $in = $false }
+		if ($in) { $out += $line }
+	}
+	return $out
 }
 
 $deep = @()
@@ -86,28 +110,19 @@ if ($DeepFiles -or $DeepProcesses -or $DeepCmdline) {
 		$cmdline = if ($DeepCmdline) { "true" } else { "false" }
 		$deep += "  processes:", "    enabled: true", "    include_cmdline: $cmdline"
 	}
-} elseif (Test-Path $config) {
-	# keep a locally edited deep: section when upgrading
-	$in = $false
-	foreach ($line in Get-Content $config) {
-		if ($line -match '^deep:') { $in = $true }
-		elseif ($in -and $line -match '^[^\s#]') { $in = $false }
-		if ($in) { $deep += $line }
-	}
+} else {
+	$deep = @(Get-Section "deep")
 }
 
 $pluginLines = @()
 if ($Plugins -or $TrustOfficial) {
 	$pluginLines += "plugins:", "  enabled: true"
-} elseif (Test-Path $config) {
-	# keep a locally edited plugins: section when upgrading
-	$in = $false
-	foreach ($line in Get-Content $config) {
-		if ($line -match '^plugins:') { $in = $true }
-		elseif ($in -and $line -match '^[^\s#]') { $in = $false }
-		if ($in) { $pluginLines += $line }
-	}
+} else {
+	$pluginLines = @(Get-Section "plugins")
 }
+$report = if ($Interval -gt 0) { @("report:", "  interval: ${Interval}s") } else { @(Get-Section "report") }
+$probes = if ($NoProbes) { @("probes:", "  enabled: false") } else { @(Get-Section "probes") }
+$kept = @(Get-Section "collect") + @(Get-Section "buffer")
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
 $tmp = Join-Path $env:TEMP ("acagent-" + [guid]::NewGuid() + ".exe")
@@ -132,10 +147,15 @@ Move-Item -Force $tmp $exe
 # only Administrators and SYSTEM may read or change this directory.
 icacls $dataDir /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" | Out-Null
 
-if ("$Endpoint$Token" -match "['""\s]") {
-	throw "-Endpoint and -Token must not contain quotes or spaces"
+if ($Token -notmatch '^[A-Za-z0-9_.-]+$') {
+	throw "-Token: unexpected characters"
 }
-$lines = @("server:", "  endpoints:", "    - '$Endpoint'", "  token: '$Token'") + $deep + $pluginLines
+$lines = @("server:", "  endpoints:")
+foreach ($e in $Endpoint) {
+	$lines += "    - '$e'"
+}
+$sel = if ($Selection) { $Selection } else { "auto" }
+$lines += @("  selection: $sel", "  token: '$Token'") + $report + $kept + $probes + $deep + $pluginLines
 [IO.File]::WriteAllText($config, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
 if ($TrustOfficial) {
 	& $exe plugin -config $config trust -y --official

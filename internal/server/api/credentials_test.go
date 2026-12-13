@@ -25,4 +25,8 @@ func TestCreateAgentReturnsInstallCommands(t *testing.T) {
 		!strings.Contains(c.InstallWindows, "-Endpoint 'ws") {
 		t.Fatalf("windows install: %q", c.InstallWindows)
 	}
+	if !strings.HasPrefix(c.Endpoint, "ws") || !strings.HasSuffix(c.Endpoint, "/agent/ws") ||
+		!strings.HasPrefix(c.Install, "curl -fsSL "+c.Base+"/install.sh") {
+		t.Fatalf("base %q endpoint %q", c.Base, c.Endpoint)
+	}
 }

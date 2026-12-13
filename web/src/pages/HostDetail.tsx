@@ -29,7 +29,7 @@ import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
 import { fileStateKind, filesSnippet, processesSnippet } from "../lib/deep";
 import { ago, bytes, dateTime, duration, pct, rate, splitRate } from "../lib/format";
-import { Credentials, installOsOf } from "./Hosts";
+import { Credentials, installOsOf } from "../components/Credentials";
 import { t } from "../i18n";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d";

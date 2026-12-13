@@ -49,8 +49,8 @@ body {
   }
 
   .btn-sm {
-    height: 32px;
-    padding: 0 11px;
+    height: 36px;
+    padding: 0 12px;
   }
 
   .btn-icon {
@@ -58,7 +58,13 @@ body {
   }
 
   .btn-sm.btn-icon {
-    width: 32px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .grp-actions {
+    gap: 4px;
   }
 
   .input,
@@ -118,8 +124,16 @@ body {
   }
 
   .grp-link-btn {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
+  }
+
+  /* icons are sized for a mouse in the markup; scale them with the target */
+  .btn-icon svg,
+  .grp-link-btn svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
   }
 
   .cmdk-item {
@@ -1291,18 +1305,12 @@ body {
     content: none;
   }
 
+  /* the range picker gets its own row above the numbers */
   .grp-range {
-    position: absolute;
-    top: 14px;
-    right: 16px;
-  }
-
-  .grp-body {
-    position: relative;
-  }
-
-  .grp-nums {
-    padding-right: 72px;
+    grid-row: 1;
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-left: 0;
   }
 
   .deep-stat-value {

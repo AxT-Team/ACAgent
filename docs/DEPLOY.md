@@ -176,8 +176,11 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 
 | 参数 | 说明 |
 | --- | --- |
-| `--endpoint <url>` | Agent 连接的地址，必填 |
+| `--endpoint <url>` | Agent 连接的地址，必填。可以重复，例如再加一个经过 CDN 的备用地址 |
 | `--token <token>` | 面板生成的主机 token，必填 |
+| `--selection auto\|ordered` | 有多个地址时：`auto` 按延迟择优（默认），`ordered` 按顺序使用 |
+| `--interval <秒>` | 上报间隔，1～60 秒，默认 5 秒 |
+| `--no-probes` | 不执行面板下发的 Ping / TCP / HTTP 探测 |
 | `--download <url>` | 从其他地址下载二进制（目录地址，下面放 `acagent-linux-<架构>`），用于内网镜像 |
 | `--deep-files /var/log,/var/cache` | 开启文件统计，并允许统计这些目录 |
 | `--deep-processes` | 开启进程监控 |
@@ -187,7 +190,10 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 | `--docker` | 把 Agent 加入 `docker` 组，供 Docker 监控插件访问 `docker.sock`。docker 组相当于 root 权限 |
 | `--uninstall` | 卸载 |
 
-重新执行安装命令即升级，已有配置里的 `deep:`、`plugins:` 部分和 docker 组设置会保留。
+重新执行安装命令即升级。没有带对应参数时，已有配置里的 `report:`、`probes:`、`deep:`、`plugins:` 部分和 docker
+组设置会保留；`collect:` 和 `buffer:` 总是保留。
+
+**主机 → 添加主机** 里可以用开关选择这些参数，命令会随之更新；“手动配置”页生成的配置文件也一样。
 
 ### 一键安装（Windows）
 
@@ -207,8 +213,11 @@ SYSTEM 能访问，日志写在其中的 `acagent.log`。服务以 LocalSystem �
 
 | 参数 | 说明 |
 | --- | --- |
-| `-Endpoint <url>` | Agent 连接的地址，必填 |
+| `-Endpoint <url>` | Agent 连接的地址，必填。多个地址用逗号分隔：`-Endpoint 'wss://a/agent/ws','wss://b/agent/ws'` |
 | `-Token <token>` | 面板生成的主机 token，必填 |
+| `-Selection auto\|ordered` | 有多个地址时：`auto` 按延迟择优（默认），`ordered` 按顺序使用 |
+| `-Interval <秒>` | 上报间隔，1～60 秒，默认 5 秒 |
+| `-NoProbes` | 不执行面板下发的 Ping / TCP / HTTP 探测 |
 | `-Download <url>` | 从其他地址下载二进制（目录地址，下面放 `acagent-windows-<架构>.exe`） |
 | `-DeepFiles 'C:\logs,D:\data'` | 开启文件统计，并允许统计这些目录 |
 | `-DeepProcesses` | 开启进程监控 |
@@ -217,7 +226,8 @@ SYSTEM 能访问，日志写在其中的 `acagent.log`。服务以 LocalSystem �
 | `-TrustOfficial` | 开启插件，并信任 AxT-Team 签名的官方插件（`acagent plugin trust --official`） |
 | `-Uninstall` | 卸载 |
 
-重新执行安装命令即升级，已有配置里的 `deep:` 和 `plugins:` 部分会保留。
+重新执行安装命令即升级。没有带对应参数时，已有配置里的 `report:`、`probes:`、`deep:` 和 `plugins:` 部分会保留；
+`collect:` 和 `buffer:` 总是保留。
 
 ### 手动安装
 

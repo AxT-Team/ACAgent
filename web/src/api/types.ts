@@ -93,6 +93,8 @@ export interface AgentCredentials {
   config: string;
   install: string;
   install_windows: string;
+  base: string;
+  endpoint: string;
 }
 
 export interface MetricPoint {
