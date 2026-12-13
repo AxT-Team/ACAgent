@@ -4,13 +4,13 @@ import {
   Boxes,
   FolderSearch,
   LayoutGrid,
-  Puzzle,
   ScanEye,
   Send,
   Server,
   Settings,
   Store,
 } from "lucide-react";
+import { pluginIcon } from "../ui/PluginIcon";
 import type { Plugin } from "../../api/types";
 import { t } from "../../i18n";
 
@@ -62,7 +62,7 @@ export function navGroups(plugins: Plugin[]): NavGroup[] {
     label: "Plugins",
     items: [
       { to: "/plugins", label: t("插件商店"), icon: Store, end: true },
-      ...plugins.map((p) => ({ to: pluginPath(p), label: p.title, icon: Puzzle })),
+      ...plugins.map((p) => ({ to: pluginPath(p), label: p.title, icon: pluginIcon(p.icon) })),
     ],
   };
   return [groups[0], pluginGroup, ...groups.slice(1)];

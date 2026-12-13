@@ -56,6 +56,9 @@ type Manifest struct {
 	// Page is an optional HTML file shown as the plugin's page in the
 	// panel. It may load any other file of the package by relative URL.
 	Page string `json:"page"`
+	// Icon is a Lucide icon name (https://lucide.dev/icons), such as
+	// "container", shown for the plugin in the panel. Optional.
+	Icon string `json:"icon,omitempty"`
 	// ConfigSchema describes the plugin's config so the panel can show a
 	// form for it. Optional.
 	ConfigSchema *ConfigSchema `json:"config_schema,omitempty"`
@@ -67,6 +70,7 @@ func (m *Manifest) PanelOnly() bool { return len(m.Command) == 0 }
 
 var (
 	nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	iconRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	idRE   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
@@ -140,6 +144,9 @@ func (m *Manifest) validate() error {
 	}
 	if m.Page != "" && !localPath(m.Page) {
 		return errors.New("page must be a file inside the package")
+	}
+	if m.Icon != "" && (len(m.Icon) > 48 || !iconRE.MatchString(m.Icon)) {
+		return errors.New(`icon must be a Lucide icon name such as "container"`)
 	}
 	if m.ConfigSchema != nil {
 		if err := m.ConfigSchema.validate(); err != nil {

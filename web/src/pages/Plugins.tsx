@@ -9,6 +9,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { PluginIcon } from "../components/ui/PluginIcon";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
@@ -25,7 +26,7 @@ import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { usePlugins } from "../hooks/usePlugins";
 import { bytes } from "../lib/format";
-import { pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
+import { compareVersions, pluginRisk, pluginSettingsPath, shortId } from "../lib/plugins";
 import { t, tServer } from "../i18n";
 import { tx } from "../i18n/tx";
 
@@ -261,7 +262,7 @@ export function PluginsPage() {
                 >
                   <div className="plugin-head">
                     <span className="plugin-icon">
-                      <Puzzle size={16} />
+                      <PluginIcon name={p.icon} size={16} />
                     </span>
                     <div style={{ minWidth: 0 }}>
                       <div className="plugin-title ellipsis">
@@ -373,12 +374,14 @@ export function PluginsPage() {
         <div className="plugin-grid">
           {entries.map((e) => {
             const old = installedByName.get(e.name);
-            const same = old?.id === e.sha256;
+            // only a newer version is an update; a rebuilt package of the
+            // same version is not
+            const current = old !== undefined && (old.id === e.sha256 || compareVersions(e.version, old.version) <= 0);
             return (
               <div key={e.sha256} className="plugin-card">
                 <div className="plugin-head">
                   <span className="plugin-icon">
-                    <Puzzle size={16} />
+                    <PluginIcon name={e.icon} size={16} />
                   </span>
                   <div className="plugin-title-line">
                     <span className="plugin-title ellipsis">{e.title}</span>
@@ -408,8 +411,12 @@ export function PluginsPage() {
                   ) : (
                     <span />
                   )}
-                  {same ? (
-                    <Link to={pluginPath(e)} className="btn btn-sm plugin-action">
+                  {current ? (
+                    <Link
+                      to={pluginPath(e)}
+                      className="btn btn-sm plugin-action"
+                      title={old.version !== e.version ? t("当前 {0}", old.version) : undefined}
+                    >
                       {t("已安装")}
                     </Link>
                   ) : (
@@ -418,7 +425,7 @@ export function PluginsPage() {
                       className="btn btn-sm btn-primary plugin-action"
                       disabled={busy !== ""}
                       onClick={() => void install(e)}
-                      title={old ? t("当前 {0}", old.version) : undefined}
+                      title={old ? t("当前 {0}，新版本 {1}", old.version, e.version) : undefined}
                     >
                       {busy === e.sha256 ? t("安装中…") : old ? t("更新") : t("安装")}
                     </button>

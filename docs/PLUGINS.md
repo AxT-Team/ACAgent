@@ -78,6 +78,7 @@ plugins:
       "description": "……",
       "author": "……",
       "homepage": "https://example.com/hello",
+      "icon": "hand",
       "url": "hello-1.0.0.zip",
       "sha256": "<插件包的 sha256>",
       "size": 1829,
@@ -184,6 +185,7 @@ sha256sum ../hello.zip   # 这就是插件 ID
   "description": "每 30 秒上报登录用户数和负载。",
   "author": "you",
   "homepage": "https://example.com/hello",
+  "icon": "hand",
   "mode": "interval",
   "interval_s": 30,
   "timeout_s": 10,
@@ -207,6 +209,7 @@ sha256sum ../hello.zip   # 这就是插件 ID
 | `timeout_s` | 否 | 单次运行的超时，1～600，默认 30（不超过间隔） |
 | `page` | 否 | 包内一个 HTML 文件，作为插件在面板里的页面，最大 2 MB |
 | `config_schema` | 否 | 配置项的声明，面板据此生成配置表单，见 3.1.1 |
+| `icon` | 否 | 面板里显示的图标，填 [Lucide](https://lucide.dev/icons) 的图标名，例如 `container`、`bot`。不填或名称不存在时显示拼图图标 |
 
 `command` 和 `page` 至少要有一个。没有 `command` 的插件只有页面：不会下发到主机，也不需要在主机上信任。
 

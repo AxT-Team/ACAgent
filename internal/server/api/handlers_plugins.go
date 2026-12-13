@@ -44,6 +44,7 @@ type pluginView struct {
 func (s *Server) masked(p *store.Plugin) *store.Plugin {
 	c := *p
 	c.Config = s.plugins.MaskedConfig(p)
+	c.Icon = s.plugins.Icon(p.ID)
 	return &c
 }
 

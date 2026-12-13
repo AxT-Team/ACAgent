@@ -147,3 +147,22 @@ export function bridgeRequest(id: string, msg: { path?: unknown; method?: unknow
 }
 
 export const pluginSettingsPath = (p: { name: string }) => `/plugins/${p.name}/settings`;
+
+// compareVersions orders "1.2.10" after "1.2.9": dot-separated numbers, then a
+// pre-release ("1.0.0-beta") before its release. A leading "v" is ignored.
+export function compareVersions(a: string, b: string): number {
+  const split = (v: string) => {
+    const [main, pre = ""] = v.trim().replace(/^v/i, "").split("-", 2);
+    return { nums: main.split(".").map((n) => Number.parseInt(n, 10) || 0), pre };
+  };
+  const x = split(a);
+  const y = split(b);
+  for (let i = 0; i < Math.max(x.nums.length, y.nums.length); i++) {
+    const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
+    if (d !== 0) return Math.sign(d);
+  }
+  if (x.pre === y.pre) return 0;
+  if (!x.pre) return 1;
+  if (!y.pre) return -1;
+  return x.pre.localeCompare(y.pre, undefined, { numeric: true });
+}

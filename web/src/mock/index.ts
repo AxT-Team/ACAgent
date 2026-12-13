@@ -1035,6 +1035,7 @@ const sha = (seed: string) =>
 const pluginIndex: PluginIndexEntry[] = [
   {
     name: "docker",
+    icon: "container",
     title: "Docker 容器",
     version: "0.4.1",
     description: "列出容器的状态、重启次数和 CPU / 内存占用。需要 Agent 能访问 docker.sock。",
@@ -1042,6 +1043,7 @@ const pluginIndex: PluginIndexEntry[] = [
   },
   {
     name: "openai-usage",
+    icon: "bot",
     title: "OpenAI 接口用量",
     version: "1.2.0",
     description: "定期调用兼容 OpenAI 的接口，记录可用性、延迟和账户余额。",
@@ -1056,6 +1058,7 @@ const pluginIndex: PluginIndexEntry[] = [
   },
   {
     name: "fleet-report",
+    icon: "chart-column",
     title: "负载报告",
     version: "1.0.0",
     description: "只有页面的插件：读取面板里各主机的数据做汇总，不在主机上运行。",
@@ -1183,6 +1186,7 @@ function pluginFrom(e: PluginIndexEntry): MockPlugin {
     description: e.description,
     author: e.author,
     homepage: e.homepage,
+    icon: e.icon,
     mode: "interval",
     interval_s: 60,
     has_page: e.name === "fleet-report",

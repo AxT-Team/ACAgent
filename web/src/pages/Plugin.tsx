@@ -32,6 +32,7 @@ import {
   withDefaults,
 } from "../lib/plugins";
 import { PluginConfigForm } from "../components/PluginConfigForm";
+import { PluginIcon } from "../components/ui/PluginIcon";
 import { useTheme } from "../lib/theme";
 import { t } from "../i18n";
 import { tx } from "../i18n/tx";
@@ -132,7 +133,7 @@ export function PluginSettingsPage() {
       <div className="page-head page-head-row">
         <div className="pc-head">
           <span className="plugin-icon pc-icon">
-            <Puzzle size={18} />
+            <PluginIcon name={plugin.icon} size={18} />
           </span>
           <div className="pc-head-text">
             <h1 className="page-title">

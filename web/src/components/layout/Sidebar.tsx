@@ -114,29 +114,31 @@ export function Sidebar({
         </span>
       </button>
 
-      {navGroups(plugins).map((g) => (
-        <nav className="nav-group" key={g.label}>
-          <div className="nav-label">{g.label}</div>
-          {g.items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
-              onClick={drawer ? onClose : undefined}
-              {...tip(item.label)}
-            >
-              <span className="nav-icon">
-                <item.icon size={17} strokeWidth={1.75} />
-                {collapsed && (hot[item.to] ?? 0) > 0 && <i className="nav-dot" />}
-              </span>
-              <span className="sb-text">{item.label}</span>
-              {(hot[item.to] ?? 0) > 0 && <span className="nav-count hot sb-text">{hot[item.to]}</span>}
-              {counts[item.to] !== undefined && <span className="nav-count sb-text">{counts[item.to]}</span>}
-            </NavLink>
-          ))}
-        </nav>
-      ))}
+      <div className="sb-nav">
+        {navGroups(plugins).map((g) => (
+          <nav className="nav-group" key={g.label}>
+            <div className="nav-label">{g.label}</div>
+            {g.items.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+                onClick={drawer ? onClose : undefined}
+                {...tip(item.label)}
+              >
+                <span className="nav-icon">
+                  <item.icon size={17} strokeWidth={1.75} />
+                  {collapsed && (hot[item.to] ?? 0) > 0 && <i className="nav-dot" />}
+                </span>
+                <span className="sb-text">{item.label}</span>
+                {(hot[item.to] ?? 0) > 0 && <span className="nav-count hot sb-text">{hot[item.to]}</span>}
+                {counts[item.to] !== undefined && <span className="nav-count sb-text">{counts[item.to]}</span>}
+              </NavLink>
+            ))}
+          </nav>
+        ))}
+      </div>
 
       <div className="sb-foot">
         <div className="sb-user sb-text">

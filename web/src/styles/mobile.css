@@ -22,16 +22,10 @@ body {
   }
 }
 
-/* no hover: row actions are always visible, keyboard hints are hidden and
-   button tooltips do not stick after a tap */
+/* no hover: row actions are always visible and keyboard hints are hidden */
 @media (hover: none) {
   .lrow .lrow-actions {
     opacity: 1;
-  }
-
-  button[data-tip]:hover::after,
-  a[data-tip]:hover::after {
-    content: none;
   }
 
   .input-affix .kbd,
@@ -230,7 +224,6 @@ body {
       calc(14px + env(safe-area-inset-left));
     border-right: 1px solid var(--border);
     background: var(--panel);
-    overscroll-behavior: contain;
     visibility: hidden;
     transform: translateX(-102%);
     transition:

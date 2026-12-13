@@ -3,6 +3,7 @@ import { ConfirmProvider } from "./components/feedback/Confirm";
 import { ToastProvider } from "./components/feedback/Toast";
 import { Layout } from "./components/layout/Layout";
 import { Logo } from "./components/ui/Logo";
+import { TipLayer } from "./components/ui/TipLayer";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { LiveProvider } from "./hooks/useLive";
 import { PluginsProvider } from "./hooks/usePlugins";
@@ -70,6 +71,7 @@ export function App() {
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <TipLayer />
         </ConfirmProvider>
       </ToastProvider>
     </AuthProvider>

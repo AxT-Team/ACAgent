@@ -701,17 +701,13 @@ button.chip.on {
   fill: var(--accent);
 }
 
-/* tooltip */
-[data-tip] {
-  position: relative;
-}
-
-[data-tip]:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  z-index: 50;
+/* tooltip: one element in <body>, see TipLayer */
+.tip-layer {
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  left: 0;
+  max-width: min(360px, calc(100vw - 12px));
   padding: 5px 8px;
   border-radius: 5px;
   background: var(--tooltip-bg);
@@ -719,24 +715,11 @@ button.chip.on {
   color: var(--tooltip-fg);
   font-family: var(--mono);
   font-size: 11px;
-  white-space: pre;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   pointer-events: none;
-  transform: translateX(-50%);
   animation: fade-in 0.12s;
-}
-
-[data-tip-side="right"]:hover::after {
-  top: 50%;
-  bottom: auto;
-  left: calc(100% + 10px);
-  transform: translateY(-50%);
-}
-
-[data-tip-side="bottom"]:hover::after {
-  top: calc(100% + 8px);
-  bottom: auto;
-  left: 0;
-  transform: none;
 }
 
 /* lists (Linear-style rows) */
@@ -781,18 +764,6 @@ button.chip.on {
 .lg-body {
   display: flex;
   flex-direction: column;
-}
-
-/* the last button of a row of actions sits at the edge: keep its tip inside */
-.grp-actions > [data-tip]:last-child:hover::after,
-.set-actions > [data-tip]:last-child:hover::after,
-.grp-theme[data-tip]:hover::after,
-.plugin-row-actions > [data-tip]:last-child:hover::after,
-.sx-acts > [data-tip]:last-child:hover::after,
-.page-actions > [data-tip]:last-child:hover::after {
-  right: 0;
-  left: auto;
-  transform: none;
 }
 
 .lrow {

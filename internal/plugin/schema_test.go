@@ -153,3 +153,16 @@ func TestOfficialSignature(t *testing.T) {
 		}
 	}
 }
+
+func TestManifestIcon(t *testing.T) {
+	for icon, ok := range map[string]bool{
+		"": true, "container": true, "chart-column": true, "gauge": true,
+		"Container": false, "a--b": false, "-a": false, "x y": false, "../x": false,
+		strings.Repeat("a", 49): false,
+	} {
+		m := Manifest{Name: "x", Version: "1", Page: "index.html", Icon: icon}
+		if err := m.validate(); (err == nil) != ok {
+			t.Errorf("icon %q: err = %v, want ok = %v", icon, err, ok)
+		}
+	}
+}

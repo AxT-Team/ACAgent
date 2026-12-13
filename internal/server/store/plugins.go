@@ -39,6 +39,8 @@ type Plugin struct {
 	// sent on to hosts. Official reports whether it is valid.
 	Signature string `json:"-"`
 	Official  bool   `json:"official"`
+	// Icon comes from the manifest (see plugins.Service.Icon), not the table.
+	Icon string `json:"icon,omitempty"`
 }
 
 type PluginState struct {

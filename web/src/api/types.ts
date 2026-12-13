@@ -558,6 +558,8 @@ export interface Plugin {
   page_url: string;
   // signed by AxT-Team, checked by the server
   official: boolean;
+  // a Lucide icon name from plugin.json
+  icon?: string;
   // the form for config; null means config is edited as JSON. Secret
   // values in config are masks (SECRET_MASK + "@" + path).
   config_schema: ConfigSchema | null;
@@ -601,6 +603,7 @@ export interface PluginIndexEntry {
   size: number;
   // signed by AxT-Team, checked by the server
   official: boolean;
+  icon?: string;
 }
 
 export interface PluginStore {
