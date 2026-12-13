@@ -940,7 +940,6 @@
   "当前页面不在沙箱中（开发服务器），自定义 HTML 和 JavaScript 不会运行；通过 acserver 访问时会正常生效。": "This page is not sandboxed (development server), so custom HTML and JavaScript do not run; they work when served by acserver.",
   "切换浅色或深色": "Toggle light or dark",
   "控制台": "Console",
-  "{0}每 15 秒自动刷新": "{0}Refreshes every 15 seconds",
   "图片不能超过 200 KB，更大的图片请填写图片地址": "Images must be 200 KB or smaller; use an image URL for larger images",
   "读取图片失败": "Failed to read the image",
   "放弃未保存的修改？": "Discard unsaved changes?",
@@ -1120,5 +1119,11 @@
   "心跳条、可用率和响应时间都会从零开始，监控项和设置保留。此操作无法撤销。": "Heartbeats, uptime and response times start over from zero. The monitor and its settings are kept. This cannot be undone.",
   "清空": "Clear",
   "已清空 {0} 的检查记录": "Cleared check history of {0}",
-  "清空检查记录": "Clear check history"
+  "清空检查记录": "Clear check history",
+  "{0} 秒": "{0} s",
+  "每 {0} 自动刷新": "Refreshes every {0}",
+  "更新失败，上次更新于 {0}": "Update failed, last updated {0}",
+  "最后更新于 {0}": "Last updated {0}",
+  "自动刷新": "Auto refresh",
+  "访客打开的页面每隔多久拉取一次新数据": "How often an open page fetches new data"
 }

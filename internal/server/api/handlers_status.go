@@ -109,6 +109,9 @@ func normalizeTheme(t *store.StatusTheme) error {
 	if !slices.Contains([]int{0, 30, 60, 90}, t.UptimeDays) {
 		return errors.New("可用率天数为 30、60 或 90")
 	}
+	if !slices.Contains([]int{0, 10, 15, 30, 60, 300}, t.RefreshS) {
+		return errors.New("刷新间隔为 10、15、30、60 或 300 秒")
+	}
 
 	for _, c := range []struct {
 		label string

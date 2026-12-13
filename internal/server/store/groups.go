@@ -50,6 +50,7 @@ type StatusTheme struct {
 	Sections         []string `json:"sections"`
 	UptimeDays       int      `json:"uptime_days"`
 	NodeStyle        string   `json:"node_style"`
+	RefreshS         int      `json:"refresh_s"`
 
 	CSS        string `json:"css"`
 	HeaderHTML string `json:"header_html"`

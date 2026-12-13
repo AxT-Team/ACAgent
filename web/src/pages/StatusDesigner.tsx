@@ -24,7 +24,7 @@ import { Badge } from "../components/ui/Badge";
 import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { Switch } from "../components/ui/Switch";
 import { useScrollLock } from "../hooks/useMediaQuery";
-import { defaultSections, presets, resolveTheme, sectionMeta, themeExamples } from "../lib/statusTheme";
+import { defaultSections, presets, refreshLabel, resolveTheme, sectionMeta, themeExamples } from "../lib/statusTheme";
 import { t } from "../i18n";
 
 export type DesignTarget = { kind: "group"; group: StatusGroup } | { kind: "default" };
@@ -645,6 +645,13 @@ function LayoutTab({ draft, set, sections }: TabProps & { sections: StatusSectio
             { value: "60", label: t("60 天") },
             { value: "90", label: t("90 天") },
           ]}
+        />
+      </FieldBlock>
+      <FieldBlock label={t("自动刷新")} hint={t("访客打开的页面每隔多久拉取一次新数据")}>
+        <Segmented
+          value={String(draft.refresh_s || 15)}
+          onChange={(v) => set({ refresh_s: Number(v) })}
+          options={[10, 15, 30, 60, 300].map((n) => ({ value: String(n), label: refreshLabel(n) }))}
         />
       </FieldBlock>
       <FieldBlock label={t("节点样式")}>

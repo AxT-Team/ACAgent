@@ -368,6 +368,7 @@ func TestNormalizeTheme(t *testing.T) {
 		{FaviconURL: "mailto:a@b.c"},
 		{Sections: []string{"ads"}},
 		{UptimeDays: 7},
+		{RefreshS: 5},
 		{Title: "a\x00b"},
 		{JS: strings.Repeat("x", maxThemeCode+1)},
 		{HeaderHTML: strings.Repeat("x", maxThemeHTML+1)},
@@ -379,7 +380,7 @@ func TestNormalizeTheme(t *testing.T) {
 	}
 	good := store.StatusTheme{
 		Preset: "terminal", Mode: "dark", Accent: "#00FF88", LogoURL: "data:image/svg+xml;base64,PHN2Zy8+",
-		FaviconURL: "/favicon.svg", Announcement: "维护通知\n第二行", UptimeDays: 30,
+		FaviconURL: "/favicon.svg", Announcement: "维护通知\n第二行", UptimeDays: 30, RefreshS: 60,
 		Links:    []store.StatusLink{{Label: " 官网 ", URL: "https://example.com"}, {Label: "邮件", URL: "mailto:ops@example.com"}, {}},
 		Sections: []string{"nodes", "nodes", "summary"},
 		CSS:      "  \n ",

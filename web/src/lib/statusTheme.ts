@@ -163,6 +163,11 @@ export interface ResolvedTheme {
   background: string;
   sections: StatusSection[];
   uptimeDays: number;
+  refreshS: number;
+}
+
+export function refreshLabel(seconds: number): string {
+  return seconds % 60 === 0 ? t("{0} 分钟", seconds / 60) : t("{0} 秒", seconds);
 }
 
 export function resolveTheme(t: StatusTheme | undefined): ResolvedTheme {
@@ -175,6 +180,7 @@ export function resolveTheme(t: StatusTheme | undefined): ResolvedTheme {
     background: t?.background || preset.background || "plain",
     sections: t?.sections?.length ? t.sections : defaultSections,
     uptimeDays: t?.uptime_days || 90,
+    refreshS: t?.refresh_s || 15,
   };
 }
 

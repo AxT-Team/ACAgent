@@ -7,7 +7,7 @@ import { Progress } from "../components/ui/Progress";
 import { StatusIcon } from "../components/ui/StatusIcon";
 import { useApi } from "../hooks/useApi";
 import { clock, rate, shortDate } from "../lib/format";
-import { isSandboxed, resolveTheme, safeHref, sectionMeta, themeVars } from "../lib/statusTheme";
+import { isSandboxed, refreshLabel, resolveTheme, safeHref, sectionMeta, themeVars } from "../lib/statusTheme";
 import { t } from "../i18n";
 
 function ratio(days: DayUptime[]): number {
@@ -178,7 +178,6 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
   const sandboxed = useMemo(isSandboxed, []);
   const status = useApi<PublicStatus>(
     preview ? null : slug ? `/api/public/status/${encodeURIComponent(slug)}` : "/api/public/status",
-    15000,
   );
   const [posted, setPosted] = useState<PreviewMessage>({});
 
@@ -203,6 +202,27 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
   const theme = useMemo(() => JSON.parse(themeJSON) as StatusTheme, [themeJSON]);
   const resolved = resolveTheme(theme);
   const group = s?.group;
+
+  // polls at the group's interval while the tab is visible, and at once
+  // when the visitor comes back to it
+  const reload = status.reload;
+  const refreshMs = resolved.refreshS * 1000;
+  useEffect(() => {
+    if (preview) {
+      return;
+    }
+    const tick = () => {
+      if (document.visibilityState === "visible") {
+        void reload();
+      }
+    };
+    const timer = window.setInterval(tick, refreshMs);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [preview, reload, refreshMs]);
 
   const prefersLight = usePrefersLight();
   const [visitorMode, setVisitorMode] = useState<"light" | "dark" | null>(null);
@@ -485,7 +505,15 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
         )}
         <footer className="status-foot sp-footer">
           <span>{theme.footer || (theme.hide_powered ? "" : "Powered by ACAgent")}</span>
-          <span>{t("{0}每 15 秒自动刷新", theme.footer && !theme.hide_powered ? "Powered by ACAgent · " : "")}</span>
+          <span
+            className={status.error && s ? "sp-stale" : undefined}
+            title={t("每 {0} 自动刷新", refreshLabel(resolved.refreshS))}
+          >
+            {theme.footer && !theme.hide_powered ? "Powered by ACAgent · " : ""}
+            {status.error && s
+              ? t("更新失败，上次更新于 {0}", clock(s.server_time))
+              : t("最后更新于 {0}", s ? clock(s.server_time) : "-")}
+          </span>
         </footer>
       </main>
     </div>

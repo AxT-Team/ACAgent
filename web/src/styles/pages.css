@@ -568,10 +568,6 @@ a.sv-row:hover {
   gap: 18px;
 }
 
-.cz > .segmented {
-  align-self: flex-start;
-}
-
 .cz-hint {
   margin-bottom: -6px;
   color: var(--muted);
@@ -1940,6 +1936,10 @@ a.sv-row:hover {
   margin-top: 64px;
   color: var(--faint);
   font-size: 12px;
+}
+
+.status-foot .sp-stale {
+  color: var(--amber, #d29922);
 }
 
 /* status page theming; .sp-* classes are stable hooks for custom CSS / JS */
@@ -4537,10 +4537,6 @@ a.sv-row:hover {
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.6;
-}
-
-.pc-field .segmented {
-  align-self: flex-start;
 }
 
 .pc-config {

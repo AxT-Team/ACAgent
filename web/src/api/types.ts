@@ -348,6 +348,7 @@ export interface StatusTheme {
   sections?: StatusSection[] | null;
   uptime_days?: number;
   node_style?: "" | "detail" | "compact";
+  refresh_s?: number;
   css?: string;
   header_html?: string;
   footer_html?: string;

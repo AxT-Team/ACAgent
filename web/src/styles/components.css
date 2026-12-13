@@ -322,6 +322,28 @@
   white-space: nowrap;
 }
 
+/* in a form it spans the row and splits it evenly */
+.field > .segmented,
+.pc-field > .segmented,
+.cz > .segmented,
+.cz-row > .segmented,
+.designer-panel > .segmented,
+.stack > .segmented {
+  display: flex;
+  align-self: stretch;
+}
+
+.field > .segmented button,
+.pc-field > .segmented button,
+.cz > .segmented button,
+.cz-row > .segmented button,
+.designer-panel > .segmented button,
+.stack > .segmented button {
+  flex: 1 1 0;
+  justify-content: center;
+  white-space: nowrap;
+}
+
 .segmented button:hover {
   color: var(--text);
 }
