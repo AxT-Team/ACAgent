@@ -37,11 +37,12 @@ export default {
   hero: {
     pill: '基于 Apache 2.0 开源',
     title: ['看清每一台服务器，', '不交出任何控制权。'],
-    sub: 'ACAgent 把服务器监控、可用性监控和状态页放进一个 Go 程序。Agent 只做出站连接，面板能看到主机的状态，却无法在主机上执行任何操作。',
+    sub: '服务器监控、可用性监控和状态页，一个 Go 程序全包。Agent 只出站：面板看得见主机，碰不到主机。',
     primary: '开始使用',
     secondary: '在 GitHub 上 Star',
     command: 'docker run -d -p 8080:8080 ghcr.io/axt-team/acserver',
-    alt: 'ACAgent 面板的桌面端与手机端界面：在线主机、24 小时可用率、平均 CPU、实时带宽和资源负载表。示例数据。',
+    alt: 'ACAgent 面板概览：在线主机、24 小时可用率、平均 CPU、实时带宽和资源负载表。示例数据。',
+    altMobile: 'ACAgent 面板在手机上的概览页。示例数据。',
   },
   platforms: {
     label: '运行在你已有的系统上',
@@ -59,52 +60,53 @@ export default {
       {
         icon: 'feather',
         title: '轻量',
-        text: 'Agent 常驻内存目标低于 20 MB，无 CGO。Server 是内嵌前端和 SQLite 的单个 Go 程序，不需要另装数据库或运行环境。',
+        text: 'Agent 内存目标低于 20 MB。Server 是内嵌前端和 SQLite 的单个程序，不用另装数据库。',
       },
       {
         icon: 'shield-check',
         title: '默认安全',
-        text: 'Agent 没有远程命令、终端、文件管理和远程升级。即使面板被攻破，也无法借它在主机上执行代码。',
+        text: 'Agent 没有远程命令、终端、文件管理和远程升级。面板被攻破，主机也不受牵连。',
       },
       {
         icon: 'puzzle',
         title: '可扩展',
-        text: '插件可以增加监控项目和页面，配置在面板里用表单填写。每个插件都要由主机管理员在本机信任后才会运行。',
+        text: '插件增加监控项目和页面，在面板里用表单配置，在本机信任后才运行。',
       },
     ],
   },
   showcase: {
     eyebrow: '产品',
-    title: '主机、服务和状态页，一个面板看完。',
-    sub: '小规模机群需要的都在这里，不用再把三套工具拼在一起。',
+    title: '主机、服务、状态页，\n一个面板看完。',
+    sub: '不用再把三套工具拼在一起。',
     note: '真实产品界面，数据为示例。',
+    url: 'probe.example.com',
     tabs: [
       {
         id: 'host',
         icon: 'server',
         title: '主机监控',
-        text: 'CPU、负载、内存与 Swap、各挂载点用量与 IO、网络速率、连接数、进程数和温度，历史曲线可看 15 分钟到 7 天。',
+        text: 'CPU、内存、磁盘、网络、进程和温度，历史曲线可看 15 分钟到 7 天。',
         alt: 'ACAgent 主机详情页，包含 CPU、内存、磁盘、网络卡片和历史曲线',
       },
       {
         id: 'monitors',
         icon: 'activity',
         title: '可用性监控',
-        text: 'HTTP(S)、TCP、ICMP Ping、DNS、TLS 证书到期和 Push 心跳。可由 Server 执行，也可指派给某台 Agent，用来探测内网。',
+        text: 'HTTP(S)、TCP、Ping、DNS、TLS 证书和 Push 心跳。可从 Server 发起，也可指派给 Agent 探测内网。',
         alt: 'ACAgent 可用性监控列表，包含状态、响应时间和可用率历史',
       },
       {
         id: 'status',
         icon: 'globe',
         title: '公开状态页',
-        text: '每个分组一个公开状态页，可绑定独立域名。9 套预设主题，自定义 CSS、HTML 和 JavaScript 在沙箱中运行。',
+        text: '每个分组一个页面，可绑定独立域名。9 套主题，自定义代码在沙箱中运行。',
         alt: 'ACAgent 公开状态页，展示各服务的可用率历史',
       },
       {
         id: 'plugins',
         icon: 'puzzle',
         title: '插件商店',
-        text: '在面板的商店里安装插件。每个插件可以带自己的页面，配置项就是普通表单。',
+        text: '在面板里安装插件。插件可以带自己的页面，配置就是普通表单。',
         alt: 'ACAgent 插件商店，列出可安装的插件',
       },
     ],
@@ -112,7 +114,7 @@ export default {
   features: {
     eyebrow: '能力',
     title: '把细节做对，监控才能安静。',
-    sub: '告警等到问题确实存在才发出，断线不丢数据，没有你没开启的功能在后台运行。',
+    sub: '不误报，不丢数据，不擅自开启任何功能。',
     uptime: {
       title: '六种探测方式，可从任意节点发起',
       text: '连续失败达到设定次数才判定故障，避免偶发抖动误报。',
@@ -149,21 +151,21 @@ export default {
     },
     deep: {
       title: '深入监控，默认关闭',
-      text: '文件统计和进程基线只能在主机本地开启，Server 无法替你打开，也无法扩大范围。',
+      text: '文件统计和进程基线只能在主机本地开启，Server 打不开，也扩不了范围。',
       rows: ['文件统计', '进程监控'],
       off: '关闭',
       note: '只能在主机本地开启',
     },
     status: {
       title: '状态页用你自己的域名',
-      text: '每个分组发布一个页面。可选 9 套主题，也可以写自己的 CSS、HTML 和 JavaScript，在沙箱中隔离运行。',
+      text: '每个分组一个页面。9 套主题，也可以写自己的 CSS、HTML 和 JavaScript。',
       ok: '所有服务运行正常',
       services: ['API', '官网', '数据库'],
       themes: '9 套预设主题',
     },
     access: {
       title: '角色、密钥与数据保留',
-      text: '管理员和只读两种角色，API Key 继承创建者的角色。保留时长、清理和数据库压缩都在面板里设置。',
+      text: '管理员和只读两种角色，API Key 继承创建者的角色。数据保留时长在面板里设置。',
       rows: [
         { name: 'admin', role: '管理员' },
         { name: 'oncall', role: '只读' },
@@ -174,7 +176,7 @@ export default {
   security: {
     eyebrow: '安全模型',
     title: '它监控你的服务器，\n但无法操控它。',
-    sub: '多数探针同时也是远程控制工具。ACAgent 的 Agent 里根本没有这部分能力，所以即使面板被攻破，也没有可被利用的入口。',
+    sub: '多数探针同时也是远程控制工具。ACAgent 的 Agent 里没有这部分代码，面板被攻破也无从利用。',
     link: '阅读安全模型',
     host: '你的主机',
     server: '你的面板',
@@ -194,9 +196,28 @@ export default {
   },
   architecture: {
     eyebrow: '工作方式',
-    title: '一条出站连接，一个要运行的程序。',
-    sub: 'Agent 向你的 Server 建立一条 WebSocket 长连接。存储、探测、告警和面板都由 Server 负责。',
-    alt: 'ACAgent 架构：每台主机上插件把数据交给 acagent，acagent 通过 WSS 和 Protobuf 发送给 acserver；acserver 内含 API、可用性探测、告警引擎、SQLite 和内嵌前端，并提供面板、状态页和通知',
+    title: '一条出站连接，\n一个要运行的程序。',
+    sub: 'Agent 向 Server 建立一条 WebSocket 长连接，其余都由 Server 负责。',
+    diagram: {
+      host: '每台主机',
+      plugins: ['插件', '本机信任后才运行'],
+      pipe: 'stdout JSON',
+      agent: ['acagent', '单个程序 · 只出站'],
+      wire: 'WSS + Protobuf',
+      wireNote: '兼容 CDN 和反向代理',
+      server: ['acserver', '单个程序'],
+      blocks: [
+        ['API · 可用性探测 · 告警引擎', 'HTTP · TCP · Ping · DNS · TLS · Push'],
+        ['SQLite', 'WAL · 分钟汇总'],
+        ['内嵌前端', 'React · go:embed'],
+        ['Agent 接入', '/agent/ws · 按序号去重'],
+      ],
+      outs: [
+        ['面板', '管理员 · 只读成员'],
+        ['状态页', '独立域名 · 主题'],
+        ['通知', 'Telegram · 邮件 · Webhook'],
+      ],
+    },
     items: [
       { icon: 'radio-tower', title: '传输', text: '一条 WSS 长连接加 Protobuf 二进制帧，兼容 CDN 和反向代理。' },
       { icon: 'timer', title: '上报', text: '默认每 5 秒一次，打开主机详情页时每秒一次。' },
@@ -207,7 +228,7 @@ export default {
   plugins: {
     eyebrow: '插件',
     title: '核心保持精简，\n其余交给商店。',
-    sub: '插件带来新的监控项目和自己的页面。面板只负责下发安装包，是否运行由主机决定。',
+    sub: '面板只下发安装包，是否运行由主机决定。',
     link: '浏览插件商店',
     devLink: '开发插件',
     official: '官方',
@@ -239,7 +260,7 @@ export default {
       { p: 'sudo acagent plugin trust <sha256>' },
       { o: 'Trusted <name> <version>. The agent starts it within 15 seconds.' },
     ],
-    caution: '被信任的插件以 Agent 的服务权限运行，没有独立沙箱，信任前请先核对源码。插件页面在沙箱中运行：可以读取监控数据，不能修改任何内容，也读不到凭据。',
+    caution: '被信任的插件以 Agent 的服务权限运行，没有独立沙箱，信任前请先核对源码。插件页面在沙箱中运行，只能读取监控数据。',
   },
   deploy: {
     eyebrow: '部署',
@@ -248,7 +269,7 @@ export default {
     steps: [
       {
         title: '启动 Server',
-        text: '一个容器或一个程序即可。管理员密码在首次启动时生成，并打印在日志里。',
+        text: '一个容器或一个程序。管理员密码在首次启动时打印在日志里。',
         tabs: [
           {
             label: 'Docker',
@@ -269,7 +290,7 @@ export default {
       },
       {
         title: '安装 Agent',
-        text: '在面板中打开「主机 → 添加主机」，把生成的命令拿到目标机器上执行。再次执行同一条命令即可升级。',
+        text: '在面板打开「主机 → 添加主机」，到目标机器上执行生成的命令。再执行一次即可升级。',
         tabs: [
           {
             label: 'Linux',
@@ -285,7 +306,7 @@ export default {
       },
       {
         title: '配置告警',
-        text: '在「通知渠道」里添加 Telegram、邮件或 Webhook 并发送测试消息，然后在「告警规则」里关联这个渠道。',
+        text: '在「通知渠道」添加 Telegram、邮件或 Webhook，再关联到告警规则。',
       },
     ],
     tls: 'Server 本身不处理 TLS，请在前面放 Caddy、Nginx 或 CDN 来提供 HTTPS。',
@@ -327,7 +348,7 @@ export default {
   },
   cta: {
     title: '监控由你托管，\n主机仍由你掌控。',
-    sub: '从一个容器开始。Apache 2.0 开源，运行在你自己的基础设施上。',
+    sub: '从一个容器开始。',
     primary: '开始使用',
     secondary: '阅读文档',
   },

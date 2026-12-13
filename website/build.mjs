@@ -18,7 +18,7 @@ const store = 'https://github.com/AxT-Team/acagent-plugins-store';
 const docs = 'https://docs.axtn.net/acagent';
 const org = 'https://axtn.net';
 const locales = [zh, en];
-const SHOTS = ['hero', 'host', 'monitors', 'status', 'plugins', 'architecture'];
+const SHOTS = ['overview', 'host', 'monitors', 'status', 'plugins', 'overview-mobile'];
 
 await rm(dist, { recursive: true, force: true });
 await mkdir(join(dist, 'en'), { recursive: true });
@@ -28,7 +28,7 @@ for (const locale of ['zh-CN', 'en-US'])
   for (const name of SHOTS)
     for (const mode of ['dark', 'light']) {
       const file = `${name}-${locale}-${mode}.webp`;
-      await cp(resolve(root, '../docs/assets/screenshots', file), join(dist, 'assets/shots', file));
+      await cp(join(root, 'src/shots', file), join(dist, 'assets/shots', file));
     }
 
 // Content-hashed CSS and JS so they can be cached forever.

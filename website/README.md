@@ -24,7 +24,7 @@ Node.js 22 or later is required. Set `SITE_URL` to build for another origin, and
 | `src/icons/ui/` | Interface icons from [Lucide](https://lucide.dev) (ISC). |
 | `public/` | Files copied as-is: Geist fonts (OFL), social images, favicon, `_headers`. |
 
-Screenshots come from `docs/assets/screenshots/`, and the logo from `docs/assets/`, so the site follows the product.
+`src/shots/` holds raw captures of the dashboard running on its mock backend; the browser and phone frames around them are drawn in CSS. To refresh them, run `VITE_MOCK=1 npx vite --port 5199` in `web/`, then `node scripts/capture-shots.mjs` here (needs `playwright-core`, Chrome and ImageMagick). The logo comes from `docs/assets/`.
 
 ## Editing
 

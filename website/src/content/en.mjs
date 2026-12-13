@@ -37,11 +37,12 @@ export default {
   hero: {
     pill: 'Open source under Apache 2.0',
     title: ['Monitor everything.', 'Expose nothing.'],
-    sub: 'ACAgent is self-hosted server monitoring, uptime checks and status pages in one Go binary. Its agent only dials out, so a dashboard can watch your hosts and never run anything on them.',
+    sub: 'Server monitoring, uptime checks and status pages in one Go binary. The agent only dials out: your dashboard can see a host, never touch it.',
     primary: 'Get started',
     secondary: 'Star on GitHub',
     command: 'docker run -d -p 8080:8080 ghcr.io/axt-team/acserver',
-    alt: 'ACAgent dashboard on desktop and phone: online hosts, 24-hour uptime, average CPU, live bandwidth and a resource load table. Example data.',
+    alt: 'ACAgent dashboard overview: online hosts, 24-hour uptime, average CPU, live bandwidth and a resource load table. Example data.',
+    altMobile: 'The ACAgent dashboard overview on a phone. Example data.',
   },
   platforms: {
     label: 'Runs on the systems you already have',
@@ -59,52 +60,53 @@ export default {
       {
         icon: 'feather',
         title: 'Lightweight',
-        text: 'The agent targets under 20 MB of memory and has no CGO. The server is a single Go binary with the web UI and SQLite inside, so there is no database or runtime to install.',
+        text: 'The agent targets under 20 MB of memory. The server is one binary with the UI and SQLite inside: no database to install.',
       },
       {
         icon: 'shield-check',
         title: 'Secure by design',
-        text: 'The agent has no remote commands, terminal, file manager or remote upgrade. Even a compromised dashboard cannot run code on your hosts.',
+        text: 'No remote commands, terminal, file manager or remote upgrade. A compromised dashboard cannot reach your hosts.',
       },
       {
         icon: 'puzzle',
         title: 'Extensible',
-        text: 'Plugins add metrics and pages, configured with forms in the dashboard. Each one runs only after the host administrator trusts it on that host.',
+        text: 'Plugins add metrics and pages, configured with forms. Each runs only once trusted on its host.',
       },
     ],
   },
   showcase: {
     eyebrow: 'Product',
     title: 'One dashboard for hosts, services and status.',
-    sub: 'Everything a small fleet needs, without stitching three tools together.',
+    sub: 'No more stitching three tools together.',
     note: 'Real product interface with example data.',
+    url: 'probe.example.com',
     tabs: [
       {
         id: 'host',
         icon: 'server',
         title: 'Host monitoring',
-        text: 'CPU, load, memory, swap, per-mount disk usage and IO, network throughput, connections, processes and temperatures, with history from 15 minutes to 7 days.',
+        text: 'CPU, memory, disk, network, processes and temperatures, with history from 15 minutes to 7 days.',
         alt: 'ACAgent host detail page with CPU, memory, disk and network cards and history charts',
       },
       {
         id: 'monitors',
         icon: 'activity',
         title: 'Uptime checks',
-        text: 'HTTP(S), TCP, ICMP Ping, DNS, TLS certificate expiry and push heartbeats. Run a check from the server, or from any agent to reach a private network.',
+        text: 'HTTP(S), TCP, Ping, DNS, TLS expiry and push heartbeats. Run them from the server, or from an agent inside a private network.',
         alt: 'ACAgent uptime monitor list with status, response time and availability history',
       },
       {
         id: 'status',
         icon: 'globe',
         title: 'Status pages',
-        text: 'One public page per group, each on its own domain. Nine built-in themes, plus custom CSS, HTML and JavaScript that run in a sandbox.',
+        text: 'One page per group, on its own domain. Nine themes, and custom code runs in a sandbox.',
         alt: 'ACAgent public status page with service availability history',
       },
       {
         id: 'plugins',
         icon: 'puzzle',
         title: 'Plugin store',
-        text: 'Install plugins from the store in the dashboard. Each plugin can add its own page, and its settings are plain forms.',
+        text: 'Install plugins from the dashboard. Each can add its own page, and settings are plain forms.',
         alt: 'ACAgent plugin store with installable plugins',
       },
     ],
@@ -112,7 +114,7 @@ export default {
   features: {
     eyebrow: 'Capabilities',
     title: 'The details that make monitoring quiet.',
-    sub: 'Alerts that wait for a real problem, data that survives a dropped link, and nothing switched on that you did not ask for.',
+    sub: 'No false alarms, no lost data, nothing switched on behind your back.',
     uptime: {
       title: 'Six kinds of check, from anywhere',
       text: 'A monitor is marked down only after the configured number of consecutive failures.',
@@ -149,21 +151,21 @@ export default {
     },
     deep: {
       title: 'Deep monitoring, off by default',
-      text: 'File statistics and process baselines can only be enabled on the host itself. The server cannot turn them on or widen their scope.',
+      text: 'File statistics and process baselines are enabled on the host itself. The server cannot turn them on or widen their scope.',
       rows: ['File statistics', 'Process monitoring'],
       off: 'Off',
       note: 'Enabled on the host only',
     },
     status: {
       title: 'Status pages on your own domain',
-      text: 'Publish one page per group. Pick one of nine themes or bring your own CSS, HTML and JavaScript, isolated in a sandbox.',
+      text: 'One page per group. Pick one of nine themes or bring your own CSS, HTML and JavaScript.',
       ok: 'All systems operational',
       services: ['API', 'Website', 'Database'],
       themes: '9 built-in themes',
     },
     access: {
       title: 'Roles, keys and retention',
-      text: 'Administrator and read-only roles. API keys inherit their creator’s role. Retention, cleanup and compaction are set in the dashboard.',
+      text: 'Administrator and read-only roles. API keys inherit their creator’s role. Retention is set in the dashboard.',
       rows: [
         { name: 'admin', role: 'Administrator' },
         { name: 'oncall', role: 'Read-only' },
@@ -174,7 +176,7 @@ export default {
   security: {
     eyebrow: 'Security model',
     title: 'It watches your servers.\nIt cannot drive them.',
-    sub: 'Most probes are also remote-control tools. ACAgent leaves that part out of the agent entirely, so there is nothing to abuse if the dashboard is ever compromised.',
+    sub: 'Most probes are also remote-control tools. ACAgent’s agent has no such code, so a compromised dashboard has nothing to abuse.',
     link: 'Read the security model',
     host: 'Your host',
     server: 'Your dashboard',
@@ -195,8 +197,27 @@ export default {
   architecture: {
     eyebrow: 'How it works',
     title: 'One outbound connection. One binary to run.',
-    sub: 'Agents open a single WebSocket to your server. The server stores, checks, alerts and serves the dashboard.',
-    alt: 'ACAgent architecture: on each host, plugins feed acagent, which sends WSS and Protobuf frames to acserver; acserver contains the API, uptime checks, alert engine, SQLite and the embedded web UI, and serves the dashboard, status pages and notifications',
+    sub: 'Agents open a single WebSocket to your server. The server does the rest.',
+    diagram: {
+      host: 'Each host',
+      plugins: ['Plugins', 'Run only once trusted on the host'],
+      pipe: 'stdout JSON',
+      agent: ['acagent', 'Single binary · outbound only'],
+      wire: 'WSS + Protobuf',
+      wireNote: 'Works behind CDNs and proxies',
+      server: ['acserver', 'Single binary'],
+      blocks: [
+        ['API · uptime checks · alert engine', 'HTTP · TCP · Ping · DNS · TLS · Push'],
+        ['SQLite', 'WAL · per-minute rollups'],
+        ['Embedded UI', 'React · go:embed'],
+        ['Agent ingest', '/agent/ws · deduplicated by sequence'],
+      ],
+      outs: [
+        ['Dashboard', 'Admins · read-only members'],
+        ['Status pages', 'Custom domains · themes'],
+        ['Notifications', 'Telegram · email · webhook'],
+      ],
+    },
     items: [
       { icon: 'radio-tower', title: 'Transport', text: 'One WSS connection with Protobuf frames. Works behind CDNs and reverse proxies.' },
       { icon: 'timer', title: 'Reporting', text: 'Every 5 s by default, every second while a host’s detail page is open.' },
@@ -207,7 +228,7 @@ export default {
   plugins: {
     eyebrow: 'Plugins',
     title: 'A small core.\nA store for the rest.',
-    sub: 'Plugins bring new metrics and their own pages. The dashboard only delivers the package; the host decides whether it runs.',
+    sub: 'The dashboard only delivers the package. The host decides whether it runs.',
     link: 'Browse the plugin store',
     devLink: 'Write a plugin',
     official: 'Official',
@@ -239,7 +260,7 @@ export default {
       { p: 'sudo acagent plugin trust <sha256>' },
       { o: 'Trusted <name> <version>. The agent starts it within 15 seconds.' },
     ],
-    caution: 'A trusted plugin runs with the agent’s service permissions and is not sandboxed, so read its source before trusting it. Plugin pages run in a sandbox: they can read monitoring data, and cannot change anything or read credentials.',
+    caution: 'A trusted plugin runs with the agent’s service permissions and is not sandboxed, so read its source first. Plugin pages run in a sandbox and can only read monitoring data.',
   },
   deploy: {
     eyebrow: 'Deploy',
@@ -248,7 +269,7 @@ export default {
     steps: [
       {
         title: 'Run the server',
-        text: 'One container or one binary. The admin password is generated on first start and printed to the log.',
+        text: 'One container or one binary. The admin password is printed to the log on first start.',
         tabs: [
           {
             label: 'Docker',
@@ -269,7 +290,7 @@ export default {
       },
       {
         title: 'Install the agent',
-        text: 'In the dashboard, open Hosts → Add host and run the generated command on the target machine. Run it again to upgrade.',
+        text: 'Open Hosts → Add host and run the generated command on the machine. Run it again to upgrade.',
         tabs: [
           {
             label: 'Linux',
@@ -285,7 +306,7 @@ export default {
       },
       {
         title: 'Set up alerts',
-        text: 'Add a Telegram, email or webhook channel under Notification channels, send a test message, then attach it to your alert rules.',
+        text: 'Add a Telegram, email or webhook channel, then attach it to your alert rules.',
       },
     ],
     tls: 'The server does not terminate TLS. Put Caddy, Nginx or a CDN in front of it for HTTPS.',
@@ -327,7 +348,7 @@ export default {
   },
   cta: {
     title: 'Monitoring you host.\nHosts you still control.',
-    sub: 'One container to start. Apache 2.0, on your own infrastructure.',
+    sub: 'One container to start.',
     primary: 'Get started',
     secondary: 'Read the docs',
   },

@@ -91,11 +91,17 @@ const codeBlock = (t, tabs, group) => {
 </div>`;
 };
 
-const shot = (name, t, alt, { eager = false, w = 1920, h = 1260 } = {}) => {
+const shot = (name, t, alt, { eager = false, w = 2400, h = 1500 } = {}) => {
   const src = (mode) => `/assets/shots/${name}-${t.shots}-${mode}.webp`;
   return `<img class="only-dark" src="${src('dark')}" alt="${esc(alt)}" width="${w}" height="${h}" ${eager ? 'fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"'}>
 <img class="only-light" src="${src('light')}" alt="${esc(alt)}" width="${w}" height="${h}" loading="lazy" decoding="async">`;
 };
+
+// A browser window drawn in HTML around a raw capture of the product UI.
+const windowFrame = (name, t, alt, { eager = false, path = '' } = {}) => `<div class="window">
+  <div class="window-bar" aria-hidden="true"><span class="window-dots"><i></i><i></i><i></i></span><span class="window-url">${icon('lock')}${esc(t.showcase.url + path)}</span></div>
+  ${shot(name, t, alt, { eager })}
+</div>`;
 
 const sectionHead = (s, { center = false, id } = {}) => `<header class="section-head${center ? ' center' : ''}" data-reveal>
   <p class="eyebrow">${esc(s.eyebrow)}</p>
@@ -152,20 +158,25 @@ function header(t, cfg, other, base = '') {
 function hero(t, cfg) {
   const h = t.hero;
   return `<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-bg" aria-hidden="true"><div class="hero-grid"></div><div class="hero-glow"></div></div>
   <div class="wrap hero-copy">
-    <a class="pill" href="${cfg.repo}" rel="noopener"><span class="pill-dot"></span>${esc(h.pill)}${icon('arrow-right')}</a>
-    <h1 id="hero-title">${h.title.map((l) => `<span>${esc(l)}</span>`).join(' ')}</h1>
-    <p class="hero-sub">${esc(h.sub)}</p>
-    <div class="hero-actions">
-      <a class="btn btn-primary btn-lg" href="#deploy">${esc(h.primary)}${icon('arrow-right')}</a>
-      <a class="btn btn-ghost btn-lg" href="${cfg.repo}" rel="noopener">${brand('github')}${esc(h.secondary)}</a>
+    <div class="hero-head">
+      <a class="pill" href="${cfg.repo}" rel="noopener"><span class="pill-dot"></span>${esc(h.pill)}${icon('arrow-right')}</a>
+      <h1 id="hero-title">${h.title.map((l) => `<span>${esc(l)}</span>`).join(' ')}</h1>
     </div>
-    <div class="hero-cmd"><span class="prompt" aria-hidden="true">$</span><code>${esc(h.command)}</code><button type="button" class="copy copy-icon" data-copy="${esc(h.command)}" aria-label="${esc(t.a11y.copy)}" data-copied="${esc(t.a11y.copied)}">${icon('copy')}${icon('check')}</button></div>
+    <div class="hero-side">
+      <p class="hero-sub">${esc(h.sub)}</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="#deploy">${esc(h.primary)}${icon('arrow-right')}</a>
+        <a class="btn btn-ghost btn-lg" href="${cfg.repo}" rel="noopener">${brand('github')}${esc(h.secondary)}</a>
+      </div>
+      <div class="hero-cmd"><span class="prompt" aria-hidden="true">$</span><code>${esc(h.command)}</code><button type="button" class="copy copy-icon" data-copy="${esc(h.command)}" aria-label="${esc(t.a11y.copy)}" data-copied="${esc(t.a11y.copied)}">${icon('copy')}${icon('check')}</button></div>
+    </div>
   </div>
-  <div class="hero-shot" data-reveal>
-    <div class="hero-shot-glow" aria-hidden="true"></div>
-    ${shot('hero', t, h.alt, { eager: true, w: 2400, h: 1515 })}
+  <div class="wrap">
+    <div class="hero-stage" data-reveal>
+      ${windowFrame('overview', t, h.alt, { eager: true })}
+      <div class="phone">${shot('overview-mobile', t, h.altMobile, { eager: true, w: 780, h: 1600 })}</div>
+    </div>
   </div>
 </section>
 
@@ -223,7 +234,7 @@ function showcase(t) {
         ${s.tabs
           .map(
             (tab, i) => `<figure class="showcase-panel" role="tabpanel" id="shot-panel-${tab.id}" aria-labelledby="shot-tab-${tab.id}"${i ? ' hidden' : ''}>
-          ${shot(tab.id, t, tab.alt)}
+          ${windowFrame(tab.id, t, tab.alt, { path: { host: '/hosts', monitors: '/monitors', status: '/status', plugins: '/plugins' }[tab.id] })}
           <figcaption class="sr-only">${esc(tab.title)} — ${esc(tab.text)}</figcaption>
         </figure>`,
           )
@@ -380,12 +391,34 @@ function security(t, cfg) {
 </section>`;
 }
 
+const node = ([title, note], cls = '') => `<div class="dg-node${cls}"><strong>${esc(title)}</strong><span>${esc(note)}</span></div>`;
+
+function diagram(d) {
+  return `<div class="dg" data-reveal>
+      <div class="dg-group">
+        <p class="dg-label">${esc(d.host)}</p>
+        ${node(d.plugins)}
+        <p class="dg-pipe"><i></i>${esc(d.pipe)}</p>
+        ${node(d.agent, ' is-key')}
+      </div>
+      <div class="dg-wire"><span>${esc(d.wire)}</span><i></i><small>${esc(d.wireNote)}</small></div>
+      <div class="dg-group dg-server">
+        <p class="dg-label">${esc(d.server[0])} <span>${esc(d.server[1])}</span></p>
+        ${d.blocks.map((b, i) => node(b, i === 0 ? ' is-key' : '')).join('\n        ')}
+      </div>
+      <div class="dg-fan" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="dg-outs">
+        ${d.outs.map((o) => node(o)).join('\n        ')}
+      </div>
+    </div>`;
+}
+
 function architecture(t) {
   const a = t.architecture;
   return `<section class="section" id="architecture" aria-labelledby="arch-title">
   <div class="wrap">
     ${sectionHead(a, { center: true, id: 'arch-title' })}
-    <figure class="arch" data-reveal>${shot('architecture', t, a.alt, { w: 2400, h: 960 })}</figure>
+    ${diagram(a.diagram)}
     <div class="facts">
       ${a.items.map((it) => `<div class="fact" data-reveal>${icon(it.icon)}<h3>${esc(it.title)}</h3><p>${esc(it.text)}</p></div>`).join('\n      ')}
     </div>
@@ -490,7 +523,6 @@ function cta(t, cfg) {
   return `<section class="cta" aria-labelledby="cta-title">
   <div class="wrap">
     <div class="cta-card" data-reveal>
-      <div class="cta-bg" aria-hidden="true"></div>
       ${logoMark('mark cta-mark')}
       <h2 id="cta-title">${lines(c.title)}</h2>
       <p>${esc(c.sub)}</p>
@@ -610,7 +642,6 @@ ${head(t, cfg, { other, title: `${n.title} — ACAgent`, description: n.text, ca
 <body>
 ${header(t, cfg, other, t.path)}
 <main id="main" class="nf">
-  <div class="hero-bg" aria-hidden="true"><div class="hero-grid"></div><div class="hero-glow"></div></div>
   <div class="wrap">
     <p class="nf-code">404</p>
     <h1>${esc(n.title)}</h1>
