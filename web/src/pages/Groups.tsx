@@ -86,7 +86,7 @@ export function GroupsPage() {
     <div className="page page-wide">
       <div className="page-head page-head-row">
         <div>
-          <h1 className="page-title">{t("分组")}</h1>
+          <h1 className="page-title">{t("分组&状态页")}</h1>
           <p className="page-sub">{tx("共 {0} 个分组", <b>{list.length}</b>)}</p>
         </div>
         <div className="page-actions">

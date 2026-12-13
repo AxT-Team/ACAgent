@@ -1139,5 +1139,6 @@
   "最近检查": "Recent checks",
   "按天": "By day",
   "24 小时 {0}": "24h {0}",
-  "最近 {0} 次检查": "Last {0} checks"
+  "最近 {0} 次检查": "Last {0} checks",
+  "分组&状态页": "Groups & status pages"
 }

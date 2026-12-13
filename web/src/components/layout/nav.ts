@@ -47,7 +47,7 @@ const groups: NavGroup[] = [
   {
     label: "System",
     items: [
-      { to: "/groups", label: t("分组"), icon: Boxes },
+      { to: "/groups", label: t("分组&状态页"), icon: Boxes },
       { to: "/settings", label: t("设置"), icon: Settings },
     ],
   },
