@@ -7,6 +7,7 @@ import {
   KeyRound,
   LogOut,
   Minus,
+  Globe2,
   PackageOpen,
   Plus,
   ShieldCheck,
@@ -276,6 +277,10 @@ function AboutPanel({ about }: { about: About | null }) {
           <a href={`${repo}/blob/main/docs/SECURITY.md`} target="_blank" rel="noreferrer noopener">
             <ShieldCheck size={13} />
             {t("安全说明")}
+          </a>
+          <a href="https://db-ip.com" target="_blank" rel="noreferrer noopener">
+            <Globe2 size={13} />
+            {t("IP 地理位置数据：DB-IP")}
           </a>
         </div>
       </div>

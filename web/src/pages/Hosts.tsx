@@ -22,7 +22,7 @@ import { CopyBox } from "../components/ui/CopyBox";
 import { pluginsSnippet, trustOfficialCommand } from "../lib/plugins";
 import { Empty } from "../components/ui/Empty";
 import { Field, FieldBlock, Segmented, type SegmentOption } from "../components/ui/Field";
-import { Flag } from "../components/ui/Flag";
+import { HostRegion, hostRegion } from "../components/ui/Flag";
 import { OsIcon } from "../components/ui/Glyphs";
 import { ListGroup } from "../components/ui/ListGroup";
 import { Modal } from "../components/ui/Modal";
@@ -224,10 +224,9 @@ function HostListRow({ agent, issues }: { agent: Agent; issues: Issue[] }) {
           ))}
         </span>
         <span className="hl-sub">
-          {agent.group && (
+          {(agent.group || hostRegion(agent)) && (
             <span>
-              <Flag region={agent.group} size={11} />
-              {agent.group}
+              <HostRegion agent={agent} />
             </span>
           )}
           <span>

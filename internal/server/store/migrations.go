@@ -319,4 +319,8 @@ ALTER TABLE plugins ADD COLUMN panel_only INTEGER NOT NULL DEFAULT 0;
 -- official signature of the package from the plugin index, base64
 ALTER TABLE plugins ADD COLUMN signature TEXT NOT NULL DEFAULT '';
 `,
+	`
+-- ISO 3166-1 country code set by hand; '' means detect from the IP
+ALTER TABLE agents ADD COLUMN region TEXT NOT NULL DEFAULT '';
+`,
 }

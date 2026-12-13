@@ -3,11 +3,13 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
 	"github.com/AxT-Team/ACAgent/internal/server/gateway"
+	"github.com/AxT-Team/ACAgent/internal/server/geoip"
 	"github.com/AxT-Team/ACAgent/internal/server/hub"
 	"github.com/AxT-Team/ACAgent/internal/server/store"
 	pb "github.com/AxT-Team/ACAgent/proto/acagentv1"
@@ -15,8 +17,12 @@ import (
 
 type agentView struct {
 	*store.Agent
-	State hub.AgentState `json:"state"`
+	// Country is detected from RemoteIP; Region overrides it when set.
+	Country string         `json:"country"`
+	State   hub.AgentState `json:"state"`
 }
+
+var regionRE = regexp.MustCompile(`^([A-Z]{2})?$`)
 
 type agentCredentials struct {
 	Agent   agentView `json:"agent"`
@@ -41,7 +47,7 @@ var metricRanges = map[string]struct {
 
 func (s *Server) view(a *store.Agent) agentView {
 	st, _ := s.hub.State(a.ID)
-	return agentView{Agent: a, State: st}
+	return agentView{Agent: a, Country: geoip.Country(a.RemoteIP), State: st}
 }
 
 func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +134,10 @@ func (s *Server) credentials(r *http.Request, a *store.Agent, token string) agen
 func (s *Server) patchAgent(w http.ResponseWriter, r *http.Request) {
 	var p store.AgentPatch
 	if !readJSON(w, r, &p) {
+		return
+	}
+	if p.Region != nil && !regionRE.MatchString(*p.Region) {
+		writeError(w, http.StatusBadRequest, "region must be an ISO 3166-1 alpha-2 country code such as \"JP\", or empty")
 		return
 	}
 	id := r.PathValue("id")

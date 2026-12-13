@@ -19,7 +19,7 @@ import type { Agent, AlertEvent, AlertKind, Monitor, Overview } from "../api/typ
 import { useToast } from "../components/feedback/Toast";
 import { Beats, type Beat } from "../components/ui/Beats";
 import { Empty } from "../components/ui/Empty";
-import { Flag } from "../components/ui/Flag";
+import { Flag, hostRegion, regionName } from "../components/ui/Flag";
 import { OsIcon } from "../components/ui/Glyphs";
 import { Sparkline } from "../components/ui/Sparkline";
 import { StatusIcon } from "../components/ui/StatusIcon";
@@ -653,6 +653,7 @@ function Heatmap({ hosts, prefs }: { hosts: Agent[]; prefs: OverviewPrefs["load"
       {rows.map((a) => {
         const l = a.state.latest;
         const info = a.host_info;
+        const region = hostRegion(a);
         return (
           <div
             key={a.id}
@@ -666,9 +667,9 @@ function Heatmap({ hosts, prefs }: { hosts: Agent[]; prefs: OverviewPrefs["load"
             <span className="hm-host">
               <OsIcon os={info.os} platform={info.platform} size={15} />
               <span className="ellipsis">{a.name}</span>
-              {a.group && (
-                <span className="hm-group" data-tip={a.group}>
-                  <Flag region={a.group} size={11} />
+              {(a.group || region) && (
+                <span className="hm-group" data-tip={[a.group, region && regionName(region)].filter(Boolean).join(" · ")}>
+                  <Flag code={region} size={11} />
                 </span>
               )}
             </span>

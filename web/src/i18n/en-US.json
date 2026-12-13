@@ -1089,5 +1089,10 @@
   "这是 AxT-Team 签名的官方插件。在主机上执行一次下面的命令后，所有官方插件和它们以后的更新都会直接运行，不用逐个信任；第三方插件不受影响。": "This is an official plugin signed by AxT-Team. After running the command below once on a host, every official plugin and its later updates run there without trusting each one. Third-party plugins are not affected.",
   "也可以只信任这个版本。命令会先打印插件包的名称、作者、要运行的命令和文件列表，核对后输入 yes。": "Or trust only this version. The command first prints the package's name, author, command and files; check them, then type yes.",
   "请填写“{0}”": "Fill in “{0}”",
-  "当前 {0}，新版本 {1}": "Installed {0}, new version {1}"
+  "当前 {0}，新版本 {1}": "Installed {0}, new version {1}",
+  "地区": "Region",
+  "按连接 IP 识别，内网或经过代理时识别不准，可以手动指定": "Detected from the connection IP. Set it by hand when the host connects from a private network or through a proxy.",
+  "自动：{0}": "Auto: {0}",
+  "自动（未识别）": "Auto (not detected)",
+  "IP 地理位置数据：DB-IP": "IP geolocation by DB-IP"
 }

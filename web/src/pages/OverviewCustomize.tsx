@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Agent, Monitor } from "../api/types";
 import { CheckList, type CheckItem } from "../components/ui/CheckList";
 import { Segmented } from "../components/ui/Field";
-import { Flag } from "../components/ui/Flag";
+import { HostRegion, hostRegion } from "../components/ui/Flag";
 import { OsIcon } from "../components/ui/Glyphs";
 import { Modal } from "../components/ui/Modal";
 import { Switch } from "../components/ui/Switch";
@@ -249,12 +249,7 @@ export function OverviewCustomize({ tab, prefs, hosts, monitors, onTab, onClose,
                   id: a.id,
                   label: a.name,
                   icon: <OsIcon os={a.host_info.os} platform={a.host_info.platform} size={14} />,
-                  meta: a.group && (
-                    <>
-                      <Flag region={a.group} size={10} />
-                      {a.group}
-                    </>
-                  ),
+                  meta: (a.group || hostRegion(a)) && <HostRegion agent={a} size={10} />,
                 }))}
               />
             </Row>

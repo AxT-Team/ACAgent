@@ -72,6 +72,9 @@ export interface Agent {
   id: string;
   name: string;
   group: string;
+  // country code set by hand; "" means detected from remote_ip (country)
+  region: string;
+  country: string;
   note: string;
   public: boolean;
   sort_order: number;

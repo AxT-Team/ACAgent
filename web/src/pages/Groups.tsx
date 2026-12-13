@@ -8,7 +8,7 @@ import { useToast } from "../components/feedback/Toast";
 import { CheckList } from "../components/ui/CheckList";
 import { Empty } from "../components/ui/Empty";
 import { Field, FieldBlock } from "../components/ui/Field";
-import { Flag } from "../components/ui/Flag";
+import { HostRegion, hostRegion } from "../components/ui/Flag";
 import { OsIcon } from "../components/ui/Glyphs";
 import { Modal } from "../components/ui/Modal";
 import { Switch } from "../components/ui/Switch";
@@ -485,12 +485,7 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
                 id: a.id,
                 label: a.name,
                 icon: <OsIcon os={a.host_info.os} platform={a.host_info.platform} size={14} />,
-                meta: a.group && (
-                  <>
-                    <Flag region={a.group} size={10} />
-                    {a.group}
-                  </>
-                ),
+                meta: (a.group || hostRegion(a)) && <HostRegion agent={a} size={10} />,
               }))}
               value={g.agents ?? []}
               onChange={(ids) => setG({ ...g, agents: ids })}

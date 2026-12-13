@@ -1,77 +1,25 @@
 import { MapPin } from "lucide-react";
-import {
-  AE,
-  AU,
-  BR,
-  CA,
-  CH,
-  CN,
-  DE,
-  ES,
-  FI,
-  FR,
-  GB,
-  HK,
-  ID,
-  IN,
-  IT,
-  JP,
-  KR,
-  MO,
-  MY,
-  NL,
-  PH,
-  PL,
-  RU,
-  SE,
-  SG,
-  TH,
-  TR,
-  TW,
-  US,
-  VN,
-  ZA,
-} from "country-flag-icons/react/3x2";
+import type { Agent } from "../../api/types";
+import { lang } from "../../i18n";
 
-const flags = {
-  AE,
-  AU,
-  BR,
-  CA,
-  CH,
-  CN,
-  DE,
-  ES,
-  FI,
-  FR,
-  GB,
-  HK,
-  ID,
-  IN,
-  IT,
-  JP,
-  KR,
-  MO,
-  MY,
-  NL,
-  PH,
-  PL,
-  RU,
-  SE,
-  SG,
-  TH,
-  TR,
-  TW,
-  US,
-  VN,
-  ZA,
-};
+// Every flag is its own small SVG file, fetched only when a host needs it.
+const files = import.meta.glob<string>("/node_modules/country-flag-icons/3x2/*.svg", {
+  eager: true,
+  query: "?url&no-inline",
+  import: "default",
+});
 
-type Code = keyof typeof flags;
+const urls = new Map<string, string>();
+for (const [path, url] of Object.entries(files)) {
+  const code = path.slice(path.lastIndexOf("/") + 1, -4);
+  if (/^[A-Z]{2}$/.test(code)) {
+    urls.set(code, url);
+  }
+}
 
 // Keywords are matched as substrings of the host group, so "东京 A 区" or
 // "hk-bgp" both resolve. Order matters: more specific names come first.
-const keywords: [string, Code][] = [
+const keywords: [string, string][] = [
   ["香港", "HK"],
   ["hong kong", "HK"],
   ["hongkong", "HK"],
@@ -207,14 +155,14 @@ const keywords: [string, Code][] = [
   ["china", "CN"],
 ];
 
-export function regionCode(region: string): Code | null {
+export function regionCode(region: string): string | null {
   const s = region.trim().toLowerCase();
   if (!s) {
     return null;
   }
   const iso = s.slice(0, 2).toUpperCase();
-  if ((s.length === 2 || /^[a-z]{2}[-_\s]/.test(s)) && iso in flags) {
-    return iso as Code;
+  if ((s.length === 2 || /^[a-z]{2}[-_\s]/.test(s)) && urls.has(iso)) {
+    return iso;
   }
   for (const [k, code] of keywords) {
     if (s.includes(k)) {
@@ -224,11 +172,54 @@ export function regionCode(region: string): Code | null {
   return null;
 }
 
-export function Flag({ region, size = 14 }: { region: string; size?: number }) {
-  const code = regionCode(region);
-  if (!code) {
+// hostRegion picks the country to show for a host: the one set by hand,
+// then the one detected from its IP, then a place named in its group or name.
+export function hostRegion(a: Pick<Agent, "region" | "country" | "group" | "name">): string | null {
+  for (const code of [a.region, a.country]) {
+    if (code && urls.has(code)) {
+      return code;
+    }
+  }
+  return regionCode(a.group) ?? regionCode(a.name);
+}
+
+let names: Intl.DisplayNames | null = null;
+
+export function regionName(code: string): string {
+  try {
+    names ??= new Intl.DisplayNames([lang], { type: "region" });
+    return names.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+// regionCodes lists every country with a flag, sorted by its local name.
+export function regionCodes(): string[] {
+  return [...urls.keys()].sort((a, b) => regionName(a).localeCompare(regionName(b), lang));
+}
+
+export function Flag({ code, size = 14 }: { code: string | null; size?: number }) {
+  const url = code ? urls.get(code) : undefined;
+  if (!url) {
     return <MapPin size={size - 2} className="flag-fallback" />;
   }
-  const F = flags[code];
-  return <F className="flag" style={{ width: Math.round(size * 1.5), height: size }} />;
+  return <img className="flag" src={url} alt={code ?? ""} width={Math.round(size * 1.5)} height={size} loading="lazy" />;
+}
+
+// HostRegion is the flag and place label shown beside a host: its group,
+// or the country name when it has no group.
+export function HostRegion({ agent, size = 11 }: { agent: Agent; size?: number }) {
+  const code = hostRegion(agent);
+  if (!code && !agent.group) {
+    return null;
+  }
+  return (
+    <>
+      <span data-tip={code ? regionName(code) : undefined} style={{ display: "inline-flex" }}>
+        <Flag code={code} size={size} />
+      </span>
+      {agent.group || (code && regionName(code))}
+    </>
+  );
 }

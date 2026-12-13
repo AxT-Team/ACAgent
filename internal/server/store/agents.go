@@ -34,9 +34,11 @@ type AgentFeatures struct {
 }
 
 type Agent struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Group      string   `json:"group"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Group string `json:"group"`
+	// Region is a country code set by hand; "" means detect it from RemoteIP.
+	Region     string   `json:"region"`
 	Note       string   `json:"note"`
 	Public     bool     `json:"public"`
 	SortOrder  int      `json:"sort_order"`
@@ -52,18 +54,19 @@ type Agent struct {
 type AgentPatch struct {
 	Name      *string `json:"name"`
 	Group     *string `json:"group"`
+	Region    *string `json:"region"`
 	Note      *string `json:"note"`
 	Public    *bool   `json:"public"`
 	SortOrder *int    `json:"sort_order"`
 }
 
-const agentColumns = `id, name, group_name, note, public, sort_order, host_info, version, endpoint, remote_ip, last_seq, last_seen_at, created_at`
+const agentColumns = `id, name, group_name, region, note, public, sort_order, host_info, version, endpoint, remote_ip, last_seq, last_seen_at, created_at`
 
 func scanAgent(row interface{ Scan(...any) error }) (*Agent, error) {
 	a := &Agent{}
 	var hostInfo string
 	var public int
-	err := row.Scan(&a.ID, &a.Name, &a.Group, &a.Note, &public, &a.SortOrder, &hostInfo,
+	err := row.Scan(&a.ID, &a.Name, &a.Group, &a.Region, &a.Note, &public, &a.SortOrder, &hostInfo,
 		&a.Version, &a.Endpoint, &a.RemoteIP, &a.LastSeq, &a.LastSeenAt, &a.CreatedAt)
 	if err != nil {
 		return nil, err
@@ -123,6 +126,9 @@ func (s *Store) PatchAgent(ctx context.Context, id string, p AgentPatch) error {
 	if p.Group != nil {
 		a.Group = *p.Group
 	}
+	if p.Region != nil {
+		a.Region = *p.Region
+	}
 	if p.Note != nil {
 		a.Note = *p.Note
 	}
@@ -132,8 +138,8 @@ func (s *Store) PatchAgent(ctx context.Context, id string, p AgentPatch) error {
 	if p.SortOrder != nil {
 		a.SortOrder = *p.SortOrder
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE agents SET name = ?, group_name = ?, note = ?, public = ?, sort_order = ? WHERE id = ?`,
-		a.Name, a.Group, a.Note, boolInt(a.Public), a.SortOrder, id)
+	_, err = s.db.ExecContext(ctx, `UPDATE agents SET name = ?, group_name = ?, region = ?, note = ?, public = ?, sort_order = ? WHERE id = ?`,
+		a.Name, a.Group, a.Region, a.Note, boolInt(a.Public), a.SortOrder, id)
 	return err
 }
 

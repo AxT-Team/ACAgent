@@ -3,6 +3,7 @@
 import pluginSdkJs from "../../../internal/server/api/plugin-sdk.js?raw";
 import pluginUICss from "../../../internal/server/api/plugin-ui.css?raw";
 import { ApiError } from "../api/client";
+import { regionCode } from "../components/ui/Flag";
 import { lang } from "../i18n";
 import { NOT_HANDLED, deepCounts, deepRoute } from "./deep";
 import { toEnglish } from "./en";
@@ -345,6 +346,8 @@ function makeAgent(s: HostSeed, i: number): MockAgent {
       id,
       name: s.name,
       group: s.group,
+      region: "",
+      country: regionCode(s.group) ?? "",
       note: "",
       public: i < 6,
       sort_order: i,

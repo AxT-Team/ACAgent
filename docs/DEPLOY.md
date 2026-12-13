@@ -358,3 +358,8 @@ sqlite3 /var/lib/acserver/acserver.db ".backup '/backup/acserver-$(date +%F).db'
 token 没有被重置。
 
 **面板里看到的 IP 都是代理地址**：把代理或 CDN 的回源地址加入 `trusted_proxies`。
+
+**主机的地区不对或没有显示**：地区由 Server 用 Agent 连接时的 IP 在内置的 GeoIP 库（[DB-IP](https://db-ip.com)
+IP to Country Lite，CC BY 4.0）里查，查询在本地完成，不会把 IP 发给第三方。内网 IP 查不到；经过 CDN 或反向代理时，
+先把回源地址加入 `trusted_proxies`。仍然不对时，在主机的“编辑”里手动指定地区。没有识别结果时，会按分组名和主机名里的
+地名（如“香港”“tokyo”）显示。维护者可以用 `scripts/update-geoip.sh` 更新数据库。

@@ -18,7 +18,7 @@ import { ChartLegend, MetricChart, chartColors, type Series } from "../component
 import { useConfirm } from "../components/feedback/Confirm";
 import { useToast } from "../components/feedback/Toast";
 import { Field, Segmented } from "../components/ui/Field";
-import { Flag } from "../components/ui/Flag";
+import { HostRegion, hostRegion, regionCodes, regionName } from "../components/ui/Flag";
 import { OsIcon } from "../components/ui/Glyphs";
 import { Modal } from "../components/ui/Modal";
 import { Progress, Track } from "../components/ui/Progress";
@@ -178,10 +178,9 @@ export function HostDetailPage() {
             <h1 className="page-title ellipsis">{a.name}</h1>
             <div className="hd-meta">
               <span className={state.online ? "hi-ok" : "hi-bad"}>{state.online ? t("在线") : t("离线")}</span>
-              {a.group ? (
+              {a.group || hostRegion(a) ? (
                 <span className="fact-inline">
-                  <Flag region={a.group} size={11} />
-                  {a.group}
+                  <HostRegion agent={a} />
                 </span>
               ) : (
                 <span>{t("未分组")}</span>
@@ -529,6 +528,7 @@ function EditHostModal({ agent, onClose, onSaved }: EditHostModalProps) {
   const [form, setForm] = useState({
     name: agent.name,
     group: agent.group,
+    region: agent.region,
     note: agent.note,
     public: agent.public,
   });
@@ -573,6 +573,21 @@ function EditHostModal({ agent, onClose, onSaved }: EditHostModalProps) {
         </Field>
         <Field label={t("分组")}>
           <input className="input" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })} />
+        </Field>
+        <Field
+          label={t("地区")}
+          hint={form.region ? undefined : t("按连接 IP 识别，内网或经过代理时识别不准，可以手动指定")}
+        >
+          <select className="select" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })}>
+            <option value="">
+              {agent.country ? t("自动：{0}", regionName(agent.country)) : t("自动（未识别）")}
+            </option>
+            {regionCodes().map((c) => (
+              <option key={c} value={c}>
+                {regionName(c)}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label={t("备注")} full>
           <input

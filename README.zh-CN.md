@@ -95,6 +95,7 @@
 ### 主机监控
 
 - CPU、负载、内存与 Swap、各挂载点用量与 IO、网络速率与累计流量、TCP / UDP 连接数、进程数、在线时长、温度
+- 按 IP 显示主机所在国家或地区的国旗，使用内置的离线 GeoIP 库，也可以手动指定
 - Linux 上以非 root 用户在 systemd 沙箱中运行
 
 ### 可用性监控与状态页
@@ -214,3 +215,6 @@ Windows 在同一个弹窗里把系统选为 Windows，在以管理员身份打�
 ## 许可证
 
 ACAgent 基于 [Apache License 2.0](LICENSE) 开源。
+
+Server 内置了 [DB-IP](https://db-ip.com) 的 IP to Country Lite 数据库，以
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。

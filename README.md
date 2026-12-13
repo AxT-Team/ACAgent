@@ -100,6 +100,7 @@
 
 - CPU, load, memory and swap, usage and IO per mount point, network throughput and totals, TCP / UDP connection
   counts, process count, uptime, temperatures
+- Country flag per host, looked up from its IP in a built-in offline GeoIP database, or set by hand
 - Runs as a non-root user in a systemd sandbox on Linux
 
 ### Uptime monitoring and status pages
@@ -229,3 +230,6 @@ See [Security](docs/SECURITY.md#10-漏洞报告) for details.
 ## License
 
 ACAgent is licensed under the [Apache License 2.0](LICENSE).
+
+The server includes the [DB-IP](https://db-ip.com) IP to Country Lite database, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
