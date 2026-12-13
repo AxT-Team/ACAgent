@@ -273,6 +273,7 @@ export interface PublicStatus {
     platform: string;
   }[];
   monitors: {
+    id?: number; // console previews only
     name: string;
     type: string;
     state: string;
@@ -282,7 +283,7 @@ export interface PublicStatus {
   }[];
   days: DayUptime[];
   // default page only: public groups and the positions of their monitors
-  service_groups?: { name: string; monitors: number[] }[];
+  service_groups?: { id?: number; name: string; monitors: number[] }[];
   server_time: number;
 }
 
@@ -349,6 +350,8 @@ export interface StatusTheme {
   uptime_days?: number;
   node_style?: "" | "detail" | "compact";
   refresh_s?: number;
+  // "g:<group id>" or "m:<monitor id>", top to bottom
+  service_order?: string[] | null;
   css?: string;
   header_html?: string;
   footer_html?: string;

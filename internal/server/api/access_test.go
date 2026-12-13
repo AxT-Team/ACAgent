@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -612,5 +613,73 @@ func TestClearMonitorResultsKeepsMonitor(t *testing.T) {
 	}
 	if got, _ := e.store.MonitorResults(ctx, 1, 24*time.Hour, 100); len(got) != 1 {
 		t.Fatalf("new check after clear: %d", len(got))
+	}
+}
+
+func TestStatusServiceOrder(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	ctx := context.Background()
+	for _, name := range []string{"a", "b", "c", "d"} {
+		if err := e.store.SaveMonitor(ctx, &store.Monitor{Name: name, Type: "http", Executor: "server", IntervalS: 60, Enabled: true, Public: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := e.do(boss, "POST", "/api/groups", `{"name":"G","slug":"g","public":true,"monitors":[3,2]}`); res.Code != http.StatusCreated {
+		t.Fatalf("create group: %d %s", res.Code, res.Body)
+	}
+	type doc struct {
+		Monitors []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		} `json:"monitors"`
+		Groups []struct {
+			ID       int64 `json:"id"`
+			Monitors []int `json:"monitors"`
+		} `json:"service_groups"`
+	}
+	get := func(session, path string) (doc, string) {
+		t.Helper()
+		var d doc
+		res := e.do(session, "GET", path, "")
+		if res.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, res.Code, res.Body)
+		}
+		_ = json.Unmarshal(res.Body.Bytes(), &d)
+		names := ""
+		for _, m := range d.Monitors {
+			names += m.Name
+		}
+		return d, names
+	}
+
+	if d, names := get("", "/api/public/status"); names != "cbad" || len(d.Groups) != 1 || !slices.Equal(d.Groups[0].Monitors, []int{0, 1}) {
+		t.Fatalf("default layout: %s %+v", names, d.Groups)
+	}
+	if res := e.do(boss, "PUT", "/api/status-theme", `{"service_order":["x:1"]}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("bad key: %d", res.Code)
+	}
+	if res := e.do(boss, "PUT", "/api/status-theme", `{"service_order":["m:4","g:1","m:1","m:4"]}`); res.Code != http.StatusOK {
+		t.Fatalf("save order: %d %s", res.Code, res.Body)
+	}
+	d, names := get("", "/api/public/status")
+	if names != "dcba" || !slices.Equal(d.Groups[0].Monitors, []int{1, 2}) {
+		t.Fatalf("ordered layout: %s %+v", names, d.Groups)
+	}
+	if d.Monitors[0].ID != 0 || d.Groups[0].ID != 0 {
+		t.Fatal("public page must not carry ids")
+	}
+	if d, names := get(boss, "/api/status-theme/preview"); names != "cbad" || d.Monitors[0].ID != 3 || d.Groups[0].ID != 1 {
+		t.Fatalf("preview keeps the usual order, with ids: %s %+v", names, d)
+	}
+
+	if _, names := get("", "/api/public/status/g"); names != "cb" {
+		t.Fatalf("group default order: %s", names)
+	}
+	if res := e.do(boss, "PUT", "/api/groups/1", `{"name":"G","slug":"g","public":true,"monitors":[3,2],"theme":{"service_order":["m:2"]}}`); res.Code != http.StatusOK {
+		t.Fatalf("save group order: %d %s", res.Code, res.Body)
+	}
+	if _, names := get("", "/api/public/status/g"); names != "bc" {
+		t.Fatalf("group order: %s", names)
 	}
 }

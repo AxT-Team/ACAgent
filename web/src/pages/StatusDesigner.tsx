@@ -4,6 +4,8 @@ import {
   Code,
   ExternalLink,
   Eye,
+  GripVertical,
+  Layers,
   LayoutTemplate,
   Monitor,
   Paintbrush,
@@ -15,7 +17,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { PublicStatus, StatusGroup, StatusSection, StatusTheme } from "../api/types";
 import { useConfirm } from "../components/feedback/Confirm";
@@ -24,7 +26,17 @@ import { Badge } from "../components/ui/Badge";
 import { Field, FieldBlock, Segmented } from "../components/ui/Field";
 import { Switch } from "../components/ui/Switch";
 import { useScrollLock } from "../hooks/useMediaQuery";
-import { defaultSections, presets, refreshLabel, resolveTheme, sectionMeta, themeExamples } from "../lib/statusTheme";
+import {
+  defaultSections,
+  orderServices,
+  presets,
+  refreshLabel,
+  resolveTheme,
+  sectionMeta,
+  serviceItems,
+  themeExamples,
+  type ServiceItem,
+} from "../lib/statusTheme";
 import { t } from "../i18n";
 
 export type DesignTarget = { kind: "group"; group: StatusGroup } | { kind: "default" };
@@ -105,7 +117,7 @@ export function StatusDesigner({
 
   // the preview cannot fetch a private group's data itself, so the console does
   useEffect(() => {
-    const path = group ? `/api/groups/${group.id}/status` : "/api/public/status";
+    const path = group ? `/api/groups/${group.id}/status` : "/api/status-theme/preview";
     const load = () =>
       api
         .get<PublicStatus>(path)
@@ -116,14 +128,20 @@ export function StatusDesigner({
     return () => window.clearInterval(timer);
   }, [group]);
 
+  const services = useMemo(
+    () => (data ? serviceItems(data, draft.service_order ?? []) : []),
+    [data, draft.service_order],
+  );
+  const previewData = useMemo(() => data && orderServices(data, services), [data, services]);
+
   const post = useCallback(() => {
     const win = frame.current?.contentWindow;
-    if (win && ready.current && data) {
+    if (win && ready.current && previewData) {
       // the sandboxed preview has an opaque origin, so "*" is the only target;
       // the message carries nothing secret
-      win.postMessage({ type: "acstatus:preview", data, theme: draft }, "*");
+      win.postMessage({ type: "acstatus:preview", data: previewData, theme: draft }, "*");
     }
-  }, [data, draft]);
+  }, [previewData, draft]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -270,7 +288,9 @@ export function StatusDesigner({
           {error && <div className="error-text">{error}</div>}
           {tab === "theme" && <ThemeTab draft={draft} set={set} />}
           {tab === "brand" && <BrandTab draft={draft} set={set} placeholder={name} onError={setError} />}
-          {tab === "layout" && <LayoutTab draft={draft} set={set} sections={resolved.sections} />}
+          {tab === "layout" && (
+            <LayoutTab draft={draft} set={set} sections={resolved.sections} services={services} grouped={!group} />
+          )}
           {tab === "code" && <CodeTab draft={draft} set={set} />}
         </aside>
         <div className="designer-stage">
@@ -566,7 +586,20 @@ function BrandTab({
   );
 }
 
-function LayoutTab({ draft, set, sections }: TabProps & { sections: StatusSection[] }) {
+function LayoutTab({
+  draft,
+  set,
+  sections,
+  services,
+  grouped,
+}: TabProps & { sections: StatusSection[]; services: ServiceItem[]; grouped: boolean }) {
+  const [dragging, setDragging] = useState<number | null>(null);
+  const moveService = (from: number, to: number) => {
+    const keys = services.map((s) => s.key);
+    const [key] = keys.splice(from, 1);
+    keys.splice(to, 0, key);
+    set({ service_order: keys });
+  };
   const order = [...sections, ...defaultSections.filter((s) => !sections.includes(s))];
   const move = (i: number, d: -1 | 1) => {
     const next = [...order];
@@ -635,6 +668,75 @@ function LayoutTab({ draft, set, sections }: TabProps & { sections: StatusSectio
             </div>
           ))}
         </div>
+      </FieldBlock>
+      <FieldBlock
+        label={t("服务顺序")}
+        hint={grouped ? t("拖动或用箭头调整服务的上下顺序，分组整体移动") : t("拖动或用箭头调整服务的上下顺序")}
+      >
+        {services.length === 0 ? (
+          <div className="muted small">{t("页面上还没有服务")}</div>
+        ) : (
+          <div className="section-order service-order">
+            {services.map((s, i) => (
+              <div
+                key={s.key}
+                className={`section-order-row service-order-row${dragging === i ? " dragging" : ""}`}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", s.key);
+                  setDragging(i);
+                }}
+                onDragEnter={() => {
+                  if (dragging !== null && dragging !== i) {
+                    moveService(dragging, i);
+                    setDragging(i);
+                  }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => e.preventDefault()}
+                onDragEnd={() => setDragging(null)}
+              >
+                <GripVertical size={14} className="drag-handle" />
+                {s.group && <Layers size={13} className="muted" />}
+                <span className="ellipsis" style={{ flex: 1, minWidth: 0 }}>
+                  {s.name}
+                </span>
+                {s.group && (
+                  <span className="muted small service-order-count">{t("{0} 项服务", s.monitors.length)}</span>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon btn-sm"
+                  data-tip={t("上移")}
+                  disabled={i === 0}
+                  onClick={() => moveService(i, i - 1)}
+                >
+                  <ChevronUp size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon btn-sm"
+                  data-tip={t("下移")}
+                  disabled={i === services.length - 1}
+                  onClick={() => moveService(i, i + 1)}
+                >
+                  <ChevronDown size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {(draft.service_order?.length ?? 0) > 0 && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm service-order-reset"
+            onClick={() => set({ service_order: [] })}
+          >
+            <RotateCcw size={13} />
+            {t("恢复默认顺序")}
+          </button>
+        )}
       </FieldBlock>
       <FieldBlock label={t("可用率天数")}>
         <Segmented
@@ -721,7 +823,10 @@ function CodeTab({ draft, set }: TabProps) {
       <div className="notice">
         <Code size={14} />
         <span>
-          {t("状态页由 acserver 在沙箱中提供：自定义 HTML 和 JavaScript 没有控制台的登录状态，读不到控制台的 Cookie 和本地存储，也无法调用管理 API，可以放心接入统计代码或做页面改造。{0}", import.meta.env.DEV ? t(" 当前是开发服务器，预览中不会运行 HTML 和 JavaScript。") : "")}
+          {t(
+            "状态页由 acserver 在沙箱中提供：自定义 HTML 和 JavaScript 没有控制台的登录状态，读不到控制台的 Cookie 和本地存储，也无法调用管理 API，可以放心接入统计代码或做页面改造。{0}",
+            import.meta.env.DEV ? t(" 当前是开发服务器，预览中不会运行 HTML 和 JavaScript。") : "",
+          )}
         </span>
       </div>
       <CodeField

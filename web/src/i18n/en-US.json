@@ -1125,5 +1125,12 @@
   "更新失败，上次更新于 {0}": "Update failed, last updated {0}",
   "最后更新于 {0}": "Last updated {0}",
   "自动刷新": "Auto refresh",
-  "访客打开的页面每隔多久拉取一次新数据": "How often an open page fetches new data"
+  "访客打开的页面每隔多久拉取一次新数据": "How often an open page fetches new data",
+  "服务顺序": "Service order",
+  "拖动或用箭头调整服务的上下顺序，分组整体移动": "Drag or use the arrows to order the services; a group moves as a whole",
+  "拖动或用箭头调整服务的上下顺序": "Drag or use the arrows to order the services",
+  "页面上还没有服务": "No services on this page yet",
+  "上移": "Move up",
+  "下移": "Move down",
+  "恢复默认顺序": "Reset to default order"
 }

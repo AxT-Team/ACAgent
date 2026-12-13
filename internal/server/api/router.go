@@ -148,6 +148,7 @@ func (s *Server) Handler() http.Handler {
 	route("GET /api/groups/{id}/status", s.groupPreview)
 	route("GET /api/groups/{id}/latency", s.groupLatency)
 	route("GET /api/status-theme", s.getStatusTheme)
+	route("GET /api/status-theme/preview", s.statusThemePreview)
 	route("PUT /api/status-theme", s.putStatusTheme)
 
 	route("GET /api/users", s.listUsers)

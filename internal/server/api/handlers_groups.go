@@ -196,7 +196,7 @@ func (s *Server) groupStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "status page not found")
 		return
 	}
-	s.writeGroupStatus(w, r, g)
+	s.writeGroupStatus(w, r, g, false)
 }
 
 // groupPreview is the status document of any group, public or not, for the
@@ -212,10 +212,10 @@ func (s *Server) groupPreview(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	s.writeGroupStatus(w, r, g)
+	s.writeGroupStatus(w, r, g, true)
 }
 
-func (s *Server) writeGroupStatus(w http.ResponseWriter, r *http.Request, g *store.StatusGroup) {
+func (s *Server) writeGroupStatus(w http.ResponseWriter, r *http.Request, g *store.StatusGroup, withIDs bool) {
 	all, err := s.store.ListAgents(r.Context())
 	if err != nil {
 		s.internalError(w, err)
@@ -239,7 +239,13 @@ func (s *Server) writeGroupStatus(w http.ResponseWriter, r *http.Request, g *sto
 	slices.SortStableFunc(views, func(a, b monitorView) int {
 		return slices.Index(g.Monitors, a.ID) - slices.Index(g.Monitors, b.ID)
 	})
-	payload, err := s.statusPayload(r, agents, views)
+	// the designer's preview applies the order being edited itself
+	if !withIDs {
+		slices.SortStableFunc(views, func(a, b monitorView) int {
+			return serviceRank(g.Theme.ServiceOrder, monitorKey(a.ID)) - serviceRank(g.Theme.ServiceOrder, monitorKey(b.ID))
+		})
+	}
+	payload, err := s.statusPayload(r, agents, views, withIDs)
 	if err != nil {
 		s.internalError(w, err)
 		return

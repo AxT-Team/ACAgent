@@ -26,7 +26,10 @@ function UptimeBars({ days, compact }: { days: DayUptime[]; compact?: boolean })
       {days.map((d) => {
         const r = d.total === 0 ? -1 : d.ok / d.total;
         const cls = r < 0 ? "none" : r < 0.95 ? "bad" : r < 0.995 ? "warn" : "";
-        const tip = r < 0 ? t("{0}\n无数据", shortDate(d.day)) : t("{0}\n{1} · {2} 次检查", shortDate(d.day), pctText(r), d.total);
+        const tip =
+          r < 0
+            ? t("{0}\n无数据", shortDate(d.day))
+            : t("{0}\n{1} · {2} 次检查", shortDate(d.day), pctText(r), d.total);
         return <span key={d.day} className={cls} data-tip={tip} />;
       })}
     </div>
@@ -35,22 +38,24 @@ function UptimeBars({ days, compact }: { days: DayUptime[]; compact?: boolean })
 
 type PublicMonitor = PublicStatus["monitors"][number];
 
-type ServiceBlock = { kind: "group"; name: string; monitors: PublicMonitor[] } | { kind: "monitor"; monitor: PublicMonitor };
+type ServiceBlock =
+  { kind: "group"; name: string; monitors: PublicMonitor[] } | { kind: "monitor"; monitor: PublicMonitor };
 
-// serviceBlocks lays out the services: on the default page, monitors that
-// belong to a public group are folded into that group, the rest stand alone.
+// serviceBlocks lays out the services in the order the server sent them: on
+// the default page, monitors that belong to a public group are folded into
+// that group, shown where its first monitor is; the rest stand alone.
 function serviceBlocks(s: PublicStatus): ServiceBlock[] {
-  const grouped = new Set<number>();
+  const groups = (s.service_groups ?? []).filter((g) => g.monitors.some((i) => s.monitors[i]));
+  const grouped = new Set(groups.flatMap((g) => g.monitors));
+  const shown = new Set<number>();
   const blocks: ServiceBlock[] = [];
-  for (const g of s.service_groups ?? []) {
-    const monitors = g.monitors.map((i) => s.monitors[i]).filter(Boolean);
-    if (monitors.length === 0) {
-      continue;
-    }
-    g.monitors.forEach((i) => grouped.add(i));
-    blocks.push({ kind: "group", name: g.name, monitors });
-  }
   s.monitors.forEach((m, i) => {
+    groups.forEach((g, gi) => {
+      if (!shown.has(gi) && g.monitors.includes(i)) {
+        shown.add(gi);
+        blocks.push({ kind: "group", name: g.name, monitors: g.monitors.map((j) => s.monitors[j]).filter(Boolean) });
+      }
+    });
     if (!grouped.has(i)) {
       blocks.push({ kind: "monitor", monitor: m });
     }
@@ -343,9 +348,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
         <div>
           <h2>{headline}</h2>
           <div className="meta">
-            <span>
-              {t("{0} 天可用率 {1}", n, pctText(ratio(days)))}
-            </span>
+            <span>{t("{0} 天可用率 {1}", n, pctText(ratio(days)))}</span>
             {s && <span>{t("更新于 {0}", clock(s.server_time))}</span>}
           </div>
         </div>
@@ -375,11 +378,7 @@ export function StatusPage({ slug: fixed }: { slug?: string }) {
             {t("服务")}
             <span className="muted">{s.monitors.length}</span>
           </div>
-          {days.length > 0 && (
-            <span className="mono muted small">
-              {t("{0} – 今天", shortDate(days[0].day))}
-            </span>
-          )}
+          {days.length > 0 && <span className="mono muted small">{t("{0} – 今天", shortDate(days[0].day))}</span>}
         </div>
         <div className="svc-list">
           {serviceBlocks(s).map((b) =>

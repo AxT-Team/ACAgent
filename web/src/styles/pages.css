@@ -2700,6 +2700,30 @@ a.sv-row:hover {
   color: var(--muted);
 }
 
+.service-order {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.service-order-row {
+  cursor: grab;
+  background: var(--surface);
+}
+
+.service-order-row.dragging {
+  opacity: 0.5;
+}
+
+.service-order-row .drag-handle {
+  flex: none;
+  color: var(--faint);
+}
+
+.service-order-reset {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
 .code-input {
   min-height: 96px;
   font-family: var(--mono);
@@ -4780,4 +4804,9 @@ a.sv-row:hover {
   height: auto;
   padding: 7px 11px;
   resize: vertical;
+}
+
+.service-order-count {
+  flex: none;
+  white-space: nowrap;
 }

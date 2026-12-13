@@ -5,6 +5,7 @@ import pluginUICss from "../../../internal/server/api/plugin-ui.css?raw";
 import { ApiError } from "../api/client";
 import { regionCode } from "../components/ui/Flag";
 import { lang } from "../i18n";
+import { orderServices, serviceItems } from "../lib/statusTheme";
 import { NOT_HANDLED, deepCounts, deepRoute } from "./deep";
 import { toEnglish } from "./en";
 import { channelKinds, getDefaultTheme, groupThemes, setDefaultTheme } from "./extras";
@@ -893,6 +894,27 @@ function overview(): Overview {
   };
 }
 
+// orderedStatus lays out a status document in a page's service order, like
+// the server; only console previews keep the ids.
+function orderedStatus(doc: PublicStatus, order: string[] | null | undefined, withIds: boolean): PublicStatus {
+  const out = orderServices(doc, serviceItems(doc, order ?? []));
+  if (!withIds) {
+    out.monitors = out.monitors.map((x) => ({ ...x, id: undefined }));
+    out.service_groups = out.service_groups?.map((g) => ({ ...g, id: undefined }));
+  }
+  return out;
+}
+
+function defaultStatus(withIds: boolean): PublicStatus {
+  const doc = publicStatus();
+  const ids = monitors.filter((x) => x.monitor.public).map((x) => x.monitor.id);
+  doc.service_groups = groups
+    .filter((g) => g.public)
+    .map((g) => ({ id: g.id, name: g.name, monitors: g.monitors.map((id) => ids.indexOf(id)).filter((i) => i >= 0) }))
+    .filter((g) => g.monitors.length > 0);
+  return orderedStatus(doc, withIds ? [] : getDefaultTheme().service_order, withIds);
+}
+
 function publicStatus(group?: StatusGroup): PublicStatus {
   const pub = group
     ? group.monitors.flatMap((id) => monitors.filter((x) => x.monitor.id === id))
@@ -919,6 +941,7 @@ function publicStatus(group?: StatusGroup): PublicStatus {
       };
     }),
     monitors: pub.map(({ monitor: m, days }) => ({
+      id: m.id,
       name: m.name,
       type: m.type,
       state: m.status.state,
@@ -1411,8 +1434,9 @@ function route(method: string, path: string, body: unknown): unknown {
   if ((r = m(/^\/api\/groups\/(\d+)\/status$/))) {
     const g = groups.find((x) => x.id === Number(r![1]));
     if (!g) throw new ApiError(404, "not found");
-    return publicStatus(g);
+    return orderedStatus(publicStatus(g), [], true);
   }
+  if (p === "/api/status-theme/preview") return defaultStatus(true);
   if (p === "/api/auth/logout") return undefined;
   if (p === "/api/overview") return overview();
   if (p === "/api/about") {
@@ -1446,19 +1470,11 @@ function route(method: string, path: string, body: unknown): unknown {
     mockDb.stats.last_compact = Date.now();
     return { before, after: mockDb.stats.size };
   }
-  if (p === "/api/public/status") {
-    const doc = publicStatus();
-    const ids = monitors.filter((x) => x.monitor.public).map((x) => x.monitor.id);
-    doc.service_groups = groups
-      .filter((g) => g.public)
-      .map((g) => ({ name: g.name, monitors: g.monitors.map((id) => ids.indexOf(id)).filter((i) => i >= 0) }))
-      .filter((g) => g.monitors.length > 0);
-    return doc;
-  }
+  if (p === "/api/public/status") return defaultStatus(false);
   if ((r = m(/^\/api\/public\/status\/([^/]+)$/))) {
     const g = groups.find((x) => x.slug === r![1] && x.public);
     if (!g) throw new ApiError(404, "status page not found");
-    return publicStatus(g);
+    return orderedStatus(publicStatus(g), g.theme?.service_order, false);
   }
   if (p === "/api/auth/password") {
     const b = body as { current: string; password: string };

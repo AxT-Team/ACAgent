@@ -2,6 +2,8 @@ package api
 
 import (
 	"net/http"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/AxT-Team/ACAgent/internal/server/files"
@@ -102,6 +104,7 @@ type publicAgent struct {
 }
 
 type publicMonitor struct {
+	ID        int64             `json:"id,omitempty"` // console previews only
 	Name      string            `json:"name"`
 	Type      string            `json:"type"`
 	State     string            `json:"state"`
@@ -115,6 +118,17 @@ const statusDays = 90
 // publicStatus exposes a redacted view of hosts and monitors flagged public:
 // no IPs, endpoints or targets.
 func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
+	s.writePublicStatus(w, r, false)
+}
+
+// statusThemePreview is the default status page for the designer in the
+// console: services in their usual order, with the ids the designer needs to
+// apply the order being edited.
+func (s *Server) statusThemePreview(w http.ResponseWriter, r *http.Request) {
+	s.writePublicStatus(w, r, true)
+}
+
+func (s *Server) writePublicStatus(w http.ResponseWriter, r *http.Request, withIDs bool) {
 	all, err := s.store.ListAgents(r.Context())
 	if err != nil {
 		s.internalError(w, err)
@@ -131,59 +145,118 @@ func (s *Server) publicStatus(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	payload, err := s.statusPayload(r, agents, views)
+	groups, err := s.store.ListGroups(r.Context())
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
-	payload["theme"] = s.defaultTheme(r)
-	sections, err := s.publicSections(r, views)
+	theme := s.defaultTheme(r)
+	order := theme.ServiceOrder
+	if withIDs {
+		order = nil
+	}
+	views, sections := layoutServices(views, groups, order)
+	payload, err := s.statusPayload(r, agents, views, withIDs)
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
+	if !withIDs {
+		for i := range sections {
+			sections[i].ID = 0
+		}
+	}
+	payload["theme"] = theme
 	payload["service_groups"] = sections
 	writeJSON(w, http.StatusOK, payload)
 }
 
 type serviceGroup struct {
+	ID       int64  `json:"id,omitempty"` // console previews only
 	Name     string `json:"name"`
 	Monitors []int  `json:"monitors"` // positions in the payload's monitors
 }
 
-// publicSections folds the default page's monitors into the public groups
-// they belong to. It only references monitors already on the page, so it
-// reveals nothing beyond which public page lists them.
-func (s *Server) publicSections(r *http.Request, views []monitorView) ([]serviceGroup, error) {
-	groups, err := s.store.ListGroups(r.Context())
-	if err != nil {
-		return nil, err
+// serviceRank is where key sits in a status page's service order; services
+// not in it come after, in their usual order.
+func serviceRank(order []string, key string) int {
+	if i := slices.Index(order, key); i >= 0 {
+		return i
 	}
-	pos := make(map[int64]int, len(views))
-	for i, v := range views {
-		pos[v.ID] = i
+	return len(order)
+}
+
+func monitorKey(id int64) string { return "m:" + strconv.FormatInt(id, 10) }
+
+// layoutServices lays out the default page: monitors that belong to a public
+// group are folded into it, the rest stand alone, and these blocks follow the
+// page's service order. Each group's monitors are placed together, so the
+// page shows a group where its first monitor is. Groups only reference
+// monitors already on the page, so they reveal nothing beyond which public
+// page lists them.
+func layoutServices(views []monitorView, groups []*store.StatusGroup, order []string) ([]monitorView, []serviceGroup) {
+	type block struct {
+		key     string
+		group   *store.StatusGroup
+		members []monitorView
 	}
-	out := []serviceGroup{}
+	byID := make(map[int64]monitorView, len(views))
+	for _, v := range views {
+		byID[v.ID] = v
+	}
+	blocks := []block{}
+	grouped := map[int64]bool{}
 	for _, g := range groups {
 		if !g.Public {
 			continue
 		}
-		sg := serviceGroup{Name: g.Name, Monitors: []int{}}
+		b := block{key: "g:" + strconv.FormatInt(g.ID, 10), group: g}
 		for _, id := range g.Monitors {
-			if i, ok := pos[id]; ok {
-				sg.Monitors = append(sg.Monitors, i)
+			if v, ok := byID[id]; ok {
+				b.members = append(b.members, v)
+				grouped[id] = true
 			}
 		}
-		if len(sg.Monitors) > 0 {
-			out = append(out, sg)
+		if len(b.members) > 0 {
+			blocks = append(blocks, b)
 		}
 	}
-	return out, nil
+	for _, v := range views {
+		if !grouped[v.ID] {
+			blocks = append(blocks, block{key: monitorKey(v.ID), members: []monitorView{v}})
+		}
+	}
+	slices.SortStableFunc(blocks, func(a, b block) int {
+		return serviceRank(order, a.key) - serviceRank(order, b.key)
+	})
+
+	out := make([]monitorView, 0, len(views))
+	pos := make(map[int64]int, len(views))
+	for _, b := range blocks {
+		for _, v := range b.members {
+			if _, ok := pos[v.ID]; !ok {
+				pos[v.ID] = len(out)
+				out = append(out, v)
+			}
+		}
+	}
+	sections := []serviceGroup{}
+	for _, b := range blocks {
+		if b.group == nil {
+			continue
+		}
+		sg := serviceGroup{ID: b.group.ID, Name: b.group.Name, Monitors: []int{}}
+		for _, v := range b.members {
+			sg.Monitors = append(sg.Monitors, pos[v.ID])
+		}
+		sections = append(sections, sg)
+	}
+	return out, sections
 }
 
 // statusPayload renders the redacted status document for the given hosts
 // and monitors, in the order given.
-func (s *Server) statusPayload(r *http.Request, agents []*store.Agent, views []monitorView) (map[string]any, error) {
+func (s *Server) statusPayload(r *http.Request, agents []*store.Agent, views []monitorView, withIDs bool) (map[string]any, error) {
 	outAgents := []publicAgent{}
 	for _, a := range agents {
 		st, _ := s.hub.State(a.ID)
@@ -201,6 +274,9 @@ func (s *Server) statusPayload(r *http.Request, agents []*store.Agent, views []m
 	overall := make([]store.DayUptime, statusDays)
 	for _, v := range views {
 		p := publicMonitor{Name: v.Name, Type: v.Type, State: v.Status.State, Uptime24h: v.Uptime24h, Recent: []bool{}}
+		if withIDs {
+			p.ID = v.ID
+		}
 		for _, res := range v.Recent {
 			p.Recent = append(p.Recent, res.OK)
 		}

@@ -18,10 +18,11 @@ import (
 const statusThemeKey = "status_theme"
 
 const (
-	maxThemeCode  = 64 << 10  // custom CSS and JavaScript
-	maxThemeHTML  = 16 << 10  // header and footer HTML
-	maxThemeImage = 256 << 10 // logo and favicon, data: URLs included
-	maxThemeLinks = 8
+	maxThemeCode    = 64 << 10 // custom CSS and JavaScript
+	maxServiceOrder = 1000
+	maxThemeHTML    = 16 << 10  // header and footer HTML
+	maxThemeImage   = 256 << 10 // logo and favicon, data: URLs included
+	maxThemeLinks   = 8
 )
 
 var (
@@ -39,6 +40,7 @@ var (
 		{"公告样式", func(t *store.StatusTheme) *string { return &t.AnnouncementTone }, []string{"", "info", "success", "warning", "danger"}},
 		{"节点样式", func(t *store.StatusTheme) *string { return &t.NodeStyle }, []string{"", "detail", "compact"}},
 	}
+	serviceKey     = regexp.MustCompile(`^[gm]:[1-9][0-9]{0,17}$`)
 	statusSections = []string{"summary", "uptime", "services", "nodes"}
 	accentPattern  = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 	imageDataURL   = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$`)
@@ -112,6 +114,19 @@ func normalizeTheme(t *store.StatusTheme) error {
 	if !slices.Contains([]int{0, 10, 15, 30, 60, 300}, t.RefreshS) {
 		return errors.New("刷新间隔为 10、15、30、60 或 300 秒")
 	}
+	if len(t.ServiceOrder) > maxServiceOrder {
+		return fmt.Errorf("服务顺序最多 %d 项", maxServiceOrder)
+	}
+	order := []string{}
+	for _, k := range t.ServiceOrder {
+		if !serviceKey.MatchString(k) {
+			return fmt.Errorf("未知的服务 %q", k)
+		}
+		if !slices.Contains(order, k) {
+			order = append(order, k)
+		}
+	}
+	t.ServiceOrder = order
 
 	for _, c := range []struct {
 		label string

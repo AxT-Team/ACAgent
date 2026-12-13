@@ -51,6 +51,9 @@ type StatusTheme struct {
 	UptimeDays       int      `json:"uptime_days"`
 	NodeStyle        string   `json:"node_style"`
 	RefreshS         int      `json:"refresh_s"`
+	// ServiceOrder places the services, as "g:<group id>" or "m:<monitor id>";
+	// the rest follow in their usual order.
+	ServiceOrder []string `json:"service_order"`
 
 	CSS        string `json:"css"`
 	HeaderHTML string `json:"header_html"`

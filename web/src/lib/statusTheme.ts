@@ -1,4 +1,4 @@
-import type { StatusSection, StatusTheme } from "../api/types";
+import type { PublicStatus, StatusSection, StatusTheme } from "../api/types";
 import { t } from "../i18n";
 
 type Vars = Record<string, string>;
@@ -166,6 +166,58 @@ export interface ResolvedTheme {
   refreshS: number;
 }
 
+export type ServiceItem = { key: string; name: string; group: boolean; monitors: number[] };
+
+// serviceItems lists the blocks of a status page's services section, groups
+// and standalone monitors, in the given order; the rest follow in their usual
+// order. It needs the ids of a console preview.
+export function serviceItems(data: PublicStatus, order: string[]): ServiceItem[] {
+  const items: ServiceItem[] = [];
+  const grouped = new Set<number>();
+  for (const g of data.service_groups ?? []) {
+    if (g.id !== undefined) {
+      items.push({ key: `g:${g.id}`, name: g.name, group: true, monitors: g.monitors });
+      g.monitors.forEach((i) => grouped.add(i));
+    }
+  }
+  data.monitors.forEach((m, i) => {
+    if (!grouped.has(i) && m.id !== undefined) {
+      items.push({ key: `m:${m.id}`, name: m.name, group: false, monitors: [i] });
+    }
+  });
+  const rank = (key: string) => {
+    const i = order.indexOf(key);
+    return i < 0 ? order.length : i;
+  };
+  return items.sort((a, b) => rank(a.key) - rank(b.key));
+}
+
+// orderServices rearranges a status document into the order of items, the way
+// the server lays out a saved page: each group's monitors sit together.
+export function orderServices(data: PublicStatus, items: ServiceItem[]): PublicStatus {
+  const pos = new Map<number, number>();
+  const monitors: PublicStatus["monitors"] = [];
+  const place = (i: number) => {
+    if (!pos.has(i) && data.monitors[i]) {
+      pos.set(i, monitors.length);
+      monitors.push(data.monitors[i]);
+    }
+  };
+  items.forEach((it) => it.monitors.forEach(place));
+  data.monitors.forEach((_, i) => place(i));
+  const groups = data.service_groups ?? [];
+  const ordered = [
+    ...items.flatMap((it) => groups.filter((g) => it.group && `g:${g.id}` === it.key)),
+    ...groups.filter((g) => g.id === undefined),
+  ];
+  return {
+    ...data,
+    monitors,
+    service_groups:
+      data.service_groups && ordered.map((g) => ({ ...g, monitors: g.monitors.map((i) => pos.get(i) ?? i) })),
+  };
+}
+
 export function refreshLabel(seconds: number): string {
   return seconds % 60 === 0 ? t("{0} 分钟", seconds / 60) : t("{0} 秒", seconds);
 }
@@ -224,7 +276,13 @@ export function safeHref(url: string): string | undefined {
 }
 
 export const themeExamples = {
-  css: t("/* 卡片毛玻璃效果 */\n.sp-hero,\n.sp-service,\n.sp-node {\n  backdrop-filter: blur(8px);\n}\n\n/* 标题使用强调色渐变 */\n.sp-title {\n  background: linear-gradient(90deg, var(--accent), var(--text));\n  -webkit-background-clip: text;\n  color: transparent;\n}"),
-  js: t("// 在页头显示访客本地时间，并在每次刷新后更新故障数量\nconst clock = document.createElement(\"span\");\nclock.className = \"sp-clock\";\ndocument.querySelector(\".sp-links\")?.prepend(clock);\nsetInterval(() => (clock.textContent = new Date().toLocaleTimeString()), 1000);\n\nwindow.addEventListener(\"acstatus:update\", (e) => {\n  const down = e.detail.monitors.filter((m) => m.state === \"down\").length;\n  document.title = (down ? \"(\" + down + \") \" : \"\") + document.title.replace(/^\\(\\d+\\) /, \"\");\n});"),
-  header: t("<div style=\"text-align:center;padding:10px;font-size:13px\">\n  订阅故障通知：<a href=\"mailto:ops@example.com\">ops@example.com</a>\n</div>"),
+  css: t(
+    "/* 卡片毛玻璃效果 */\n.sp-hero,\n.sp-service,\n.sp-node {\n  backdrop-filter: blur(8px);\n}\n\n/* 标题使用强调色渐变 */\n.sp-title {\n  background: linear-gradient(90deg, var(--accent), var(--text));\n  -webkit-background-clip: text;\n  color: transparent;\n}",
+  ),
+  js: t(
+    '// 在页头显示访客本地时间，并在每次刷新后更新故障数量\nconst clock = document.createElement("span");\nclock.className = "sp-clock";\ndocument.querySelector(".sp-links")?.prepend(clock);\nsetInterval(() => (clock.textContent = new Date().toLocaleTimeString()), 1000);\n\nwindow.addEventListener("acstatus:update", (e) => {\n  const down = e.detail.monitors.filter((m) => m.state === "down").length;\n  document.title = (down ? "(" + down + ") " : "") + document.title.replace(/^\\(\\d+\\) /, "");\n});',
+  ),
+  header: t(
+    '<div style="text-align:center;padding:10px;font-size:13px">\n  订阅故障通知：<a href="mailto:ops@example.com">ops@example.com</a>\n</div>',
+  ),
 };
