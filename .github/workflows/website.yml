@@ -1,0 +1,28 @@
+name: website
+
+on:
+  pull_request:
+    paths: ['website/**', 'docs/assets/**', 'web/public/favicon.svg', '.github/workflows/website.yml']
+  push:
+    branches: [main]
+    paths: ['website/**', 'docs/assets/**', 'web/public/favicon.svg', '.github/workflows/website.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and check
+        run: node --test website/test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acagent-website
+          path: website/dist
+          if-no-files-found: error
