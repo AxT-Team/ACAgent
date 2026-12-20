@@ -151,7 +151,7 @@ docker exec acserver acserver passwd admin   # 随时生成并打印新的随机
 Linux（systemd、OpenRC）和 macOS 上用安装脚本注册服务，首次安装会打印 admin 密码：
 
 ```bash
-curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s -- server \
+curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh | sudo sh -s -- server \
   --public-url https://probe.example.com
 ```
 
@@ -177,6 +177,12 @@ curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- \
 ```bash
 curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- upgrade
 curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- uninstall          # 加 --purge 删除配置和数据
+```
+
+没有面板或面板已删除时，直接用仓库里的脚本，不带参数运行会显示菜单：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
 ```
 
 主机详情页的 **更新与卸载** 按钮会按主机的系统给出这些命令。各平台（含 Docker、FreeBSD）的完整说明见

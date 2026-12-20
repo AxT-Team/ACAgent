@@ -59,6 +59,21 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  install-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Lint scripts
+        run: |
+          shellcheck install.sh scripts/test-install.sh
+          sh -n install.sh
+          pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$e); if ($e) { $e; exit 1 }'
+      - name: Install, upgrade and uninstall
+        run: RELEASE=1 scripts/test-install.sh
+
   release:
     if: github.event_name == 'workflow_dispatch' && inputs.full
     needs: check

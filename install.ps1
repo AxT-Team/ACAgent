@@ -1,6 +1,8 @@
-# Installs, upgrades and uninstalls acagent on Windows. Served by acserver
-# at /install.ps1 and attached to every GitHub release; the Linux and macOS
-# counterpart is install.sh with the same actions.
+# Installs, upgrades and uninstalls acagent on Windows. This file at the root
+# of the repository is the only copy: acserver serves it at /install.ps1 and
+# every GitHub release carries it. The Linux and macOS counterpart is
+# install.sh with the same actions; both keep their options and the release
+# file names they use stable, so old copies keep working with new releases.
 # Run in PowerShell as Administrator:
 #   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Endpoint wss://host/agent/ws -Token TOKEN
 #     [-Selection auto|ordered] [-Interval SECONDS] [-NoProbes] [-Download URL] [-Version vX.Y.Z]
@@ -64,7 +66,7 @@ function Set-MachinePath([bool]$add) {
 
 $repo = "https://github.com/AxT-Team/ACAgent"
 $docs = "$repo/blob/main/docs/DEPLOY.md"
-$script = "& ([scriptblock]::Create((irm $repo/releases/latest/download/install.ps1)))"
+$script = "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.ps1)))"
 if (-not $Download) {
 	$Download = if ($Version) { "$repo/releases/download/$Version" } else { "$repo/releases/latest/download" }
 }

@@ -16,7 +16,7 @@ if [ ! -f web/dist/index.html ]; then
 	exit 1
 fi
 
-cp web/public/install.sh web/public/install.ps1 "$OUT/"
+cp install.sh install.ps1 "$OUT/"
 
 sum() { (cd "$(dirname "$1")" && sha256sum "$(basename "$1")" >"$(basename "$1").sha256"); }
 

@@ -1,16 +1,25 @@
 #!/bin/sh
 # Installs, upgrades and uninstalls acagent and acserver on Linux (systemd
-# or OpenRC) and macOS (launchd). Served by acserver at /install.sh and
-# attached to every GitHub release; both copies are the same script.
+# or OpenRC) and macOS (launchd). This file at the root of the repository is
+# the only copy: acserver serves it at /install.sh and every GitHub release
+# carries it, so any of these works:
+#   curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
+#   curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- upgrade
 #
+# Run without arguments in a terminal for a menu, or pass:
 #   install.sh [agent|server] [install|upgrade|uninstall] [options]
 #
 # The target defaults to agent and the action to install, so the command the
 # panel generates only carries install options:
 #   curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- --endpoint wss://probe.example.com/agent/ws --token TOKEN
-#   curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- upgrade
 #   curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- uninstall --purge
-#   curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s -- server
+#   curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh | sudo sh -s -- server
+#
+# Compatibility: the actions, options and paths below, the release file names
+# (acagent-<os>-<arch>, <name>_<version>_<os>_<arch>.tar.gz, SHA256SUMS) and
+# the binaries' -version / -config flags are a fixed contract. Options are
+# only ever added, so an old copy of this script keeps working with new
+# releases and this script still installs older releases (--version).
 #
 # Common options:
 #   --version vX.Y.Z    install or upgrade to this release instead of the latest
@@ -44,6 +53,7 @@
 set -eu
 
 REPO=https://github.com/AxT-Team/ACAgent
+SCRIPT=https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh
 DOCS=$REPO/blob/main/docs/DEPLOY.md
 
 TARGET=agent
@@ -70,11 +80,23 @@ die() {
 	exit 1
 }
 
+add_endpoint() {
+	case "$1" in
+		ws://?* | wss://?*) ;;
+		*) die "--endpoint: $1 is not a ws:// or wss:// URL" ;;
+	esac
+	case "$1" in
+		*[[:space:]\'\"\\]*) die "--endpoint: $1 contains unsupported characters" ;;
+	esac
+	ENDPOINTS="$ENDPOINTS $1"
+}
+
 # value fails unless the option in $1 is followed by a value
 value() {
 	[ $# -ge 2 ] || die "$1 needs a value"
 }
 
+ARGC=$#
 while [ $# -gt 0 ]; do
 	case "$1" in
 		agent | server) TARGET=$1 ;;
@@ -99,16 +121,7 @@ while [ $# -gt 0 ]; do
 			case "$1" in
 				--version) VERSION=$2 ;;
 				--download) DOWNLOAD=${2%/} ;;
-				--endpoint)
-					case "$2" in
-						ws://?* | wss://?*) ;;
-						*) die "--endpoint: $2 is not a ws:// or wss:// URL" ;;
-					esac
-					case "$2" in
-						*[[:space:]\'\"\\]*) die "--endpoint: $2 contains unsupported characters" ;;
-					esac
-					ENDPOINTS="$ENDPOINTS $2"
-					;;
+				--endpoint) add_endpoint "$2" ;;
 				--token) TOKEN=$2 ;;
 				--selection) SELECTION=$2 ;;
 				--interval) INTERVAL=$2 ;;
@@ -135,16 +148,19 @@ case "$DOWNLOAD" in
 	*) die "--download must be an http:// or https:// URL" ;;
 esac
 
-NAME=ac$TARGET
-BIN=/usr/local/bin/$NAME
-ETC=/etc/$NAME
-CONFIG=$ETC/config.yaml
-DATA=/var/lib/$NAME
-LOG=/var/log/$NAME.log
-UNIT=/etc/systemd/system/$NAME.service
-RC=/etc/init.d/$NAME
-LABEL=com.axt-team.$NAME
-PLIST=/Library/LaunchDaemons/$LABEL.plist
+set_names() {
+	NAME=ac$TARGET
+	BIN=/usr/local/bin/$NAME
+	ETC=/etc/$NAME
+	CONFIG=$ETC/config.yaml
+	DATA=/var/lib/$NAME
+	LOG=/var/log/$NAME.log
+	UNIT=/etc/systemd/system/$NAME.service
+	RC=/etc/init.d/$NAME
+	LABEL=com.axt-team.$NAME
+	PLIST=/Library/LaunchDaemons/$LABEL.plist
+}
+set_names
 
 [ "$(id -u)" = 0 ] || die "run as root, e.g. curl -fsSL .../install.sh | sudo sh -s -- ..."
 
@@ -195,6 +211,36 @@ installed_version() {
 	"$BIN" -version 2>/dev/null || echo unknown
 }
 
+# fetch_archive puts $NAME from the release archive listed in SHA256SUMS
+# into $tmp, for releases that have no bare binary of it (acserver before
+# v1.0.4).
+fetch_archive() {
+	fetch "$1/SHA256SUMS" "$tmp.sums" 2>/dev/null || {
+		rm -f "$tmp.sums"
+		return 1
+	}
+	line=$(grep " ${NAME}_[^ ]*_${OS}_${ARCH}\.tar\.gz\$" "$tmp.sums" | head -n 1 || true)
+	rm -f "$tmp.sums"
+	[ -n "$line" ] || return 1
+	sum=${line%% *}
+	archive=${line##* }
+	echo "downloading $1/$archive"
+	fetch "$1/$archive" "$tmp.tgz" || {
+		rm -f "$tmp.tgz"
+		return 1
+	}
+	if [ "$(sha256 "$tmp.tgz")" != "$sum" ]; then
+		rm -f "$tmp" "$tmp.tgz"
+		die "checksum mismatch for $archive"
+	fi
+	mkdir "$tmp.d"
+	tar -xzf "$tmp.tgz" -C "$tmp.d"
+	found=$(find "$tmp.d" -type f -name "$NAME" | head -n 1)
+	[ -n "$found" ] && cp "$found" "$tmp"
+	rm -rf "$tmp.tgz" "$tmp.d"
+	[ -n "$found" ]
+}
+
 # install_binary downloads $NAME for this platform, checks it and puts it in
 # place; the running service keeps the old file until it restarts.
 install_binary() {
@@ -209,11 +255,12 @@ install_binary() {
 	file=$NAME-$OS-$ARCH
 	tmp=$(mktemp "${TMPDIR:-/tmp}/$NAME.XXXXXX")
 	echo "downloading $base/$file"
-	if ! fetch "$base/$file" "$tmp"; then
-		rm -f "$tmp"
-		die "download failed: $base/$file"
-	fi
-	if fetch "$base/$file.sha256" "$tmp.sha256" 2>/dev/null; then
+	if ! fetch "$base/$file" "$tmp" 2>/dev/null; then
+		if ! fetch_archive "$base"; then
+			rm -f "$tmp"
+			die "download failed: $base/$file"
+		fi
+	elif fetch "$base/$file.sha256" "$tmp.sha256" 2>/dev/null; then
 		if [ "$(cut -d' ' -f1 <"$tmp.sha256")" != "$(sha256 "$tmp")" ]; then
 			rm -f "$tmp" "$tmp.sha256"
 			die "checksum mismatch for $file"
@@ -458,7 +505,7 @@ log_hint() {
 script_cmd() {
 	t=""
 	[ "$TARGET" = server ] && t="server "
-	echo "curl -fsSL $REPO/releases/latest/download/install.sh | sudo sh -s -- $t$1"
+	echo "curl -fsSL $SCRIPT | sudo sh -s -- $t$1"
 }
 
 # keep prints a top-level section of the existing agent config, if any
@@ -726,6 +773,73 @@ do_uninstall() {
 		echo "$NAME removed; kept $ETC and $DATA, add --purge to delete them too"
 	fi
 }
+
+# ask PROMPT reads an answer from the terminal into REPLY.
+ask() {
+	printf '%s' "$1" >/dev/tty
+	IFS= read -r REPLY </dev/tty || REPLY=""
+}
+
+installed_as() {
+	if [ -x "/usr/local/bin/$1" ]; then
+		"/usr/local/bin/$1" -version 2>/dev/null || echo installed
+	else
+		echo "not installed / 未安装"
+	fi
+}
+
+# menu picks the target and action when the script runs without arguments.
+menu() {
+	cat >/dev/tty <<MENU
+
+  ACAgent  $DOCS
+  agent:  $(installed_as acagent)
+  server: $(installed_as acserver)
+
+  1) Install agent     安装 Agent       4) Install server    安装 Server
+  2) Upgrade agent     升级 Agent       5) Upgrade server    升级 Server
+  3) Uninstall agent   卸载 Agent       6) Uninstall server  卸载 Server
+  0) Exit              退出
+
+MENU
+	ask "  [0-6]: "
+	case "$REPLY" in
+		1 | 2 | 3) TARGET=agent ;;
+		4 | 5 | 6) TARGET=server ;;
+		0 | "") exit 0 ;;
+		*) die "unknown choice: $REPLY" ;;
+	esac
+	case "$REPLY" in
+		1 | 4) ACTION=install ;;
+		2 | 5) ACTION=upgrade ;;
+		*) ACTION=uninstall ;;
+	esac
+	set_names
+	case "$TARGET $ACTION" in
+		"agent install")
+			ask "  endpoint (wss://panel.example.com/agent/ws): "
+			[ -z "$REPLY" ] || add_endpoint "$REPLY"
+			ask "  token: "
+			TOKEN=$REPLY
+			;;
+		"server install")
+			if [ ! -f "$CONFIG" ]; then
+				ask "  listen address [:8080]: "
+				LISTEN=$REPLY
+				ask "  panel URL, optional (https://panel.example.com): "
+				PUBLIC_URL=${REPLY%/}
+			fi
+			;;
+		*uninstall)
+			ask "  also delete $ETC and $DATA? / 同时删除配置和数据？[y/N]: "
+			case "$REPLY" in y | Y | yes | YES) PURGE=1 ;; esac
+			;;
+	esac
+}
+
+if [ "$ARGC" = 0 ] && { : </dev/tty; } 2>/dev/null; then
+	menu
+fi
 
 case "$ACTION" in
 	install) do_install ;;

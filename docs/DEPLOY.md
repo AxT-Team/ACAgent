@@ -32,8 +32,23 @@
 ## 安装、更新与卸载
 
 Agent 和 Server 用同一个脚本安装、更新和卸载：Linux 和 macOS 是 `install.sh`，Windows 是 `install.ps1`。
-脚本在每个 Release 里都有，acserver 也在 `/install.sh`、`/install.ps1` 提供同一份，所以 Server 删掉之后
-仍然可以从 GitHub 下载脚本来卸载 Agent。
+两个脚本只有一份，放在仓库根目录；每个 Release 都附带它们，acserver 也在 `/install.sh`、`/install.ps1` 提供
+同一份。没有面板、或者面板已经删掉时，直接用仓库里的脚本：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
+```
+
+不带参数在终端里运行会显示菜单，可以选择安装、升级或卸载 Agent 和 Server，并显示两者当前的版本：
+
+```text
+  1) Install agent     安装 Agent       4) Install server    安装 Server
+  2) Upgrade agent     升级 Agent       5) Upgrade server    升级 Server
+  3) Uninstall agent   卸载 Agent       6) Uninstall server  卸载 Server
+  0) Exit              退出
+```
+
+脚本化或批量操作时带参数运行：
 
 ```text
 install.sh [agent|server] [install|upgrade|uninstall] [参数]
@@ -45,8 +60,15 @@ install.sh [agent|server] [install|upgrade|uninstall] [参数]
 - `uninstall`：停止并删除服务和二进制，**保留**配置和数据；加 `--purge` 才一并删除。
 - 服务管理：Linux 自动识别 systemd 或 OpenRC（Alpine），macOS 用 launchd。
 
-下面的 `<脚本>` 指 `curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s --`，
-也可以把地址换成自己的面板，如 `https://probe.example.com/install.sh`。
+下面的 `<脚本>` 指 `curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh | sudo sh -s --`。
+访问不了 GitHub 时，把地址换成自己的面板（如 `https://probe.example.com/install.sh`）或 Release 里的
+`install.sh`，再用 `--download` 指向存放二进制的镜像目录。
+
+**兼容性**：动作、参数、安装路径、Release 文件名（`acagent-<系统>-<架构>`、`<程序>_<版本>_<系统>_<架构>.tar.gz`、
+`SHA256SUMS`）和程序的 `-version`、`-config` 参数都是固定约定，以后只增不改。所以旧面板提供的旧脚本也能装新版本，
+新脚本用 `--version` 也能装旧版本：Release 里没有单独二进制时，脚本按 `SHA256SUMS` 找到压缩包，校验后从中取出。
+每次提交，CI 都会在 systemd 上用本仓库的脚本跑一遍安装、升级、卸载，并安装一次最新的 Release，
+对应 [`scripts/test-install.sh`](../scripts/test-install.sh)。
 
 | 对象 | 安装 | 更新 | 卸载（加 `--purge` 删除配置和数据） |
 | --- | --- | --- | --- |
@@ -57,7 +79,7 @@ install.sh [agent|server] [install|upgrade|uninstall] [参数]
 | FreeBSD | 见 [手动安装](#手动安装) | 替换二进制后重启服务 | 见 [手动安装](#手动安装) |
 
 `<ps1>` 指在以管理员身份打开的 PowerShell 中执行
-`& ([scriptblock]::Create((irm https://github.com/AxT-Team/ACAgent/releases/latest/download/install.ps1)))`。
+`& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.ps1)))`。
 主机详情页的 **更新与卸载** 按钮会按主机的系统给出这些命令。在面板里删除主机不会卸载主机上的 Agent。
 
 | | Linux | macOS | Windows |
@@ -130,7 +152,7 @@ docker compose up -d
 ### 单文件（脚本）
 
 ```bash
-curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s -- server \
+curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh | sudo sh -s -- server \
   --public-url https://probe.example.com
 ```
 

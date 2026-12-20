@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	acagent "github.com/AxT-Team/ACAgent"
 	"github.com/AxT-Team/ACAgent/internal/server/auth"
 	"github.com/AxT-Team/ACAgent/internal/server/config"
 	"github.com/AxT-Team/ACAgent/internal/server/files"
@@ -168,6 +169,8 @@ func (s *Server) Handler() http.Handler {
 	root.Handle("/api/public/", publicCORS(public))
 	root.Handle("/api/push/", public)
 	root.Handle("/api/", s.auth.Require(pluginPageReads(private)))
+	root.HandleFunc("GET /install.sh", script(acagent.InstallSh))
+	root.HandleFunc("GET /install.ps1", script(acagent.InstallPs1))
 	root.Handle("/", s.spa())
 	return securityHeaders(s.statusDomains(root))
 }
@@ -279,6 +282,15 @@ func parseIP(raw string) string {
 		return ""
 	}
 	return addr.Unmap().WithZone("").String()
+}
+
+// script serves an install script embedded from the repository root.
+func script(body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(body)
+	}
 }
 
 func (s *Server) spa() http.Handler {

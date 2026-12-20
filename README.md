@@ -163,7 +163,7 @@ On Linux (systemd or OpenRC) or macOS, the install script sets up the server as 
 admin password:
 
 ```bash
-curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s -- server \
+curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh | sudo sh -s -- server \
   --public-url https://probe.example.com
 ```
 
@@ -190,6 +190,12 @@ server alike:
 ```bash
 curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- upgrade
 curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- uninstall          # add --purge to delete config and data
+```
+
+Without a panel, or after removing it, use the script from this repository; run it without arguments for a menu:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
 ```
 
 The host page's **Upgrade & uninstall** button shows these commands for each host. See

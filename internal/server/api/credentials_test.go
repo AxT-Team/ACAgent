@@ -30,3 +30,14 @@ func TestCreateAgentReturnsInstallCommands(t *testing.T) {
 		t.Fatalf("base %q endpoint %q", c.Base, c.Endpoint)
 	}
 }
+
+func TestServesInstallScripts(t *testing.T) {
+	e := newEnv(t)
+	for path, want := range map[string]string{"/install.sh": "#!/bin/sh", "/install.ps1": "-Uninstall"} {
+		res := e.do("", "GET", path, "")
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), want) ||
+			!strings.HasPrefix(res.Header().Get("Content-Type"), "text/plain") {
+			t.Fatalf("%s: %d %q", path, res.Code, res.Header().Get("Content-Type"))
+		}
+	}
+}
