@@ -3,6 +3,7 @@
 本文介绍如何部署 acserver 和 acagent、如何配置反向代理与 CDN，以及日常的数据维护、备份和升级。
 
 - [下载](#下载)
+- [安装、更新与卸载](#安装更新与卸载)
 - [部署 Server](#部署-server)
 - [反向代理与 HTTPS](#反向代理与-https)
 - [通过 CDN 接入](#通过-cdn-接入)
@@ -22,10 +23,58 @@
 | --- | --- |
 | `acserver_<版本>_<系统>_<架构>.tar.gz` / `.zip` | `acserver`、配置模板，Linux 版附带 `acserver.service` |
 | `acagent_<版本>_<系统>_<架构>.tar.gz` / `.zip` | `acagent`、配置模板，Linux 版附带 `acagent.service` |
-| `acagent-linux-<架构>`、`.sha256` | 安装脚本下载的 Agent 二进制 |
+| `install.sh`、`install.ps1` | 安装、更新、卸载脚本，见下一节 |
+| `acagent-<系统>-<架构>`、`acserver-<系统>-<架构>`、`.sha256` | 脚本下载的二进制（Linux、macOS；Windows 为 `acagent-windows-<架构>.exe`） |
 | `SHA256SUMS` | 所有文件的校验和 |
 
 架构名称：`amd64`、`arm64`、`armv7`、`386`。Docker 镜像为 `ghcr.io/axt-team/acserver`，支持 linux/amd64、arm64、arm/v7。
+
+## 安装、更新与卸载
+
+Agent 和 Server 用同一个脚本安装、更新和卸载：Linux 和 macOS 是 `install.sh`，Windows 是 `install.ps1`。
+脚本在每个 Release 里都有，acserver 也在 `/install.sh`、`/install.ps1` 提供同一份，所以 Server 删掉之后
+仍然可以从 GitHub 下载脚本来卸载 Agent。
+
+```text
+install.sh [agent|server] [install|upgrade|uninstall] [参数]
+```
+
+- 第一个词选对象，默认 `agent`；第二个词选动作，默认 `install`。
+- `install`：下载、校验 SHA-256、写配置、注册并启动服务。已经装过时会替换二进制，配置按下文规则保留。
+- `upgrade`：只替换二进制并重启服务，不需要 token，配置不变。`--version v1.2.3` 装指定版本，也可用来降级。
+- `uninstall`：停止并删除服务和二进制，**保留**配置和数据；加 `--purge` 才一并删除。
+- 服务管理：Linux 自动识别 systemd 或 OpenRC（Alpine），macOS 用 launchd。
+
+下面的 `<脚本>` 指 `curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s --`，
+也可以把地址换成自己的面板，如 `https://probe.example.com/install.sh`。
+
+| 对象 | 安装 | 更新 | 卸载（加 `--purge` 删除配置和数据） |
+| --- | --- | --- | --- |
+| Agent（Linux / macOS） | 面板 **主机 → 添加主机** 生成 | `<脚本> upgrade` | `<脚本> uninstall` |
+| Agent（Windows） | 面板生成 | `<ps1> -Upgrade` | `<ps1> -Uninstall`（`-Purge`） |
+| Server（Linux / macOS） | `<脚本> server` | `<脚本> server upgrade` | `<脚本> server uninstall` |
+| Server（Docker） | 见 [Docker](#docker) | `docker compose pull && docker compose up -d` | `docker compose down`（加 `-v` 删除数据卷） |
+| FreeBSD | 见 [手动安装](#手动安装) | 替换二进制后重启服务 | 见 [手动安装](#手动安装) |
+
+`<ps1>` 指在以管理员身份打开的 PowerShell 中执行
+`& ([scriptblock]::Create((irm https://github.com/AxT-Team/ACAgent/releases/latest/download/install.ps1)))`。
+主机详情页的 **更新与卸载** 按钮会按主机的系统给出这些命令。在面板里删除主机不会卸载主机上的 Agent。
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| 程序 | `/usr/local/bin/acagent`、`acserver` | 同 Linux | `C:\Program Files\ACAgent\acagent.exe` |
+| 配置 | `/etc/acagent/`、`/etc/acserver/` | 同 Linux | `C:\ProgramData\acagent\` |
+| 数据 | `/var/lib/acagent/`、`/var/lib/acserver/` | 同 Linux | `C:\ProgramData\acagent\` |
+| 服务 | `acagent`、`acserver` | `com.axt-team.acagent`、`com.axt-team.acserver` | `acagent` |
+| 日志 | `journalctl -u acagent`；OpenRC 为 `/var/log/acagent.log` | `/var/log/acagent.log` | `C:\ProgramData\acagent\acagent.log` |
+
+通用参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `--version <tag>` | 安装或更新到指定版本，默认最新版 |
+| `--download <url>` | 从其他目录下载二进制（下面放 `acagent-<系统>-<架构>` 等文件），用于内网镜像 |
+| `--purge` | 卸载时同时删除配置和数据 |
 
 ## 部署 Server
 
@@ -70,7 +119,29 @@ curl -fsSLO https://raw.githubusercontent.com/AxT-Team/ACAgent/main/deploy/docke
 docker compose up -d
 ```
 
-### 二进制 + systemd
+在 `docker-compose.yml` 所在目录执行：
+
+| 操作 | Compose | docker run |
+| --- | --- | --- |
+| 更新 | `docker compose pull && docker compose up -d` | `docker pull ghcr.io/axt-team/acserver:latest`，`docker rm -f acserver` 后用原命令重新创建 |
+| 卸载，保留数据 | `docker compose down` | `docker rm -f acserver` |
+| 卸载，删除数据 | `docker compose down -v` | `docker rm -f acserver && docker volume rm acserver-data` |
+
+### 单文件（脚本）
+
+```bash
+curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s -- server \
+  --public-url https://probe.example.com
+```
+
+脚本支持 Linux（systemd、OpenRC）和 macOS（launchd），会写入 `/etc/acserver/config.yaml` 并启动服务，
+首次安装时把随机生成的 admin 密码打印出来。`--listen` 改监听地址（默认 `:8080`），`--public-url` 是生成
+Agent 安装命令用的外部地址，也可以之后在配置文件里改。已有配置文件时不会覆盖。
+
+systemd 下服务使用 `DynamicUser`，OpenRC 和 launchd 下使用专门的 `acserver` 用户，数据都在 `/var/lib/acserver`。
+更新用 `server upgrade`，卸载用 `server uninstall`，见 [安装、更新与卸载](#安装更新与卸载)。
+
+### 二进制 + systemd（手动）
 
 ```bash
 tar xzf acserver_*_linux_amd64.tar.gz && cd acserver_*_linux_amd64
@@ -84,8 +155,6 @@ sudo systemctl enable --now acserver
 
 启动前修改 `/etc/acserver/config.yaml` 里的 `public_url` 和 `admin.password`。`admin.password` 只在数据库为空、
 创建第一个管理员时使用；留空则随机生成并打印到日志（`journalctl -u acserver`）。
-
-随附的 systemd 单元使用 `DynamicUser` 和 `StateDirectory=acserver`，数据保存在 `/var/lib/acserver`。
 
 ### 重置密码
 
@@ -161,18 +230,20 @@ Server 按请求的 `Host` 判断访问的是面板还是某个分组的状态�
 
 ## 安装 Agent
 
-### 一键安装（Linux + systemd）
+### 一键安装（Linux / macOS）
 
 在面板 **主机 → 添加主机** 生成命令：
 
 ```bash
-curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
+curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- \
   --endpoint wss://probe.example.com/agent/ws \
   --token aca_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-脚本会从 GitHub Release 下载 `acagent-linux-<架构>`，存在 `.sha256` 时校验，写入
-`/etc/acagent/config.yaml`，安装并启动 `acagent.service`。
+脚本会从 GitHub Release 下载 `acagent-<系统>-<架构>`，存在 `.sha256` 时校验，写入
+`/etc/acagent/config.yaml`，注册并启动服务：systemd、OpenRC（Alpine）或 macOS 的 launchd。
+systemd 下 Agent 以 `DynamicUser` 运行，OpenRC 和 launchd 下以专门的 `acagent` 用户运行，配置文件只有 root
+和这个用户能读。更新和卸载见 [安装、更新与卸载](#安装更新与卸载)。
 
 | 参数 | 说明 |
 | --- | --- |
@@ -181,17 +252,17 @@ curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
 | `--selection auto\|ordered` | 有多个地址时：`auto` 按延迟择优（默认），`ordered` 按顺序使用 |
 | `--interval <秒>` | 上报间隔，1～60 秒，默认 5 秒 |
 | `--no-probes` | 不执行面板下发的 Ping / TCP / HTTP 探测 |
-| `--download <url>` | 从其他地址下载二进制（目录地址，下面放 `acagent-linux-<架构>`），用于内网镜像 |
+| `--download <url>` | 从其他地址下载二进制（目录地址，下面放 `acagent-<系统>-<架构>`），用于内网镜像 |
+| `--version <tag>` | 安装指定版本，默认最新版 |
 | `--deep-files /var/log,/var/cache` | 开启文件统计，并允许统计这些目录 |
 | `--deep-processes` | 开启进程监控 |
 | `--deep-cmdline` | 进程监控同时上报命令行（自动脱敏） |
 | `--plugins` | 开启插件（每个插件仍要在主机上信任） |
 | `--trust-official` | 开启插件，并信任 AxT-Team 签名的官方插件（`acagent plugin trust --official`） |
 | `--docker` | 把 Agent 加入 `docker` 组，供 Docker 监控插件访问 `docker.sock`。docker 组相当于 root 权限 |
-| `--uninstall` | 卸载 |
 
-重新执行安装命令即升级。没有带对应参数时，已有配置里的 `report:`、`probes:`、`deep:`、`plugins:` 部分和 docker
-组设置会保留；`collect:` 和 `buffer:` 总是保留。
+用新的地址或 token 重新执行安装命令时，没有带对应参数的部分沿用已有配置：`report:`、`probes:`、`deep:`、
+`plugins:` 部分和 docker 组设置；`collect:` 和 `buffer:` 总是保留。只换版本用 `upgrade`，不需要 token。
 
 **主机 → 添加主机** 里可以用开关选择这些参数，命令会随之更新；“手动配置”页生成的配置文件也一样。
 
@@ -219,15 +290,17 @@ SYSTEM 能访问，日志写在其中的 `acagent.log`。服务以 LocalSystem �
 | `-Interval <秒>` | 上报间隔，1～60 秒，默认 5 秒 |
 | `-NoProbes` | 不执行面板下发的 Ping / TCP / HTTP 探测 |
 | `-Download <url>` | 从其他地址下载二进制（目录地址，下面放 `acagent-windows-<架构>.exe`） |
+| `-Version <tag>` | 安装或更新到指定版本，默认最新版 |
 | `-DeepFiles 'C:\logs,D:\data'` | 开启文件统计，并允许统计这些目录 |
 | `-DeepProcesses` | 开启进程监控 |
 | `-DeepCmdline` | 进程监控同时上报命令行（自动脱敏） |
 | `-Plugins` | 开启插件（每个插件仍要在主机上信任） |
 | `-TrustOfficial` | 开启插件，并信任 AxT-Team 签名的官方插件（`acagent plugin trust --official`） |
-| `-Uninstall` | 卸载 |
+| `-Upgrade` | 只更新二进制并重启服务，不需要 token |
+| `-Uninstall` | 卸载服务和程序，保留 `C:\ProgramData\acagent`；加 `-Purge` 一并删除 |
 
-重新执行安装命令即升级。没有带对应参数时，已有配置里的 `report:`、`probes:`、`deep:` 和 `plugins:` 部分会保留；
-`collect:` 和 `buffer:` 总是保留。
+用新的地址或 token 重新执行安装命令时，没有带对应参数的部分沿用已有配置：`report:`、`probes:`、`deep:` 和
+`plugins:` 部分；`collect:` 和 `buffer:` 总是保留。
 
 ### 手动安装
 
@@ -241,8 +314,37 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now acagent
 ```
 
-macOS 和 FreeBSD 没有安装脚本，解压后运行 `acagent -config <配置文件>`，
-用系统自带的服务管理工具设为开机启动。
+FreeBSD 没有安装脚本，用 rc.d 管理（Server 同理，把 `acagent` 换成 `acserver`）：
+
+```sh
+tar xzf acagent_*_freebsd_amd64.tar.gz && cd acagent_*_freebsd_amd64
+install -m 0755 acagent /usr/local/bin/acagent
+install -d -m 0700 /usr/local/etc/acagent
+install -m 0600 config.example.yaml /usr/local/etc/acagent/config.yaml   # 填写 endpoints 和 token
+cat > /usr/local/etc/rc.d/acagent <<'EOF'
+#!/bin/sh
+# PROVIDE: acagent
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+. /etc/rc.subr
+name=acagent
+rcvar=acagent_enable
+pidfile=/var/run/${name}.pid
+command=/usr/sbin/daemon
+command_args="-r -P ${pidfile} -o /var/log/${name}.log /usr/local/bin/acagent -config /usr/local/etc/acagent/config.yaml"
+load_rc_config $name
+run_rc_command "$1"
+EOF
+chmod 0755 /usr/local/etc/rc.d/acagent
+sysrc acagent_enable=YES
+service acagent start
+```
+
+- **更新**：下载新版本的压缩包，替换 `/usr/local/bin/acagent` 后执行 `service acagent restart`。
+- **卸载**：`service acagent stop && sysrc -x acagent_enable`，删除 `/usr/local/etc/rc.d/acagent` 和
+  `/usr/local/bin/acagent`；要删除配置和数据，再删除 `/usr/local/etc/acagent` 和 `/var/lib/acagent`。
+
+在 FreeBSD 上 Agent 以 root 运行。
 
 ## Server 配置
 
@@ -357,14 +459,12 @@ sqlite3 /var/lib/acserver/acserver.db ".backup '/backup/acserver-$(date +%F).db'
 
 ## 升级
 
-- **Server（Docker）**：`docker pull ghcr.io/axt-team/acserver:latest`，然后重新创建容器。
-- **Server（二进制）**：替换 `/usr/local/bin/acserver` 后 `sudo systemctl restart acserver`。
-  数据库结构在启动时自动迁移，升级前建议先备份。
-- **Agent**：重新执行安装命令。面板不能远程升级 Agent。
+命令见 [安装、更新与卸载](#安装更新与卸载)。数据库结构在 Server 启动时自动迁移，升级前建议先[备份](#备份与恢复)。
+面板不能远程升级 Agent。
 
 ## 常见问题
 
-**Agent 显示离线**：检查 `journalctl -u acagent`；确认 `endpoints` 的路径是 `/agent/ws`、反向代理或 CDN 转发了 WebSocket、
+**Agent 显示离线**：查看 Agent 日志（位置见 [安装、更新与卸载](#安装更新与卸载)）；确认 `endpoints` 的路径是 `/agent/ws`、反向代理或 CDN 转发了 WebSocket、
 token 没有被重置。
 
 **面板里看到的 IP 都是代理地址**：把代理或 CDN 的回源地址加入 `trusted_proxies`。

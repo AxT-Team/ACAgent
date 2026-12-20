@@ -1,4 +1,4 @@
-import { ChevronRight, KeyRound } from "lucide-react";
+import { BookOpen, ChevronRight, KeyRound } from "lucide-react";
 import { useState } from "react";
 import type { AgentCredentials } from "../api/types";
 import { t } from "../i18n";
@@ -57,7 +57,7 @@ export function AgentMaintenance({ os }: { os: InstallOs }) {
               ? t("在主机上以管理员身份打开 PowerShell 执行。")
               : t("在主机上以 root 执行，支持 systemd、OpenRC 和 macOS launchd。")}
           </p>
-          <h4 className="inst-title">{t("更新")}</h4>
+          <h4 className="inst-title">{t("升级")}</h4>
           <p className="text-2 small">{t("下载最新版本替换程序并重启服务，配置和插件数据保持不变。")}</p>
           <CopyBox text={cmds.upgrade} prompt={prompt} />
           <h4 className="inst-title">{t("卸载")}</h4>
@@ -72,11 +72,12 @@ export function AgentMaintenance({ os }: { os: InstallOs }) {
       ) : (
         <p className="text-2 small">{t("这个系统没有安装脚本，按部署指南手动更新或卸载。")}</p>
       )}
-      <p className="text-2 small">
-        <a href={deployDocs} target="_blank" rel="noreferrer">
+      <div>
+        <a className="btn btn-sm" href={deployDocs} target="_blank" rel="noreferrer noopener">
+          <BookOpen size={13} />
           {t("部署指南：安装、更新与卸载")}
         </a>
-      </p>
+      </div>
     </div>
   );
 }

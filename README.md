@@ -159,16 +159,16 @@ Or use [`deploy/docker-compose.yml`](deploy/docker-compose.yml): `docker compose
 
 **Binary**
 
-Download `acserver_<version>_linux_<arch>.tar.gz` from [Releases](https://github.com/AxT-Team/ACAgent/releases):
+On Linux (systemd or OpenRC) or macOS, the install script sets up the server as a service and prints the first
+admin password:
 
 ```bash
-tar xzf acserver_*_linux_amd64.tar.gz && cd acserver_*_linux_amd64
-sudo install -m 0755 acserver /usr/local/bin/acserver
-sudo install -d /etc/acserver
-sudo cp config.example.yaml /etc/acserver/config.yaml   # set public_url and admin.password
-sudo cp acserver.service /etc/systemd/system/
-sudo systemctl enable --now acserver
+curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s -- server \
+  --public-url https://probe.example.com
 ```
+
+`server upgrade` and `server uninstall` upgrade and remove it later. Archives for a manual install are on
+[Releases](https://github.com/AxT-Team/ACAgent/releases).
 
 The server does not terminate TLS. Put Caddy, Nginx or a CDN in front of it for HTTPS, then open the dashboard and
 sign in. See the [deployment guide](docs/DEPLOY.md) for reverse proxies, CDNs and the full configuration.
@@ -178,14 +178,22 @@ sign in. See the [deployment guide](docs/DEPLOY.md) for reverse proxies, CDNs an
 In the dashboard, go to **Hosts → Add host** to generate an install command, then run it on the target server:
 
 ```bash
-curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
+curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- \
   --endpoint wss://probe.example.com/agent/ws \
   --token aca_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-The script downloads the agent, verifies its SHA-256, writes the configuration and starts the systemd service.
-Run the same command again to upgrade. To uninstall, run
-`curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --uninstall`.
+The script works on Linux (systemd or OpenRC) and macOS (launchd). It downloads the agent, verifies its SHA-256,
+writes the configuration and starts the service. The same script upgrades and removes it, for the agent and the
+server alike:
+
+```bash
+curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- upgrade
+curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- uninstall          # add --purge to delete config and data
+```
+
+The host page's **Upgrade & uninstall** button shows these commands for each host. See
+[Install, upgrade and uninstall](docs/DEPLOY.md#安装更新与卸载) for every platform, including Docker and FreeBSD.
 
 On Windows, choose **Windows** in the same dialog and run the generated command in PowerShell as Administrator. It
 installs the agent as a Windows service:

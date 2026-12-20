@@ -1147,5 +1147,6 @@
   "这个系统没有安装脚本，按部署指南手动更新或卸载。": "There is no install script for this system; upgrade or remove the agent by hand as described in the deployment guide.",
   "部署指南：安装、更新与卸载": "Deployment guide: install, upgrade and uninstall",
   "更新与卸载": "Upgrade & uninstall",
-  "在面板里删除主机不会卸载主机上的 Agent，删除后在主机上执行下面的命令卸载：": "Deleting the host here does not remove the agent from the machine. Run this on the host afterwards to uninstall it:"
+  "在面板里删除主机不会卸载主机上的 Agent，删除后在主机上执行下面的命令卸载：": "Deleting the host here does not remove the agent from the machine. Run this on the host afterwards to uninstall it:",
+  "升级": "Upgrade"
 }

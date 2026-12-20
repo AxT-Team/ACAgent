@@ -148,16 +148,15 @@ docker exec acserver acserver passwd admin   # 随时生成并打印新的随机
 
 **二进制**
 
-从 [Releases](https://github.com/AxT-Team/ACAgent/releases) 下载 `acserver_<版本>_linux_<架构>.tar.gz`：
+Linux（systemd、OpenRC）和 macOS 上用安装脚本注册服务，首次安装会打印 admin 密码：
 
 ```bash
-tar xzf acserver_*_linux_amd64.tar.gz && cd acserver_*_linux_amd64
-sudo install -m 0755 acserver /usr/local/bin/acserver
-sudo install -d /etc/acserver
-sudo cp config.example.yaml /etc/acserver/config.yaml   # 修改 public_url 和 admin.password
-sudo cp acserver.service /etc/systemd/system/
-sudo systemctl enable --now acserver
+curl -fsSL https://github.com/AxT-Team/ACAgent/releases/latest/download/install.sh | sudo sh -s -- server \
+  --public-url https://probe.example.com
 ```
+
+之后用 `server upgrade` 更新、`server uninstall` 卸载。手动安装用的压缩包在
+[Releases](https://github.com/AxT-Team/ACAgent/releases)。
 
 Server 本身不处理 TLS。用 Caddy、Nginx 或 CDN 为它提供 HTTPS，然后打开面板登录。
 反向代理、CDN 和完整配置见 [部署指南](docs/DEPLOY.md)。
@@ -167,13 +166,21 @@ Server 本身不处理 TLS。用 Caddy、Nginx 或 CDN 为它提供 HTTPS，然�
 在面板 **主机 → 添加主机** 生成安装命令，在目标服务器上执行：
 
 ```bash
-curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- \
+curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- \
   --endpoint wss://probe.example.com/agent/ws \
   --token aca_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-脚本会下载 Agent、校验 SHA-256、写入配置并启动 systemd 服务。升级时重新执行同一条命令，
-卸载时执行 `curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --uninstall`。
+脚本支持 Linux（systemd、OpenRC）和 macOS（launchd），会下载 Agent、校验 SHA-256、写入配置并启动服务。
+更新和卸载用同一个脚本，Agent 和 Server 写法一样：
+
+```bash
+curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- upgrade
+curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- uninstall          # 加 --purge 删除配置和数据
+```
+
+主机详情页的 **更新与卸载** 按钮会按主机的系统给出这些命令。各平台（含 Docker、FreeBSD）的完整说明见
+[安装、更新与卸载](docs/DEPLOY.md#安装更新与卸载)。
 
 Windows 在同一个弹窗里把系统选为 Windows，在以管理员身份打开的 PowerShell 中执行生成的命令，Agent 会注册为 Windows 服务：
 
