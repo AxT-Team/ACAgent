@@ -153,6 +153,10 @@ func (s *Server) saveGroup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	g.Agents, g.Monitors = keepA, keepM
+	if g.Groups, err = s.childGroups(r, g.ID, g.Groups); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	if err := s.store.SaveGroup(r.Context(), &g); err != nil {
 		if errors.Is(err, store.ErrConflict) {
@@ -173,6 +177,39 @@ func (s *Server) saveGroup(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, saved)
+}
+
+// childGroups keeps the existing groups of ids, without duplicates. Nesting
+// is one level deep, which also rules out cycles: a group inside another may
+// not include groups itself.
+func (s *Server) childGroups(r *http.Request, self int64, ids []int64) ([]int64, error) {
+	all, err := s.store.ListGroups(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	byID := map[int64]*store.StatusGroup{}
+	for _, g := range all {
+		byID[g.ID] = g
+	}
+	keep := []int64{}
+	for _, id := range ids {
+		c := byID[id]
+		if c == nil || id == self || slices.Contains(keep, id) {
+			continue
+		}
+		if len(c.Groups) > 0 {
+			return nil, errors.New("被包含的分组不能再包含其他分组")
+		}
+		keep = append(keep, id)
+	}
+	if len(keep) > 0 && self != 0 {
+		for _, g := range all {
+			if slices.Contains(g.Groups, self) {
+				return nil, errors.New("已被其他分组包含的分组不能再包含分组")
+			}
+		}
+	}
+	return keep, nil
 }
 
 func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
@@ -231,26 +268,52 @@ func (s *Server) writeGroupStatus(w http.ResponseWriter, r *http.Request, g *sto
 			agents = append(agents, a)
 		}
 	}
-	views, err := s.monitorViews(r, func(m *store.Monitor) bool { return slices.Contains(g.Monitors, m.ID) })
+	// included groups bring their hosts and services, folded per group
+	var children []*store.StatusGroup
+	ids := slices.Clone(g.Monitors)
+	for _, cid := range g.Groups {
+		c, err := s.store.GetGroup(r.Context(), cid)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		children = append(children, c)
+		ids = append(ids, c.Monitors...)
+		for _, id := range c.Agents {
+			if a := byID[id]; a != nil && !slices.Contains(agents, a) {
+				agents = append(agents, a)
+			}
+		}
+	}
+	views, err := s.monitorViews(r, func(m *store.Monitor) bool { return slices.Contains(ids, m.ID) })
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
 	slices.SortStableFunc(views, func(a, b monitorView) int {
-		return slices.Index(g.Monitors, a.ID) - slices.Index(g.Monitors, b.ID)
+		return slices.Index(ids, a.ID) - slices.Index(ids, b.ID)
 	})
 	// the designer's preview applies the order being edited itself
-	if !withIDs {
-		slices.SortStableFunc(views, func(a, b monitorView) int {
-			return serviceRank(g.Theme.ServiceOrder, monitorKey(a.ID)) - serviceRank(g.Theme.ServiceOrder, monitorKey(b.ID))
-		})
+	order := g.Theme.ServiceOrder
+	if withIDs {
+		order = nil
 	}
+	views, sections := layoutServices(views, children, order)
 	payload, err := s.statusPayload(r, agents, views, withIDs)
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
 	payload["group"] = map[string]string{"name": g.Name, "slug": g.Slug, "description": g.Description}
+	if !withIDs {
+		for i := range sections {
+			sections[i].ID = 0
+		}
+	}
 	payload["theme"] = g.Theme
+	payload["service_groups"] = sections
 	writeJSON(w, http.StatusOK, payload)
 }

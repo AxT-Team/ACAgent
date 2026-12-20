@@ -253,6 +253,9 @@ message FileTask {
   uint32 max_depth = 6;              // 0 不限（仍受 Agent 本地上限约束），<= 64
   uint32 min_age_s = 7;              // 只统计修改时间早于该秒数的文件
   uint32 top_n = 8;                  // 回传最大的前 N 个文件，0 ~ 10
+  // 可选，跳过的文件和目录，最多 16 个：不含路径分隔符的是按名称匹配的通配符
+  // （文件名或目录名，如 node_modules、*.tmp），否则是 path 之内的绝对路径
+  repeated string exclude = 9;
 }
 
 message ProcessWatch {

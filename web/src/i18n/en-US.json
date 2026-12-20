@@ -1148,5 +1148,14 @@
   "部署指南：安装、更新与卸载": "Deployment guide: install, upgrade and uninstall",
   "更新与卸载": "Upgrade & uninstall",
   "在面板里删除主机不会卸载主机上的 Agent，删除后在主机上执行下面的命令卸载：": "Deleting the host here does not remove the agent from the machine. Run this on the host afterwards to uninstall it:",
-  "升级": "Upgrade"
+  "升级": "Upgrade",
+  "排除": "Exclude",
+  "跳过的文件或目录，空格分隔：名称通配符（如 node_modules *.tmp）或路径内的绝对路径；旧版 Agent 会忽略此项": "Files or folders to skip, space-separated: name globs (e.g. node_modules *.tmp) or absolute paths inside the path. Older agents ignore this",
+  "排除 {0}": "excluding {0}",
+  "包含的分组": "Included group",
+  "分组 · 已选 {0}": "Groups · {0} selected",
+  "已被“{0}”包含，不能再包含分组": "Included in “{0}”, so it cannot include groups",
+  "包含的分组在状态页上折叠成一行，显示汇总可用率，展开可看各项服务。只支持一层：包含了其他分组的分组不能再被包含": "Included groups fold into one row on the status page with combined uptime and expand to show their services. One level only: a group that includes groups cannot be included",
+  "不能包含分组": "Cannot include groups",
+  "没有可包含的分组": "No groups to include"
 }

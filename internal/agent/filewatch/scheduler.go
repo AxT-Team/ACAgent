@@ -40,7 +40,7 @@ func New(ctx context.Context, cfg config.DeepFiles, log *slog.Logger) *Scheduler
 	return &Scheduler{
 		ctx:   ctx,
 		cfg:   cfg,
-		opt:   filescan.Options{Roots: cfg.AllowPaths, MaxEntries: cfg.MaxEntries},
+		opt:   filescan.Options{Roots: cfg.AllowPaths, Deny: cfg.DenyPaths, MaxEntries: cfg.MaxEntries},
 		out:   make(chan *pb.FileReport, 64),
 		log:   log,
 		slot:  make(chan struct{}, 1),

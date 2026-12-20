@@ -150,7 +150,8 @@ SQLite 适合单个 Server 管理几十到几百台主机的场景。它只支�
 | --- | --- |
 | Telegram | Bot API `sendMessage`，动态内容做 HTML 转义；可配置 API 反代地址和 HTTP 代理 |
 | 邮件 | SMTP，支持 SSL 和 STARTTLS；头部字段过滤 CR / LF |
-| Webhook | POST JSON（`title`、`body`、`time`、`source`）；可选签名头 `X-ACAgent-Signature: sha256=<HMAC-SHA256>` |
+| 企业微信 / 钉钉 / 飞书 | 群机器人 Webhook，发送文本消息并检查平台返回的错误码；钉钉、飞书支持加签 / 签名校验 |
+| Webhook | POST JSON（`title`、`body`、`time`、`source`），或按请求体模板渲染（变量按 JSON 字符串转义）；可加自定义请求头（读取时不回显）；可选签名头 `X-ACAgent-Signature: sha256=<HMAC-SHA256>` |
 
 发送失败时从 30 秒起按指数退避重试，最多尝试 6 次，最终失败的通知在面板上标出。
 

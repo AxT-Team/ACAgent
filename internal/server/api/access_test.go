@@ -734,3 +734,83 @@ func TestStatusChecksAndZone(t *testing.T) {
 		t.Fatalf("save bar mode: %d %s", res.Code, res.Body)
 	}
 }
+
+func TestNestedGroups(t *testing.T) {
+	e := newEnv(t)
+	boss := e.login("boss")
+	ctx := context.Background()
+	for _, name := range []string{"a", "b", "c"} {
+		if err := e.store.SaveMonitor(ctx, &store.Monitor{Name: name, Type: "http", Executor: "server", IntervalS: 60, Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, body := range []string{
+		`{"name":"P","slug":"p","public":true,"monitors":[1]}`,
+		`{"name":"C","slug":"c","public":false,"monitors":[2,3]}`,
+	} {
+		if res := e.do(boss, "POST", "/api/groups", body); res.Code != http.StatusCreated {
+			t.Fatalf("create group: %d %s", res.Code, res.Body)
+		}
+	}
+	if res := e.do(boss, "PUT", "/api/groups/1", `{"name":"P","slug":"p","public":true,"monitors":[1],"groups":[2,2,1,99]}`); res.Code != http.StatusOK {
+		t.Fatalf("include group: %d %s", res.Code, res.Body)
+	} else if !strings.Contains(res.Body.String(), `"groups":[2]`) {
+		t.Fatalf("members not cleaned: %s", res.Body)
+	}
+
+	type doc struct {
+		Monitors []struct {
+			Name string `json:"name"`
+		} `json:"monitors"`
+		Groups []struct {
+			ID       int64  `json:"id"`
+			Name     string `json:"name"`
+			Monitors []int  `json:"monitors"`
+		} `json:"service_groups"`
+	}
+	get := func(session, path string) (doc, string) {
+		t.Helper()
+		var d doc
+		res := e.do(session, "GET", path, "")
+		if res.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, res.Code, res.Body)
+		}
+		_ = json.Unmarshal(res.Body.Bytes(), &d)
+		names := ""
+		for _, m := range d.Monitors {
+			names += m.Name
+		}
+		return d, names
+	}
+	d, names := get("", "/api/public/status/p")
+	if names != "bca" || len(d.Groups) != 1 || d.Groups[0].Name != "C" || !slices.Equal(d.Groups[0].Monitors, []int{0, 1}) {
+		t.Fatalf("nested layout: %s %+v", names, d.Groups)
+	}
+	if d.Groups[0].ID != 0 {
+		t.Fatal("public page must not carry ids")
+	}
+	if d, _ := get(boss, "/api/groups/1/status"); len(d.Groups) != 1 || d.Groups[0].ID != 2 {
+		t.Fatalf("preview: %+v", d.Groups)
+	}
+	if res := e.do(boss, "PUT", "/api/groups/1", `{"name":"P","slug":"p","public":true,"monitors":[1],"groups":[2],"theme":{"service_order":["m:1","g:2"]}}`); res.Code != http.StatusOK {
+		t.Fatalf("save order: %d %s", res.Code, res.Body)
+	}
+	if _, names := get("", "/api/public/status/p"); names != "abc" {
+		t.Fatalf("ordered: %s", names)
+	}
+
+	// one level only, which also rules out cycles
+	if res := e.do(boss, "PUT", "/api/groups/2", `{"name":"C","slug":"c","monitors":[2,3],"groups":[1]}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("included group took a group: %d", res.Code)
+	}
+	if res := e.do(boss, "POST", "/api/groups", `{"name":"X","slug":"x","groups":[1]}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("group with groups was included: %d", res.Code)
+	}
+
+	if res := e.do(boss, "DELETE", "/api/groups/2", ""); res.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", res.Code)
+	}
+	if d, names := get("", "/api/public/status/p"); names != "a" || len(d.Groups) != 0 {
+		t.Fatalf("after delete: %s %+v", names, d.Groups)
+	}
+}

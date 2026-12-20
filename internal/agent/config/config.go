@@ -92,6 +92,9 @@ type DeepFiles struct {
 	Enabled bool `yaml:"enabled"`
 	// Directories the server may ask about, including everything below them.
 	AllowPaths []string `yaml:"allow_paths"`
+	// Paths never scanned, even inside allow_paths; the server cannot
+	// override them.
+	DenyPaths  []string `yaml:"deny_paths"`
 	MaxTasks   int      `yaml:"max_tasks"`
 	MaxEntries int      `yaml:"max_entries"` // per scan
 }
@@ -217,6 +220,12 @@ func (d *Deep) validate() error {
 			return fmt.Errorf("deep.files.allow_paths: %q is not an absolute path", p)
 		}
 		f.AllowPaths[i] = filepath.Clean(p)
+	}
+	for i, p := range f.DenyPaths {
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("deep.files.deny_paths: %q is not an absolute path", p)
+		}
+		f.DenyPaths[i] = filepath.Clean(p)
 	}
 	if f.MaxEntries > maxFileEntries {
 		return fmt.Errorf("deep.files.max_entries must be <= %d", maxFileEntries)

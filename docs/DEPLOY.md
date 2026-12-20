@@ -444,6 +444,7 @@ deep:                             # 深入监控，默认全部关闭
   files:
     enabled: false
     allow_paths: [/var/log, /var/cache]   # 只能统计这些目录及其子目录
+    deny_paths: []                # 始终跳过的路径，即使在 allow_paths 内，面板无法覆盖
     max_entries: 200000
   processes:
     enabled: false

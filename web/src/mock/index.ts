@@ -915,6 +915,23 @@ function defaultStatus(withIds: boolean): PublicStatus {
   return orderedStatus(doc, withIds ? [] : getDefaultTheme().service_order, withIds);
 }
 
+// groupStatus is a group's page: included groups bring their hosts and
+// services, folded per group, like the server.
+function groupStatus(g: StatusGroup, order: string[] | null | undefined, withIds: boolean): PublicStatus {
+  const kids = (g.groups ?? []).map((id) => groups.find((x) => x.id === id)).filter((x) => !!x);
+  const merged = {
+    ...g,
+    agents: [...new Set([...g.agents, ...kids.flatMap((k) => k.agents)])],
+    monitors: [...new Set([...g.monitors, ...kids.flatMap((k) => k.monitors)])],
+  };
+  const doc = publicStatus(merged);
+  const ids = merged.monitors.filter((id) => monitors.some((x) => x.monitor.id === id));
+  doc.service_groups = kids
+    .map((k) => ({ id: k.id, name: k.name, monitors: k.monitors.map((id) => ids.indexOf(id)).filter((i) => i >= 0) }))
+    .filter((x) => x.monitors.length > 0);
+  return orderedStatus(doc, order, withIds);
+}
+
 function publicStatus(group?: StatusGroup): PublicStatus {
   const pub = group
     ? group.monitors.flatMap((id) => monitors.filter((x) => x.monitor.id === id))
@@ -986,6 +1003,7 @@ const groups: StatusGroup[] = [
     sort_order: 0,
     agents: ["hk-edge-01", "hk-edge-02", "tokyo-app-01", "sg-proxy-01"].map((n) => a(n).id),
     monitors: [1, 2, 7],
+    groups: [3],
     theme: groupThemes.apac,
     created_at: now() - 40 * DAY,
     updated_at: now() - 2 * DAY,
@@ -1435,7 +1453,7 @@ function route(method: string, path: string, body: unknown): unknown {
   if ((r = m(/^\/api\/groups\/(\d+)\/status$/))) {
     const g = groups.find((x) => x.id === Number(r![1]));
     if (!g) throw new ApiError(404, "not found");
-    return orderedStatus(publicStatus(g), [], true);
+    return groupStatus(g, [], true);
   }
   if (p === "/api/status-theme/preview") return defaultStatus(true);
   if (p === "/api/auth/logout") return undefined;
@@ -1475,7 +1493,7 @@ function route(method: string, path: string, body: unknown): unknown {
   if ((r = m(/^\/api\/public\/status\/([^/]+)$/))) {
     const g = groups.find((x) => x.slug === r![1] && x.public);
     if (!g) throw new ApiError(404, "status page not found");
-    return orderedStatus(publicStatus(g), g.theme?.service_order, false);
+    return groupStatus(g, g.theme?.service_order, false);
   }
   if (p === "/api/auth/password") {
     const b = body as { current: string; password: string };

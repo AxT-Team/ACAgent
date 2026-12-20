@@ -116,9 +116,10 @@ function conditions(l: FileLimits): string[] {
   return out;
 }
 
-function scope(w: Pick<FileWatch, "patterns" | "min_age_s" | "max_depth">): string {
+function scope(w: Pick<FileWatch, "patterns" | "exclude" | "min_age_s" | "max_depth">): string {
   const parts: string[] = [];
   if (w.patterns.length > 0) parts.push(w.patterns.join(" "));
+  if (w.exclude?.length) parts.push(t("排除 {0}", w.exclude.join(" ")));
   if (w.min_age_s > 0) parts.push(t("{0} 天前", Math.round(w.min_age_s / 86400)));
   if (w.max_depth > 0) parts.push(t("深度 {0}", w.max_depth));
   return parts.join(" · ");
@@ -641,6 +642,7 @@ interface WatchModalProps {
 function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
   const [w, setW] = useState<Partial<FileWatch>>({ ...blank, ...watch, limits: { ...noLimits, ...watch.limits } });
   const [patterns, setPatterns] = useState((watch.patterns ?? []).join(" "));
+  const [exclude, setExclude] = useState((watch.exclude ?? []).join(" "));
   const [allHosts, setAllHosts] = useState((watch.agents ?? []).length === 0);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -655,6 +657,7 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
   const applyTemplate = (tg: Template) => {
     setW({ ...blank, ...tg.watch, agents: w.agents, limits: { ...noLimits, ...tg.watch.limits } });
     setPatterns((tg.watch.patterns ?? []).join(" "));
+    setExclude((tg.watch.exclude ?? []).join(" "));
   };
 
   const save = async () => {
@@ -664,6 +667,7 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
         ...w,
         agents: allHosts ? [] : w.agents,
         patterns: patterns.split(/[\s,]+/).filter(Boolean),
+        exclude: exclude.split(/[\s,]+/).filter(Boolean),
         interval_s: Number(w.interval_s),
         timeout_s: Number(w.timeout_s),
         max_depth: Number(w.max_depth),
@@ -744,6 +748,18 @@ function WatchModal({ watch, agents, onClose, onSaved }: WatchModalProps) {
               value={patterns}
               onChange={(e) => setPatterns(e.target.value)}
               placeholder="*.log *.log.*"
+            />
+          </Field>
+          <Field
+            label={t("排除")}
+            hint={t("跳过的文件或目录，空格分隔：名称通配符（如 node_modules *.tmp）或路径内的绝对路径；旧版 Agent 会忽略此项")}
+            full
+          >
+            <input
+              className="input mono"
+              value={exclude}
+              onChange={(e) => setExclude(e.target.value)}
+              placeholder="node_modules *.tmp /var/lib/docker"
             />
           </Field>
           <Field label={t("最大深度")} hint={t("1 表示只统计该目录下一层，0 不限")}>

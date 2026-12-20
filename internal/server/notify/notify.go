@@ -21,7 +21,7 @@ const (
 // kinds lists every channel type, in the order the web UI shows them. To
 // add a channel type, define its Kind in a new file and append it here; the
 // web UI builds the settings form from the Kind's fields.
-var kinds = []*Kind{&telegramKind, &emailKind, &webhookKind}
+var kinds = []*Kind{&telegramKind, &emailKind, &wecomKind, &dingtalkKind, &feishuKind, &webhookKind}
 
 type Worker struct {
 	store *store.Store

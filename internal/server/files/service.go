@@ -181,6 +181,7 @@ func ToTask(w *store.FileWatch) *pb.FileTask {
 		TimeoutS:  w.TimeoutS,
 		Path:      w.Path,
 		Patterns:  w.Patterns,
+		Exclude:   w.Exclude,
 		MaxDepth:  w.MaxDepth,
 		MinAgeS:   w.MinAgeS,
 		TopN:      TopN,

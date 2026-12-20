@@ -338,13 +338,19 @@ function EventRow({ event: e, host, onHandle, onAllow }: EventRowProps) {
   return (
     <div className="lrow pm-event-row">
       <div style={{ minWidth: 0 }}>
-        <div className="lrow-title">
+        <div className="lrow-title pm-event-title">
           <Badge tone={meta.tone}>{meta.label}</Badge>
-          <span className="ellipsis">{e.name}</span>
+          <span className="ellipsis pm-event-name" title={e.name || undefined}>
+            {e.name || `PID ${e.pid}`}
+          </span>
           <span className="chip">{host}</span>
         </div>
         <div className="lrow-sub ellipsis mono" title={e.cmdline || e.exe}>
           {e.cmdline || e.exe || t("无法读取可执行文件路径")}
+        </div>
+        <div className="lrow-sub ellipsis show-sm pm-event-who">
+          {e.user || "—"} · PID {e.pid}
+          {e.parent && ` · ${e.parent}`}
         </div>
       </div>
       <div className="lrow-meta hide-sm" style={{ textAlign: "left" }}>

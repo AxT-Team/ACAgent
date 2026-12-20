@@ -35,6 +35,7 @@ func Validate(w *store.FileWatch) error {
 	}
 	w.Agents = compact(w.Agents)
 	w.Patterns = compact(w.Patterns)
+	w.Exclude = compact(w.Exclude)
 	return filescan.Validate(ToTask(w))
 }
 

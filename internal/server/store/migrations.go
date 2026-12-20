@@ -323,4 +323,17 @@ ALTER TABLE plugins ADD COLUMN signature TEXT NOT NULL DEFAULT '';
 -- ISO 3166-1 country code set by hand; '' means detect from the IP
 ALTER TABLE agents ADD COLUMN region TEXT NOT NULL DEFAULT '';
 `,
+	`
+-- name globs and absolute paths a file watch skips
+ALTER TABLE file_watches ADD COLUMN exclude TEXT NOT NULL DEFAULT '[]';
+
+-- groups shown inside another group's status page, one level deep
+CREATE TABLE status_group_groups (
+	group_id INTEGER NOT NULL REFERENCES status_groups(id) ON DELETE CASCADE,
+	child_id INTEGER NOT NULL REFERENCES status_groups(id) ON DELETE CASCADE,
+	sort_order INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (group_id, child_id)
+);
+CREATE INDEX idx_status_group_groups_child ON status_group_groups (child_id);
+`,
 }

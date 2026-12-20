@@ -230,6 +230,7 @@ export interface ChannelField {
   default?: string;
   options?: { value: string; label: string }[];
   full?: boolean;
+  secret?: boolean;
 }
 
 export interface ChannelKind {
@@ -321,6 +322,8 @@ export interface StatusGroup {
   sort_order: number;
   agents: string[];
   monitors: number[];
+  // groups folded into this group's status page, one level deep
+  groups?: number[];
   theme: StatusTheme;
   created_at: number;
   updated_at: number;
@@ -424,6 +427,7 @@ export interface FileWatch {
   agents: string[];
   path: string;
   patterns: string[];
+  exclude?: string[];
   max_depth: number;
   min_age_s: number;
   interval_s: number;

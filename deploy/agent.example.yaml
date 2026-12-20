@@ -23,6 +23,9 @@ deep:
     allow_paths:
       - /var/log
       - /var/cache
+    # Never scanned, even inside allow_paths; the server cannot override
+    # this. Each file watch can also exclude names or paths of its own.
+    deny_paths: []
     max_tasks: 20
     max_entries: 200000  # per scan; larger trees are reported as incomplete
   processes:

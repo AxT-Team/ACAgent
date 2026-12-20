@@ -10,18 +10,20 @@ import (
 // StatusGroup bundles hosts and monitors into one public status page,
 // served at /status/{slug} and optionally on its own domain.
 type StatusGroup struct {
-	ID          int64       `json:"id"`
-	Name        string      `json:"name"`
-	Slug        string      `json:"slug"`
-	Description string      `json:"description"`
-	Domain      string      `json:"domain"`
-	Public      bool        `json:"public"`
-	SortOrder   int         `json:"sort_order"`
-	Agents      []string    `json:"agents"`
-	Monitors    []int64     `json:"monitors"`
-	Theme       StatusTheme `json:"theme"`
-	CreatedAt   int64       `json:"created_at"`
-	UpdatedAt   int64       `json:"updated_at"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Slug        string   `json:"slug"`
+	Description string   `json:"description"`
+	Domain      string   `json:"domain"`
+	Public      bool     `json:"public"`
+	SortOrder   int      `json:"sort_order"`
+	Agents      []string `json:"agents"`
+	Monitors    []int64  `json:"monitors"`
+	// Groups are shown folded on this group's status page; one level deep.
+	Groups    []int64     `json:"groups"`
+	Theme     StatusTheme `json:"theme"`
+	CreatedAt int64       `json:"created_at"`
+	UpdatedAt int64       `json:"updated_at"`
 }
 
 // StatusTheme customizes the look of a public status page. Every field is
@@ -100,18 +102,40 @@ func (s *Store) loadMembers(ctx context.Context, groups []*StatusGroup) error {
 		}
 	}
 	rows.Close()
-	rows, err = s.db.QueryContext(ctx, `SELECT group_id, monitor_id FROM status_group_monitors ORDER BY sort_order, rowid`)
+	for _, q := range []struct {
+		sql string
+		add func(g *StatusGroup, id int64)
+	}{
+		{`SELECT group_id, monitor_id FROM status_group_monitors ORDER BY sort_order, rowid`,
+			func(g *StatusGroup, id int64) { g.Monitors = append(g.Monitors, id) }},
+		{`SELECT group_id, child_id FROM status_group_groups ORDER BY sort_order, rowid`,
+			func(g *StatusGroup, id int64) { g.Groups = append(g.Groups, id) }},
+	} {
+		if err := s.loadIDs(ctx, q.sql, byID, q.add); err != nil {
+			return err
+		}
+	}
+	for _, g := range groups {
+		if g.Groups == nil {
+			g.Groups = []int64{}
+		}
+	}
+	return nil
+}
+
+func (s *Store) loadIDs(ctx context.Context, query string, byID map[int64]*StatusGroup, add func(*StatusGroup, int64)) error {
+	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var gid, mid int64
-		if err := rows.Scan(&gid, &mid); err != nil {
+		var gid, id int64
+		if err := rows.Scan(&gid, &id); err != nil {
 			return err
 		}
 		if g := byID[gid]; g != nil {
-			g.Monitors = append(g.Monitors, mid)
+			add(g, id)
 		}
 	}
 	return rows.Err()
@@ -219,7 +243,8 @@ func (s *Store) SaveGroup(ctx context.Context, g *StatusGroup) error {
 			return ErrNotFound
 		}
 	}
-	for _, q := range []string{`DELETE FROM status_group_agents WHERE group_id = ?`, `DELETE FROM status_group_monitors WHERE group_id = ?`} {
+	for _, q := range []string{`DELETE FROM status_group_agents WHERE group_id = ?`, `DELETE FROM status_group_monitors WHERE group_id = ?`,
+		`DELETE FROM status_group_groups WHERE group_id = ?`} {
 		if _, err := tx.ExecContext(ctx, q, g.ID); err != nil {
 			return err
 		}
@@ -231,6 +256,11 @@ func (s *Store) SaveGroup(ctx context.Context, g *StatusGroup) error {
 	}
 	for i, id := range g.Monitors {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO status_group_monitors (group_id, monitor_id, sort_order) VALUES (?, ?, ?)`, g.ID, id, i); err != nil {
+			return err
+		}
+	}
+	for i, id := range g.Groups {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO status_group_groups (group_id, child_id, sort_order) VALUES (?, ?, ?)`, g.ID, id, i); err != nil {
 			return err
 		}
 	}

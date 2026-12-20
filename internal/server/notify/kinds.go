@@ -36,6 +36,8 @@ type Field struct {
 	Default     string   `json:"default,omitempty"`
 	Options     []Option `json:"options,omitempty"`
 	Full        bool     `json:"full,omitempty"` // takes a whole form row
+	// Secret masks a non-secret-typed field, e.g. a textarea of headers.
+	Secret bool `json:"secret,omitempty"`
 }
 
 type Option struct {
@@ -88,7 +90,7 @@ func SecretKeys(channelType string) []string {
 	}
 	var out []string
 	for _, f := range k.Fields {
-		if f.Type == FieldSecret {
+		if f.Type == FieldSecret || f.Secret {
 			out = append(out, f.Key)
 		}
 	}

@@ -124,7 +124,7 @@
 - Host offline, CPU / memory / disk / load thresholds, monitor down and recovered, certificate expiring, file
   limits exceeded, suspicious processes, process high usage
 - Rules apply to everything or to a single host / monitor, and fire once the condition has held for a set time
-- Telegram, email (SMTP) and webhook (optional HMAC signature), with automatic retries
+- Telegram, email (SMTP), WeCom, DingTalk, Feishu / Lark bots and webhook (optional HMAC signature, custom headers and body template), with automatic retries
 
 ### Plugins
 
@@ -216,7 +216,7 @@ installs the agent as a Windows service:
 
 ### 3. Set up alerts
 
-Add a Telegram, email or webhook channel under **Notification channels** and send a test message, then attach the
+Add a Telegram, email, WeCom, DingTalk, Feishu or webhook channel under **Notification channels** and send a test message, then attach the
 channel to rules under **Alert rules**.
 
 ## Supported platforms

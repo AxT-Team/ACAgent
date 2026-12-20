@@ -21,6 +21,7 @@ const (
 	MaxPathLen    = 1024
 	MaxPatterns   = 8
 	MaxPatternLen = 128
+	MaxExcludes   = 16
 	MaxDepth      = 64
 	MaxTopN       = 10
 	MaxMinAgeS    = 10 * 365 * 86400
@@ -58,6 +59,14 @@ func Validate(t *pb.FileTask) error {
 	}
 	for _, p := range t.GetPatterns() {
 		if err := ValidatePattern(p); err != nil {
+			return err
+		}
+	}
+	if len(t.GetExclude()) > MaxExcludes {
+		return fmt.Errorf("at most %d excludes", MaxExcludes)
+	}
+	for _, e := range t.GetExclude() {
+		if err := ValidateExclude(t.GetPath(), e); err != nil {
 			return err
 		}
 	}
@@ -106,6 +115,37 @@ func ValidatePattern(p string) error {
 		return fmt.Errorf("invalid pattern %q", p)
 	}
 	return nil
+}
+
+// ValidateExclude accepts a file or directory name glob, or an absolute path
+// below base.
+func ValidateExclude(base, e string) error {
+	if !strings.ContainsAny(e, `/\`) {
+		return ValidatePattern(e)
+	}
+	if err := ValidatePath(e); err != nil {
+		return fmt.Errorf("exclude %q: %w", e, err)
+	}
+	b, x := slashPath(base), slashPath(e)
+	if !strings.HasPrefix(x, strings.TrimSuffix(b, "/")+"/") || x == b {
+		return fmt.Errorf("exclude %q is not inside %s", e, base)
+	}
+	return nil
+}
+
+// slashPath compares paths of any agent OS: forward slashes, no trailing
+// slash, drive letters and Windows paths case-folded.
+func slashPath(p string) string {
+	if !strings.HasPrefix(p, "/") {
+		p = strings.ToLower(strings.ReplaceAll(p, `\`, "/"))
+	}
+	for strings.Contains(p, "//") {
+		p = strings.ReplaceAll(p, "//", "/")
+	}
+	if len(p) > 1 && !strings.HasSuffix(p, ":/") {
+		p = strings.TrimSuffix(p, "/")
+	}
+	return p
 }
 
 func isAbs(p string) bool {

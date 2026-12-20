@@ -27,7 +27,10 @@ const (
 // change them.
 type Options struct {
 	// Roots are cleaned absolute directories; a task path must lie inside one.
-	Roots      []string
+	Roots []string
+	// Deny are cleaned absolute paths that are never scanned, even inside
+	// a root.
+	Deny       []string
 	MaxEntries int
 }
 
@@ -73,6 +76,26 @@ func scan(ctx context.Context, t *pb.FileTask, opt Options) Result {
 		return Result{Error: ErrNotAllowed}
 	}
 
+	for _, d := range opt.Deny {
+		if _, in := within(d, target); in {
+			return Result{Error: ErrNotAllowed}
+		}
+	}
+	skip := map[string]bool{}
+	for _, d := range opt.Deny {
+		if r, in := within(target, d); in {
+			skip[foldCase(r)] = true
+		}
+	}
+	var names []string
+	for _, e := range t.GetExclude() {
+		if !strings.ContainsAny(e, `/\`) {
+			names = append(names, e)
+		} else if r, in := within(target, filepath.Clean(e)); in && r != "." {
+			skip[foldCase(r)] = true
+		}
+	}
+
 	root, err := os.OpenRoot(rootDir)
 	if err != nil {
 		return Result{Error: errorCode(err)}
@@ -92,6 +115,8 @@ func scan(ctx context.Context, t *pb.FileTask, opt Options) Result {
 		root:       root,
 		base:       rel,
 		patterns:   t.GetPatterns(),
+		exclude:    names,
+		skip:       skip,
 		topN:       int(t.GetTopN()),
 		maxDepth:   int(t.GetMaxDepth()),
 		maxEntries: opt.MaxEntries,
@@ -149,6 +174,8 @@ type walker struct {
 	root       *os.Root
 	base       string
 	patterns   []string
+	exclude    []string        // name globs
+	skip       map[string]bool // paths relative to the task path, case-folded
 	cutoff     time.Time
 	topN       int
 	maxDepth   int
@@ -203,6 +230,10 @@ func (w *walker) dir(d pending, stack []pending) ([]pending, bool) {
 			if w.visited%readBatch == 0 && w.ctx.Err() != nil {
 				return stack, true
 			}
+			rel := filepath.Join(d.rel, e.Name())
+			if matchAny(w.exclude, e.Name()) || w.skip[foldCase(rel)] {
+				continue
+			}
 			typ := e.Type()
 			switch {
 			case typ.IsDir():
@@ -210,7 +241,7 @@ func (w *walker) dir(d pending, stack []pending) ([]pending, bool) {
 				if d.depth+1 >= w.maxDepth || !w.sameDevice(e) {
 					continue
 				}
-				stack = append(stack, pending{rel: filepath.Join(d.rel, e.Name()), depth: d.depth + 1})
+				stack = append(stack, pending{rel: rel, depth: d.depth + 1})
 			case typ.IsRegular():
 				if !matchName(w.patterns, e.Name()) {
 					continue
@@ -219,7 +250,7 @@ func (w *walker) dir(d pending, stack []pending) ([]pending, bool) {
 				if err != nil {
 					continue
 				}
-				w.file(filepath.Join(d.rel, e.Name()), info)
+				w.file(rel, info)
 			}
 			// symlinks, sockets, devices and other special files are ignored
 		}
@@ -273,9 +304,10 @@ func (w *walker) file(rel string, info fs.FileInfo) {
 }
 
 func matchName(patterns []string, name string) bool {
-	if len(patterns) == 0 {
-		return true
-	}
+	return len(patterns) == 0 || matchAny(patterns, name)
+}
+
+func matchAny(patterns []string, name string) bool {
 	if runtime.GOOS == "windows" {
 		name = strings.ToLower(name)
 	}
@@ -288,6 +320,13 @@ func matchName(patterns []string, name string) bool {
 		}
 	}
 	return false
+}
+
+func foldCase(p string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(p)
+	}
+	return p
 }
 
 // CleanName makes a file name safe to put on the wire and show in the UI:

@@ -2158,15 +2158,18 @@ func (x *PluginTask) GetSignature() string {
 // 统计一个文件或目录的大小和数量。只读取元数据，不打开文件内容，
 // 路径必须位于 Agent 本地 deep.files.allow_paths 之内。
 type FileTask struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	IntervalS     uint32                 `protobuf:"varint,2,opt,name=interval_s,json=intervalS,proto3" json:"interval_s,omitempty"` // >= 60
-	TimeoutS      uint32                 `protobuf:"varint,3,opt,name=timeout_s,json=timeoutS,proto3" json:"timeout_s,omitempty"`    // 1 ~ 60
-	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`                             // 绝对路径
-	Patterns      []string               `protobuf:"bytes,5,rep,name=patterns,proto3" json:"patterns,omitempty"`                     // 可选，按文件名匹配的通配符，最多 8 个
-	MaxDepth      uint32                 `protobuf:"varint,6,opt,name=max_depth,json=maxDepth,proto3" json:"max_depth,omitempty"`    // 0 不限（仍受 Agent 本地上限约束），<= 64
-	MinAgeS       uint32                 `protobuf:"varint,7,opt,name=min_age_s,json=minAgeS,proto3" json:"min_age_s,omitempty"`     // 只统计修改时间早于该秒数的文件
-	TopN          uint32                 `protobuf:"varint,8,opt,name=top_n,json=topN,proto3" json:"top_n,omitempty"`                // 回传最大的前 N 个文件，0 ~ 10
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	IntervalS uint32                 `protobuf:"varint,2,opt,name=interval_s,json=intervalS,proto3" json:"interval_s,omitempty"` // >= 60
+	TimeoutS  uint32                 `protobuf:"varint,3,opt,name=timeout_s,json=timeoutS,proto3" json:"timeout_s,omitempty"`    // 1 ~ 60
+	Path      string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`                             // 绝对路径
+	Patterns  []string               `protobuf:"bytes,5,rep,name=patterns,proto3" json:"patterns,omitempty"`                     // 可选，按文件名匹配的通配符，最多 8 个
+	MaxDepth  uint32                 `protobuf:"varint,6,opt,name=max_depth,json=maxDepth,proto3" json:"max_depth,omitempty"`    // 0 不限（仍受 Agent 本地上限约束），<= 64
+	MinAgeS   uint32                 `protobuf:"varint,7,opt,name=min_age_s,json=minAgeS,proto3" json:"min_age_s,omitempty"`     // 只统计修改时间早于该秒数的文件
+	TopN      uint32                 `protobuf:"varint,8,opt,name=top_n,json=topN,proto3" json:"top_n,omitempty"`                // 回传最大的前 N 个文件，0 ~ 10
+	// 可选，跳过的文件和目录，最多 16 个：不含路径分隔符的是按名称匹配的通配符
+	// （文件名或目录名，如 node_modules、*.tmp），否则是 path 之内的绝对路径
+	Exclude       []string `protobuf:"bytes,9,rep,name=exclude,proto3" json:"exclude,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2255,6 +2258,13 @@ func (x *FileTask) GetTopN() uint32 {
 		return x.TopN
 	}
 	return 0
+}
+
+func (x *FileTask) GetExclude() []string {
+	if x != nil {
+		return x.Exclude
+	}
+	return nil
 }
 
 type ProcessWatch struct {
@@ -3116,7 +3126,7 @@ const file_proto_acagent_proto_rawDesc = "" +
 	"\aversion\x18\x03 \x01(\tR\aversion\x12\x12\n" +
 	"\x04size\x18\x04 \x01(\x04R\x04size\x12\x16\n" +
 	"\x06config\x18\x05 \x01(\tR\x06config\x12\x1c\n" +
-	"\tsignature\x18\x06 \x01(\tR\tsignature\"\xd4\x01\n" +
+	"\tsignature\x18\x06 \x01(\tR\tsignature\"\xee\x01\n" +
 	"\bFileTask\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -3126,7 +3136,8 @@ const file_proto_acagent_proto_rawDesc = "" +
 	"\bpatterns\x18\x05 \x03(\tR\bpatterns\x12\x1b\n" +
 	"\tmax_depth\x18\x06 \x01(\rR\bmaxDepth\x12\x1a\n" +
 	"\tmin_age_s\x18\a \x01(\rR\aminAgeS\x12\x13\n" +
-	"\x05top_n\x18\b \x01(\rR\x04topN\"-\n" +
+	"\x05top_n\x18\b \x01(\rR\x04topN\x12\x18\n" +
+	"\aexclude\x18\t \x03(\tR\aexclude\"-\n" +
 	"\fProcessWatch\x12\x1d\n" +
 	"\n" +
 	"interval_s\x18\x01 \x01(\rR\tintervalS\"\xb2\x02\n" +

@@ -23,6 +23,7 @@ type FileWatch struct {
 	Agents    []string   `json:"agents"` // empty means every host
 	Path      string     `json:"path"`
 	Patterns  []string   `json:"patterns"`
+	Exclude   []string   `json:"exclude"`
 	MaxDepth  uint32     `json:"max_depth"`
 	MinAgeS   uint32     `json:"min_age_s"`
 	IntervalS uint32     `json:"interval_s"`
@@ -46,14 +47,14 @@ type FileResult struct {
 	Error        string `json:"error"`
 }
 
-const fileWatchColumns = `id, name, agents, path, patterns, max_depth, min_age_s, interval_s, timeout_s, limits, enabled, created_at, updated_at`
+const fileWatchColumns = `id, name, agents, path, patterns, max_depth, min_age_s, interval_s, timeout_s, limits, enabled, created_at, updated_at, exclude`
 
 func scanFileWatch(row interface{ Scan(...any) error }) (*FileWatch, error) {
 	w := &FileWatch{}
-	var agents, patterns, limits string
+	var agents, patterns, limits, exclude string
 	var enabled int
 	err := row.Scan(&w.ID, &w.Name, &agents, &w.Path, &patterns, &w.MaxDepth, &w.MinAgeS, &w.IntervalS,
-		&w.TimeoutS, &limits, &enabled, &w.CreatedAt, &w.UpdatedAt)
+		&w.TimeoutS, &limits, &enabled, &w.CreatedAt, &w.UpdatedAt, &exclude)
 	if err != nil {
 		return nil, err
 	}
@@ -61,6 +62,10 @@ func scanFileWatch(row interface{ Scan(...any) error }) (*FileWatch, error) {
 	_ = json.Unmarshal([]byte(agents), &w.Agents)
 	_ = json.Unmarshal([]byte(patterns), &w.Patterns)
 	_ = json.Unmarshal([]byte(limits), &w.Limits)
+	_ = json.Unmarshal([]byte(exclude), &w.Exclude)
+	if w.Exclude == nil {
+		w.Exclude = []string{}
+	}
 	if w.Agents == nil {
 		w.Agents = []string{}
 	}
@@ -102,17 +107,21 @@ func (s *Store) SaveFileWatch(ctx context.Context, w *FileWatch) error {
 	if w.Patterns == nil {
 		w.Patterns = []string{}
 	}
+	if w.Exclude == nil {
+		w.Exclude = []string{}
+	}
 	agents, _ := json.Marshal(w.Agents)
 	patterns, _ := json.Marshal(w.Patterns)
+	exclude, _ := json.Marshal(w.Exclude)
 	limits, _ := json.Marshal(w.Limits)
 	w.UpdatedAt = nowMs()
 	if w.ID == 0 {
 		w.CreatedAt = w.UpdatedAt
 		res, err := s.db.ExecContext(ctx, `
-			INSERT INTO file_watches (name, agents, path, patterns, max_depth, min_age_s, interval_s, timeout_s, limits, enabled, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			INSERT INTO file_watches (name, agents, path, patterns, max_depth, min_age_s, interval_s, timeout_s, limits, enabled, created_at, updated_at, exclude)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			w.Name, string(agents), w.Path, string(patterns), w.MaxDepth, w.MinAgeS, w.IntervalS, w.TimeoutS,
-			string(limits), boolInt(w.Enabled), w.CreatedAt, w.UpdatedAt)
+			string(limits), boolInt(w.Enabled), w.CreatedAt, w.UpdatedAt, string(exclude))
 		if err != nil {
 			return err
 		}
@@ -121,9 +130,9 @@ func (s *Store) SaveFileWatch(ctx context.Context, w *FileWatch) error {
 	}
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE file_watches SET name = ?, agents = ?, path = ?, patterns = ?, max_depth = ?, min_age_s = ?,
-			interval_s = ?, timeout_s = ?, limits = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+			interval_s = ?, timeout_s = ?, limits = ?, enabled = ?, updated_at = ?, exclude = ? WHERE id = ?`,
 		w.Name, string(agents), w.Path, string(patterns), w.MaxDepth, w.MinAgeS, w.IntervalS, w.TimeoutS,
-		string(limits), boolInt(w.Enabled), w.UpdatedAt, w.ID)
+		string(limits), boolInt(w.Enabled), w.UpdatedAt, string(exclude), w.ID)
 	if err != nil {
 		return err
 	}

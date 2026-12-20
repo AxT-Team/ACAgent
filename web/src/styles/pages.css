@@ -2494,16 +2494,22 @@ a.sv-row:hover {
   animation: fade-in 0.15s var(--ease);
 }
 
+/* three fixed columns keep the device switch centred however wide the
+   title gets (e.g. with the unsaved badge) */
 .designer-top {
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   height: 56px;
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
+}
+
+.designer-top > .designer-actions {
+  justify-self: end;
 }
 
 .designer-title {

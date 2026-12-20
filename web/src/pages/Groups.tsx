@@ -1,4 +1,4 @@
-import { Boxes, Check, Copy, ExternalLink, Globe, Lock, Palette, Pencil, Plus, Trash2 } from "lucide-react";
+import { Boxes, Check, Layers, Copy, ExternalLink, Globe, Lock, Palette, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { Agent, LatencyData, Monitor, StatusGroup } from "../api/types";
@@ -145,8 +145,11 @@ export function GroupsPage() {
       ) : (
         <div className="grp-grid">
           {list.map((g) => {
-            const gh = g.agents.map((id) => hosts.find((a) => a.id === id)).filter((a): a is Agent => !!a);
-            const gm = g.monitors.map((id) => mons.find((m) => m.id === id)).filter((m): m is Monitor => !!m);
+            const kids = (g.groups ?? []).map((id) => list.find((x) => x.id === id)).filter((x) => !!x);
+            const agentIds = [...new Set([...g.agents, ...kids.flatMap((k) => k.agents)])];
+            const monitorIds = [...new Set([...g.monitors, ...kids.flatMap((k) => k.monitors)])];
+            const gh = agentIds.map((id) => hosts.find((a) => a.id === id)).filter((a): a is Agent => !!a);
+            const gm = monitorIds.map((id) => mons.find((m) => m.id === id)).filter((m): m is Monitor => !!m);
             const offline = gh.filter((a) => !a.state.online).length;
             const down = gm.filter((m) => monitorKind(m, m.status) === "down").length;
             const problems = offline + down;
@@ -222,6 +225,12 @@ export function GroupsPage() {
 
                 <footer className="grp-foot">
                   <div className="grp-members">
+                    {kids.map((k) => (
+                      <span key={`g-${k.id}`} className="grp-member" data-tip={t("包含的分组")}>
+                        <Layers size={12} />
+                        <span className="ellipsis">{k.name}</span>
+                      </span>
+                    ))}
                     {gh.map((a) => (
                       <span key={a.id} className={`grp-member ${a.state.online ? "" : "off"}`}>
                         <OsIcon os={a.host_info.os} platform={a.host_info.platform} size={12} />
@@ -237,7 +246,7 @@ export function GroupsPage() {
                         </span>
                       );
                     })}
-                    {gh.length + gm.length === 0 && <span className="muted small">{t("还没有成员")}</span>}
+                    {gh.length + gm.length + kids.length === 0 && <span className="muted small">{t("还没有成员")}</span>}
                   </div>
                 </footer>
               </article>
@@ -251,6 +260,7 @@ export function GroupsPage() {
           group={editing}
           hosts={hosts}
           monitors={mons}
+          groups={list}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
             toast(t("已保存 {0}", name));
@@ -360,12 +370,14 @@ interface GroupModalProps {
   group: Partial<StatusGroup>;
   hosts: Agent[];
   monitors: Monitor[];
+  groups: StatusGroup[];
   onClose: () => void;
   onSaved: (name: string) => void;
 }
 
-function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProps) {
+function GroupModal({ group, hosts, monitors, groups, onClose, onSaved }: GroupModalProps) {
   const [g, setG] = useState<Partial<StatusGroup>>(group);
+  const parent = group.id ? groups.find((x) => x.groups?.includes(group.id!)) : undefined;
   const [slugTouched, setSlugTouched] = useState(!!group.id);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -501,6 +513,33 @@ function GroupModal({ group, hosts, monitors, onClose, onSaved }: GroupModalProp
               value={g.monitors ?? []}
               onChange={(ids) => setG({ ...g, monitors: ids })}
               empty={t("还没有监控项")}
+            />
+          </FieldBlock>
+          <FieldBlock
+            label={t("分组 · 已选 {0}", g.groups?.length ?? 0)}
+            full
+            hint={
+              parent
+                ? t("已被“{0}”包含，不能再包含分组", parent.name)
+                : t("包含的分组在状态页上折叠成一行，显示汇总可用率，展开可看各项服务。只支持一层：包含了其他分组的分组不能再被包含")
+            }
+          >
+            <CheckList
+              items={
+                parent
+                  ? []
+                  : groups
+                      .filter((x) => x.id !== g.id && !x.groups?.length)
+                      .map((x) => ({
+                        id: x.id,
+                        label: x.name,
+                        icon: <Layers size={14} />,
+                        meta: t("{0} 项服务", x.monitors.length),
+                      }))
+              }
+              value={g.groups ?? []}
+              onChange={(ids) => setG({ ...g, groups: ids })}
+              empty={parent ? t("不能包含分组") : t("没有可包含的分组")}
             />
           </FieldBlock>
         </div>

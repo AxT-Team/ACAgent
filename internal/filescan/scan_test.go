@@ -187,3 +187,74 @@ func TestCleanName(t *testing.T) {
 		t.Errorf("not truncated: %d bytes", len(long))
 	}
 }
+
+func TestScanExclude(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a.log"), 10)
+	write(t, filepath.Join(dir, "b.tmp"), 20)
+	write(t, filepath.Join(dir, "cache", "c.log"), 40)
+	write(t, filepath.Join(dir, "keep", "node_modules", "d.js"), 80)
+	write(t, filepath.Join(dir, "keep", "e.log"), 160)
+	write(t, filepath.Join(dir, "secret", "f.key"), 320)
+
+	tk := task(dir)
+	tk.Exclude = []string{"*.tmp", "node_modules", filepath.Join(dir, "cache")}
+	opt := Options{Roots: []string{dir}, Deny: []string{filepath.Join(dir, "secret")}}
+	r := Scan(context.Background(), tk, opt)
+	if !r.OK || r.TotalBytes != 170 || r.FileCount != 2 {
+		t.Fatalf("got ok=%v bytes=%d files=%d err=%s", r.OK, r.TotalBytes, r.FileCount, r.Error)
+	}
+	for _, e := range r.Top {
+		if strings.Contains(e.Path, "secret") || strings.Contains(e.Path, "node_modules") {
+			t.Fatalf("excluded file reported: %s", e.Path)
+		}
+	}
+
+	// a denied path cannot be scanned at all, nor anything below it
+	for _, p := range []string{filepath.Join(dir, "secret"), filepath.Join(dir, "secret", "f.key")} {
+		if r := Scan(context.Background(), task(p), opt); r.Error != ErrNotAllowed {
+			t.Fatalf("%s: got %q, want %q", p, r.Error, ErrNotAllowed)
+		}
+	}
+	// denying a parent of the root closes the whole root
+	opt.Deny = []string{filepath.Dir(dir)}
+	if r := Scan(context.Background(), task(dir), opt); r.Error != ErrNotAllowed {
+		t.Fatalf("got %q, want %q", r.Error, ErrNotAllowed)
+	}
+}
+
+func TestValidateExclude(t *testing.T) {
+	good := [][2]string{
+		{"/var/log", "*.gz"},
+		{"/var/log", "node_modules"},
+		{"/var/log", "/var/log/journal"},
+		{"/", "/proc"},
+		{`C:\logs`, `c:\Logs\old`},
+	}
+	for _, c := range good {
+		if err := ValidateExclude(c[0], c[1]); err != nil {
+			t.Errorf("ValidateExclude(%q, %q) = %v", c[0], c[1], err)
+		}
+	}
+	bad := [][2]string{
+		{"/var/log", ""},
+		{"/var/log", "/var/log"},
+		{"/var/log", "/var/log2/x"},
+		{"/var/log", "/etc"},
+		{"/var/log", "var/log/x"},
+		{"/var/log", "/var/log/../etc"},
+		{"/var/log", "[x"},
+	}
+	for _, c := range bad {
+		if err := ValidateExclude(c[0], c[1]); err == nil {
+			t.Errorf("ValidateExclude(%q, %q) accepted", c[0], c[1])
+		}
+	}
+	tk := task("/var/log")
+	for range MaxExcludes + 1 {
+		tk.Exclude = append(tk.Exclude, "*.gz")
+	}
+	if Validate(tk) == nil {
+		t.Error("too many excludes accepted")
+	}
+}

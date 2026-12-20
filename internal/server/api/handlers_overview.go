@@ -171,6 +171,7 @@ func (s *Server) writePublicStatus(w http.ResponseWriter, r *http.Request, withI
 	if withIDs {
 		order = nil
 	}
+	groups = slices.DeleteFunc(groups, func(g *store.StatusGroup) bool { return !g.Public })
 	views, sections := layoutServices(views, groups, order)
 	payload, err := s.statusPayload(r, agents, views, withIDs)
 	if err != nil {
@@ -204,8 +205,9 @@ func serviceRank(order []string, key string) int {
 
 func monitorKey(id int64) string { return "m:" + strconv.FormatInt(id, 10) }
 
-// layoutServices lays out the default page: monitors that belong to a public
-// group are folded into it, the rest stand alone, and these blocks follow the
+// layoutServices lays out a page: on the default page monitors that belong
+// to a public group, on a group's page those of its included groups, are
+// folded into it, the rest stand alone, and these blocks follow the
 // page's service order. Each group's monitors are placed together, so the
 // page shows a group where its first monitor is. Groups only reference
 // monitors already on the page, so they reveal nothing beyond which public
@@ -223,9 +225,6 @@ func layoutServices(views []monitorView, groups []*store.StatusGroup, order []st
 	blocks := []block{}
 	grouped := map[int64]bool{}
 	for _, g := range groups {
-		if !g.Public {
-			continue
-		}
 		b := block{key: "g:" + strconv.FormatInt(g.ID, 10), group: g}
 		for _, id := range g.Monitors {
 			if v, ok := byID[id]; ok {
