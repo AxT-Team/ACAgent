@@ -185,6 +185,9 @@ curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- uninstall       
 curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
 ```
 
+GitHub 连不上或太慢时（比如国内机器），脚本会自动改用公共 GitHub 代理下载，`--mirror none|<代理地址>` 可以改这个行为。
+如果 `raw.githubusercontent.com` 本身打不开，在地址前加上 `https://hk.gh-proxy.com/`。详见 [部署指南](docs/DEPLOY.md)。
+
 主机详情页的 **更新与卸载** 按钮会按主机的系统给出这些命令。各平台（含 Docker、FreeBSD）的完整说明见
 [安装、更新与卸载](docs/DEPLOY.md#安装更新与卸载)。
 

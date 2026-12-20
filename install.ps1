@@ -25,6 +25,8 @@
 #                   one (acagent plugin trust --official)
 #   -Version        install or upgrade to this release instead of the latest
 #   -Download       directory holding acagent-windows-<arch>.exe, e.g. a mirror
+#   -Mirror         auto (default) tries github.com first and falls back to
+#                   public GitHub proxies; none disables them; or a proxy URL
 param(
 	[string[]]$Endpoint = @(),
 	[string]$Token = "",
@@ -32,6 +34,7 @@ param(
 	[ValidateRange(0, 60)][int]$Interval = 0,
 	[switch]$NoProbes,
 	[string]$Download = "",
+	[string]$Mirror = "auto",
 	[ValidatePattern('^[A-Za-z0-9._+-]*$')][string]$Version = "",
 	[string]$DeepFiles = "",
 	[switch]$DeepProcesses,
@@ -67,6 +70,14 @@ function Set-MachinePath([bool]$add) {
 $repo = "https://github.com/AxT-Team/ACAgent"
 $docs = "$repo/blob/main/docs/DEPLOY.md"
 $script = "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.ps1)))"
+# Public GitHub proxies, tried in order when github.com is unreachable or
+# slow (e.g. in mainland China); the same list as install.sh.
+$mirrors = @("https://hk.gh-proxy.com", "https://edgeone.gh-proxy.com", "https://gh.catmak.name")
+$Mirror = $Mirror.TrimEnd("/")
+if ($Mirror -notmatch '^(auto|none|https?://\S+)$') { throw "-Mirror must be auto, none or an http(s):// URL" }
+# "" is github.com (or -Download) itself, anything else a proxy prefix
+$sources = if ($Download -or $Mirror -eq "none") { @("") } elseif ($Mirror -eq "auto") { @("") + $mirrors } else { @($Mirror) }
+$src = $null
 if (-not $Download) {
 	$Download = if ($Version) { "$repo/releases/download/$Version" } else { "$repo/releases/latest/download" }
 }
@@ -114,6 +125,22 @@ switch ($cpu) {
 	default { throw "unsupported arch: $cpu" }
 }
 
+# Get-File downloads url from the first of the sources that works and returns
+# that source, or $null.
+function Get-File([string]$url, [string]$out, [string[]]$from) {
+	foreach ($s in $from) {
+		$u = if ($s) { "$s/$url" } else { $url }
+		if ($s) { Write-Host "  trying $u" }
+		try {
+			Invoke-WebRequest -UseBasicParsing $u -OutFile $out -TimeoutSec 120
+			return $s
+		} catch {
+			Remove-Item -Force $out -ErrorAction SilentlyContinue
+		}
+	}
+	return $null
+}
+
 # Get-Binary downloads and checks acagent for this machine and returns the
 # path of the temporary file.
 function Get-Binary {
@@ -121,14 +148,20 @@ function Get-Binary {
 	$file = "acagent-windows-$arch.exe"
 	$tmp = Join-Path $env:TEMP ("acagent-" + [guid]::NewGuid() + ".exe")
 	Write-Host "downloading $Download/$file"
-	Invoke-WebRequest -UseBasicParsing "$Download/$file" -OutFile $tmp
+	$script:src = Get-File "$Download/$file" $tmp $sources
+	if ($null -eq $script:src) { throw "download failed: $Download/$file (try -Mirror URL or -Download URL)" }
+	if ($script:src) { $script:script = $script.Replace("irm https://", "irm $($script:src)/https://") }
+	# the checksum comes from github.com or another proxy than the file when possible
+	$order = @($sources | Where-Object { -not $_ -or $_ -ne $script:src })
+	if ($order -notcontains "") { $order = @("") + $order }
+	if ($script:src) { $order += $script:src }
 	$want = ""
-	try {
-		Invoke-WebRequest -UseBasicParsing "$Download/$file.sha256" -OutFile "$tmp.sha256"
+	if ($null -ne (Get-File "$Download/$file.sha256" "$tmp.sha256" $order)) {
 		$want = ((Get-Content "$tmp.sha256" -Raw) -split '\s+')[0].ToLower()
 		Remove-Item -Force "$tmp.sha256"
-	} catch {
-		# no checksum file next to the binary
+	} elseif ($script:src) {
+		Remove-Item -Force $tmp
+		throw "no checksum for $file, refusing a file from $($script:src)"
 	}
 	if ($want -and (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower() -ne $want) {
 		Remove-Item -Force $tmp

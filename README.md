@@ -198,6 +198,10 @@ Without a panel, or after removing it, use the script from this repository; run 
 curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
 ```
 
+When GitHub is unreachable or slow (e.g. in mainland China), the script falls back to public GitHub proxies on its
+own; `--mirror none|<url>` changes that. If `raw.githubusercontent.com` itself is blocked, prefix the URL with
+`https://hk.gh-proxy.com/`. See [docs/DEPLOY.md](docs/DEPLOY.md).
+
 The host page's **Upgrade & uninstall** button shows these commands for each host. See
 [Install, upgrade and uninstall](docs/DEPLOY.md#安装更新与卸载) for every platform, including Docker and FreeBSD.
 

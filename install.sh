@@ -4,6 +4,7 @@
 # the only copy: acserver serves it at /install.sh and every GitHub release
 # carries it, so any of these works:
 #   curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
+#   curl -fsSL https://hk.gh-proxy.com/https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh
 #   curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- upgrade
 #
 # Run without arguments in a terminal for a menu, or pass:
@@ -25,6 +26,9 @@
 #   --version vX.Y.Z    install or upgrade to this release instead of the latest
 #   --download URL      directory holding acagent-<os>-<arch> / acserver-<os>-<arch>,
 #                       e.g. an internal mirror
+#   --mirror auto|none|URL  GitHub proxy for release downloads. auto (default)
+#                       tries github.com first and falls back to the public
+#                       proxies in MIRRORS when it is unreachable or slow
 #   --purge             uninstall: also delete the config and data
 #
 # Agent install (--endpoint and --token are required):
@@ -54,6 +58,12 @@ set -eu
 
 REPO=https://github.com/AxT-Team/ACAgent
 SCRIPT=https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh
+# Public GitHub proxies, tried in order when github.com is unreachable or
+# slow (e.g. in mainland China). Checksums still come from github.com when it
+# answers, otherwise from a different proxy than the file itself.
+MIRRORS="https://hk.gh-proxy.com https://edgeone.gh-proxy.com https://gh.catmak.name"
+MIRROR=auto
+SRC=""
 DOCS=$REPO/blob/main/docs/DEPLOY.md
 
 TARGET=agent
@@ -116,11 +126,12 @@ while [ $# -gt 0 ]; do
 			TRUST_OFFICIAL=1
 			;;
 		--docker) DOCKER=1 ;;
-		--version | --download | --endpoint | --token | --selection | --interval | --deep-files | --listen | --public-url)
+		--version | --download | --mirror | --endpoint | --token | --selection | --interval | --deep-files | --listen | --public-url)
 			value "$@"
 			case "$1" in
 				--version) VERSION=$2 ;;
 				--download) DOWNLOAD=${2%/} ;;
+				--mirror) MIRROR=${2%/} ;;
 				--endpoint) add_endpoint "$2" ;;
 				--token) TOKEN=$2 ;;
 				--selection) SELECTION=$2 ;;
@@ -142,6 +153,10 @@ done
 
 case "$VERSION" in
 	*[!A-Za-z0-9._+-]*) die "--version: unexpected characters" ;;
+esac
+case "$MIRROR" in
+	auto | none | http://?* | https://?*) ;;
+	*) die "--mirror must be auto, none or an http(s):// URL" ;;
 esac
 case "$DOWNLOAD" in
 	"" | http://?* | https://?*) ;;
@@ -191,9 +206,9 @@ fi
 # fetch URL FILE
 fetch() {
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$1" -o "$2"
+		curl -fsSL --connect-timeout 10 --speed-limit 20480 --speed-time 15 "$1" -o "$2"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -qO "$2" "$1"
+		wget -q -T 15 -O "$2" "$1"
 	else
 		die "curl or wget is required"
 	fi
@@ -207,6 +222,52 @@ sha256() {
 	fi
 }
 
+# sources lists where release files come from: "-" is github.com (or the
+# --download directory) itself, anything else a proxy prefix.
+sources() {
+	if [ -n "$DOWNLOAD" ] || [ "$MIRROR" = none ]; then
+		echo -
+	elif [ "$MIRROR" = auto ]; then
+		echo - "$MIRRORS"
+	else
+		echo "$MIRROR"
+	fi
+}
+
+# try SOURCE URL FILE
+try() {
+	if [ "$1" = - ]; then
+		fetch "$2" "$3" 2>/dev/null
+	else
+		echo "  trying $1/$2"
+		fetch "$1/$2" "$3" 2>/dev/null
+	fi
+}
+
+# get URL FILE downloads from the first source that works and sets SRC to it.
+get() {
+	for s in $(sources); do
+		if try "$s" "$1" "$2"; then
+			SRC=$s
+			return 0
+		fi
+	done
+	return 1
+}
+
+# get_sum URL FILE downloads a checksum file from github.com or another
+# source than SRC first, so one proxy cannot hand out both a file and its
+# checksum.
+get_sum() {
+	list=$(sources)
+	[ -n "$DOWNLOAD" ] || [ "$MIRROR" = auto ] || [ "$MIRROR" = none ] || list="- $list"
+	for s in $list; do
+		[ "$s" != - ] && [ "$s" = "$SRC" ] && continue
+		try "$s" "$1" "$2" && return 0
+	done
+	[ -n "$SRC" ] && [ "$SRC" != - ] && try "$SRC" "$1" "$2"
+}
+
 installed_version() {
 	"$BIN" -version 2>/dev/null || echo unknown
 }
@@ -215,7 +276,7 @@ installed_version() {
 # into $tmp, for releases that have no bare binary of it (acserver before
 # v1.0.4).
 fetch_archive() {
-	fetch "$1/SHA256SUMS" "$tmp.sums" 2>/dev/null || {
+	get_sum "$1/SHA256SUMS" "$tmp.sums" || {
 		rm -f "$tmp.sums"
 		return 1
 	}
@@ -225,7 +286,7 @@ fetch_archive() {
 	sum=${line%% *}
 	archive=${line##* }
 	echo "downloading $1/$archive"
-	fetch "$1/$archive" "$tmp.tgz" || {
+	get "$1/$archive" "$tmp.tgz" || {
 		rm -f "$tmp.tgz"
 		return 1
 	}
@@ -255,16 +316,20 @@ install_binary() {
 	file=$NAME-$OS-$ARCH
 	tmp=$(mktemp "${TMPDIR:-/tmp}/$NAME.XXXXXX")
 	echo "downloading $base/$file"
-	if ! fetch "$base/$file" "$tmp" 2>/dev/null; then
+	SRC=""
+	if ! get "$base/$file" "$tmp"; then
 		if ! fetch_archive "$base"; then
 			rm -f "$tmp"
-			die "download failed: $base/$file"
+			die "download failed: $base/$file (try --mirror URL or --download URL)"
 		fi
-	elif fetch "$base/$file.sha256" "$tmp.sha256" 2>/dev/null; then
+	elif get_sum "$base/$file.sha256" "$tmp.sha256"; then
 		if [ "$(cut -d' ' -f1 <"$tmp.sha256")" != "$(sha256 "$tmp")" ]; then
 			rm -f "$tmp" "$tmp.sha256"
 			die "checksum mismatch for $file"
 		fi
+	elif [ "$SRC" != - ]; then
+		rm -f "$tmp"
+		die "no checksum for $file, refusing a file from $SRC"
 	fi
 	rm -f "$tmp.sha256"
 	chmod 0755 "$tmp"
@@ -505,7 +570,9 @@ log_hint() {
 script_cmd() {
 	t=""
 	[ "$TARGET" = server ] && t="server "
-	echo "curl -fsSL $SCRIPT | sudo sh -s -- $t$1"
+	u=$SCRIPT
+	[ -n "$SRC" ] && [ "$SRC" != - ] && u=$SRC/$SCRIPT
+	echo "curl -fsSL $u | sudo sh -s -- $t$1"
 }
 
 # keep prints a top-level section of the existing agent config, if any

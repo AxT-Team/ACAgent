@@ -61,8 +61,13 @@ install.sh [agent|server] [install|upgrade|uninstall] [参数]
 - 服务管理：Linux 自动识别 systemd 或 OpenRC（Alpine），macOS 用 launchd。
 
 下面的 `<脚本>` 指 `curl -fsSL https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh | sudo sh -s --`。
-访问不了 GitHub 时，把地址换成自己的面板（如 `https://probe.example.com/install.sh`）或 Release 里的
-`install.sh`，再用 `--download` 指向存放二进制的镜像目录。
+**国内下载**：脚本先连 GitHub，连不上或速度低于 20 KB/s 时，依次改用公共 GitHub 代理 `hk.gh-proxy.com`、
+`edgeone.gh-proxy.com`、`gh.catmak.name`，不用加参数。用代理下载时，SHA-256 校验值优先从 GitHub 获取，否则从另一个代理获取，
+拿不到校验值就拒绝安装。`--mirror <代理地址>` 指定代理，`--mirror none` 只连 GitHub。
+`raw.githubusercontent.com` 本身访问不了时，脚本地址也加上代理前缀：
+`curl -fsSL https://hk.gh-proxy.com/https://raw.githubusercontent.com/AxT-Team/ACAgent/main/install.sh -o install.sh && sudo sh install.sh`。
+公共代理由第三方运营，可能随时失效；需要稳定时，用自己的面板地址（如 `https://probe.example.com/install.sh`）下载脚本，
+再用 `--download` 指向自己的镜像目录。
 
 **兼容性**：动作、参数、安装路径、Release 文件名（`acagent-<系统>-<架构>`、`<程序>_<版本>_<系统>_<架构>.tar.gz`、
 `SHA256SUMS`）和程序的 `-version`、`-config` 参数都是固定约定，以后只增不改。所以旧面板提供的旧脚本也能装新版本，
@@ -96,6 +101,7 @@ install.sh [agent|server] [install|upgrade|uninstall] [参数]
 | --- | --- |
 | `--version <tag>` | 安装或更新到指定版本，默认最新版 |
 | `--download <url>` | 从其他目录下载二进制（下面放 `acagent-<系统>-<架构>` 等文件），用于内网镜像 |
+| `--mirror auto\|none\|<url>` | GitHub 代理。`auto`（默认）GitHub 连不上或太慢时依次换公共代理，`none` 只连 GitHub，也可以指定代理地址 |
 | `--purge` | 卸载时同时删除配置和数据 |
 
 ## 部署 Server
@@ -262,7 +268,7 @@ curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- \
   --token aca_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-脚本会从 GitHub Release 下载 `acagent-<系统>-<架构>`，存在 `.sha256` 时校验，写入
+脚本会从 GitHub Release 下载 `acagent-<系统>-<架构>`（GitHub 不通时换公共代理），存在 `.sha256` 时校验，写入
 `/etc/acagent/config.yaml`，注册并启动服务：systemd、OpenRC（Alpine）或 macOS 的 launchd。
 systemd 下 Agent 以 `DynamicUser` 运行，OpenRC 和 launchd 下以专门的 `acagent` 用户运行，配置文件只有 root
 和这个用户能读。更新和卸载见 [安装、更新与卸载](#安装更新与卸载)。
@@ -312,6 +318,7 @@ SYSTEM 能访问，日志写在其中的 `acagent.log`。服务以 LocalSystem �
 | `-Interval <秒>` | 上报间隔，1～60 秒，默认 5 秒 |
 | `-NoProbes` | 不执行面板下发的 Ping / TCP / HTTP 探测 |
 | `-Download <url>` | 从其他地址下载二进制（目录地址，下面放 `acagent-windows-<架构>.exe`） |
+| `-Mirror auto\|none\|<url>` | GitHub 代理，用法同 `--mirror` |
 | `-Version <tag>` | 安装或更新到指定版本，默认最新版 |
 | `-DeepFiles 'C:\logs,D:\data'` | 开启文件统计，并允许统计这些目录 |
 | `-DeepProcesses` | 开启进程监控 |
