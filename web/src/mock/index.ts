@@ -968,7 +968,7 @@ function credentials(ag: Agent): AgentCredentials {
     base: "https://probe.example.com",
     endpoint: ws,
     config: `server:\n  endpoints:\n    - ${ws}\n  selection: auto\n  token: ${token}\n`,
-    install: `curl -fsSL https://probe.example.com/install.sh | sudo bash -s -- --endpoint ${ws} --token ${token}`,
+    install: `curl -fsSL https://probe.example.com/install.sh | sudo sh -s -- --endpoint ${ws} --token ${token}`,
     install_windows: `[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Endpoint '${ws}' -Token '${token}'`,
   };
 }

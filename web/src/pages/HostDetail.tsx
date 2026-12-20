@@ -9,6 +9,7 @@ import {
   Pencil,
   ScanEye,
   Trash2,
+  Wrench,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -29,7 +30,7 @@ import { useApi } from "../hooks/useApi";
 import { useLive } from "../hooks/useLive";
 import { fileStateKind, filesSnippet, processesSnippet } from "../lib/deep";
 import { ago, bytes, dateTime, duration, pct, rate, splitRate } from "../lib/format";
-import { Credentials, installOsOf } from "../components/Credentials";
+import { AgentMaintenance, Credentials, installOsOf, UninstallCommand } from "../components/Credentials";
 import { t } from "../i18n";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d";
@@ -86,6 +87,7 @@ export function HostDetailPage() {
   const metrics = useApi<MetricPoint[]>(`/api/agents/${id}/metrics?range=${range}`, range === "15m" ? 5000 : 30000);
   const [editing, setEditing] = useState(false);
   const [creds, setCreds] = useState<AgentCredentials | null>(null);
+  const [maintaining, setMaintaining] = useState(false);
 
   // Ask the agent for 1s reports while this page is open.
   useEffect(() => {
@@ -127,6 +129,7 @@ export function HostDetailPage() {
   const state = live.agents[a.id] ?? a.state;
   const l = state.latest;
   const info = a.host_info;
+  const installOs = installOsOf(info?.os ?? "");
   const memPct = pct(l?.mem_used, info.mem_total);
   const diskPct = pct(l?.disk_used, info.disk_total);
   const [inValue, inUnit] = compactRate(l?.net_in);
@@ -149,8 +152,20 @@ export function HostDetailPage() {
   const remove = async () => {
     const ok = await confirm({
       title: t("删除 {0}", a.name),
-      message: t(
-        "主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。",
+      message: (
+        <div className="stack">
+          <span>
+            {t(
+              "主机和它的全部历史数据都会被删除，此操作无法撤销。由这台主机执行的监控会被暂停，可以在编辑时改由其他主机或面板执行后重新启用。",
+            )}
+          </span>
+          {installOs !== "other" && (
+            <>
+              <span>{t("在面板里删除主机不会卸载主机上的 Agent，删除后在主机上执行下面的命令卸载：")}</span>
+              <UninstallCommand os={installOs} />
+            </>
+          )}
+        </div>
       ),
       confirm: t("删除"),
       danger: true,
@@ -198,6 +213,10 @@ export function HostDetailPage() {
           <button type="button" className="btn" onClick={rotate}>
             <KeyRound size={13} />
             {t("重置 Token")}
+          </button>
+          <button type="button" className="btn" onClick={() => setMaintaining(true)}>
+            <Wrench size={13} />
+            {t("更新与卸载")}
           </button>
           <button type="button" className="btn btn-danger btn-icon" onClick={remove} title={t("删除主机")}>
             <Trash2 size={14} />
@@ -371,8 +390,11 @@ export function HostDetailPage() {
           }}
         />
       )}
+      <Modal open={maintaining} crumb={a.name} title={t("更新与卸载")} onClose={() => setMaintaining(false)}>
+        <AgentMaintenance os={installOs} />
+      </Modal>
       <Modal open={creds !== null} crumb={a.name} title={t("新的安装凭据")} onClose={() => setCreds(null)}>
-        {creds && <Credentials creds={creds} os={installOsOf(a.host_info?.os ?? "")} />}
+        {creds && <Credentials creds={creds} os={installOs} />}
       </Modal>
     </div>
   );
@@ -579,9 +601,7 @@ function EditHostModal({ agent, onClose, onSaved }: EditHostModalProps) {
           hint={form.region ? undefined : t("按连接 IP 识别，内网或经过代理时识别不准，可以手动指定")}
         >
           <select className="select" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })}>
-            <option value="">
-              {agent.country ? t("自动：{0}", regionName(agent.country)) : t("自动（未识别）")}
-            </option>
+            <option value="">{agent.country ? t("自动：{0}", regionName(agent.country)) : t("自动（未识别）")}</option>
             {regionCodes().map((c) => (
               <option key={c} value={c}>
                 {regionName(c)}

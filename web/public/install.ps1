@@ -1,14 +1,18 @@
-# ACAgent installer for Windows. Served by acserver at /install.ps1.
+# Installs, upgrades and uninstalls acagent on Windows. Served by acserver
+# at /install.ps1 and attached to every GitHub release; the Linux and macOS
+# counterpart is install.sh with the same actions.
 # Run in PowerShell as Administrator:
 #   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Endpoint wss://host/agent/ws -Token TOKEN
-#     [-Selection auto|ordered] [-Interval SECONDS] [-NoProbes] [-Download URL]
+#     [-Selection auto|ordered] [-Interval SECONDS] [-NoProbes] [-Download URL] [-Version vX.Y.Z]
 #     [-DeepFiles 'C:\logs,D:\data'] [-DeepProcesses] [-DeepCmdline] [-Plugins] [-TrustOfficial]
-#   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Uninstall
+#   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Upgrade [-Version vX.Y.Z]
+#   & ([scriptblock]::Create((irm https://probe.example.com/install.ps1))) -Uninstall [-Purge]
 #
 # Deep monitoring and plugins are off unless enabled here or in the config
 # file. Re-running the installer keeps the report:, probes:, deep: and
 # plugins: sections of an existing config unless the matching options are
-# given, and always keeps collect: and buffer:.
+# given, and always keeps collect: and buffer:. -Upgrade only replaces the
+# binary; -Uninstall keeps the config and data unless -Purge is given.
 #   -Endpoint       one or more addresses: -Endpoint 'wss://a/agent/ws','wss://b/agent/ws'
 #   -Selection      auto picks the fastest endpoint, ordered the first that works
 #   -Interval       report interval in seconds, 1-60 (default 5)
@@ -17,19 +21,24 @@
 #                   trusted on this host)
 #   -TrustOfficial  also run plugins signed by AxT-Team without trusting each
 #                   one (acagent plugin trust --official)
+#   -Version        install or upgrade to this release instead of the latest
+#   -Download       directory holding acagent-windows-<arch>.exe, e.g. a mirror
 param(
 	[string[]]$Endpoint = @(),
 	[string]$Token = "",
 	[ValidateSet("", "auto", "ordered")][string]$Selection = "",
 	[ValidateRange(0, 60)][int]$Interval = 0,
 	[switch]$NoProbes,
-	[string]$Download = "https://github.com/AxT-Team/ACAgent/releases/latest/download",
+	[string]$Download = "",
+	[ValidatePattern('^[A-Za-z0-9._+-]*$')][string]$Version = "",
 	[string]$DeepFiles = "",
 	[switch]$DeepProcesses,
 	[switch]$DeepCmdline,
 	[switch]$Plugins,
 	[switch]$TrustOfficial,
-	[switch]$Uninstall
+	[switch]$Upgrade,
+	[switch]$Uninstall,
+	[switch]$Purge
 )
 
 $ErrorActionPreference = "Stop"
@@ -53,24 +62,47 @@ function Set-MachinePath([bool]$add) {
 	[Environment]::SetEnvironmentVariable("Path", ($parts -join ";"), "Machine")
 }
 
+$repo = "https://github.com/AxT-Team/ACAgent"
+$docs = "$repo/blob/main/docs/DEPLOY.md"
+$script = "& ([scriptblock]::Create((irm $repo/releases/latest/download/install.ps1)))"
+if (-not $Download) {
+	$Download = if ($Version) { "$repo/releases/download/$Version" } else { "$repo/releases/latest/download" }
+}
+$Download = $Download.TrimEnd("/")
+if ($Download -notmatch '^https?://\S+$') { throw "-Download must be an http:// or https:// URL" }
+
 $svc = Get-Service -Name $name -ErrorAction SilentlyContinue
-if ($svc -and $svc.Status -ne "Stopped") {
-	Stop-Service -Name $name -Force
+
+function Stop-Agent {
+	if ($svc -and (Get-Service -Name $name).Status -ne "Stopped") {
+		Stop-Service -Name $name -Force
+	}
+}
+
+function Get-InstalledVersion {
+	if (-not (Test-Path $exe)) { return "unknown" }
+	$v = & $exe -version 2>$null
+	if ($LASTEXITCODE -ne 0 -or -not $v) { return "unknown" }
+	return "$v".Trim()
 }
 
 if ($Uninstall) {
-	if ($svc) { sc.exe delete $name | Out-Null }
+	Stop-Agent
+	if ($svc) {
+		sc.exe delete $name | Out-Null
+		# the service entry is only removed once nothing holds it open
+		for ($i = 0; $i -lt 20 -and (Get-Service -Name $name -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+	}
 	Set-MachinePath $false
-	Remove-Item -Recurse -Force $binDir, $dataDir -ErrorAction SilentlyContinue
-	Write-Host "acagent removed"
+	Remove-Item -Recurse -Force $binDir -ErrorAction SilentlyContinue
+	if (Test-Path $exe) { throw "could not delete $exe, stop the acagent process and run -Uninstall again" }
+	if ($Purge) {
+		Remove-Item -Recurse -Force $dataDir -ErrorAction SilentlyContinue
+		Write-Host "acagent removed, including $dataDir"
+	} else {
+		Write-Host "acagent removed; kept $dataDir, add -Purge to delete it too"
+	}
 	return
-}
-
-if (-not $Endpoint -or -not $Token) {
-	throw "-Endpoint and -Token are required"
-}
-foreach ($e in $Endpoint) {
-	if ($e -notmatch '^wss?://[^\s''"\\]+$') { throw "-Endpoint: $e is not a ws:// or wss:// URL" }
 }
 
 $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
@@ -78,6 +110,60 @@ switch ($cpu) {
 	"AMD64" { $arch = "amd64" }
 	"ARM64" { $arch = "arm64" }
 	default { throw "unsupported arch: $cpu" }
+}
+
+# Get-Binary downloads and checks acagent for this machine and returns the
+# path of the temporary file.
+function Get-Binary {
+	[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+	$file = "acagent-windows-$arch.exe"
+	$tmp = Join-Path $env:TEMP ("acagent-" + [guid]::NewGuid() + ".exe")
+	Write-Host "downloading $Download/$file"
+	Invoke-WebRequest -UseBasicParsing "$Download/$file" -OutFile $tmp
+	$want = ""
+	try {
+		Invoke-WebRequest -UseBasicParsing "$Download/$file.sha256" -OutFile "$tmp.sha256"
+		$want = ((Get-Content "$tmp.sha256" -Raw) -split '\s+')[0].ToLower()
+		Remove-Item -Force "$tmp.sha256"
+	} catch {
+		# no checksum file next to the binary
+	}
+	if ($want -and (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower() -ne $want) {
+		Remove-Item -Force $tmp
+		throw "checksum mismatch for $file"
+	}
+	return $tmp
+}
+
+function Write-Notes {
+	Write-Host ""
+	Write-Host "  upgrade:   $script -Upgrade"
+	Write-Host "  uninstall: $script -Uninstall -Purge"
+	Write-Host "  logs:      $(Join-Path $dataDir 'acagent.log')"
+	Write-Host "  docs:      $docs"
+}
+
+if ($Upgrade) {
+	if (-not $svc -or -not (Test-Path $config)) { throw "acagent is not installed here; install it first, see $docs" }
+	$old = Get-InstalledVersion
+	$tmp = Get-Binary
+	Stop-Agent
+	New-Item -ItemType Directory -Force $binDir | Out-Null
+	Move-Item -Force $tmp $exe
+	Start-Service -Name $name
+	Write-Host "acagent upgraded: $old -> $(Get-InstalledVersion)"
+	return
+}
+
+if (-not $Endpoint -or -not $Token) {
+	if ($svc) { throw "-Endpoint and -Token are required; to upgrade the installed agent run: $script -Upgrade" }
+	throw "-Endpoint and -Token are required"
+}
+foreach ($e in $Endpoint) {
+	if ($e -notmatch '^wss?://[^\s''"\\]+$') { throw "-Endpoint: $e is not a ws:// or wss:// URL" }
+}
+if ($Token -notmatch '^[A-Za-z0-9_.-]+$') {
+	throw "-Token: unexpected characters"
 }
 
 # Get-Section returns a top-level section of the existing config.
@@ -124,22 +210,8 @@ $report = if ($Interval -gt 0) { @("report:", "  interval: ${Interval}s") } else
 $probes = if ($NoProbes) { @("probes:", "  enabled: false") } else { @(Get-Section "probes") }
 $kept = @(Get-Section "collect") + @(Get-Section "buffer")
 
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
-$tmp = Join-Path $env:TEMP ("acagent-" + [guid]::NewGuid() + ".exe")
-Invoke-WebRequest -UseBasicParsing "$Download/acagent-windows-$arch.exe" -OutFile $tmp
-$want = ""
-try {
-	Invoke-WebRequest -UseBasicParsing "$Download/acagent-windows-$arch.exe.sha256" -OutFile "$tmp.sha256"
-	$want = ((Get-Content "$tmp.sha256" -Raw) -split '\s+')[0].ToLower()
-	Remove-Item -Force "$tmp.sha256"
-} catch {
-	# no checksum file next to the binary
-}
-if ($want -and (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower() -ne $want) {
-	Remove-Item -Force $tmp
-	throw "checksum mismatch for acagent-windows-$arch.exe"
-}
-
+$tmp = Get-Binary
+Stop-Agent
 New-Item -ItemType Directory -Force $binDir, $dataDir | Out-Null
 Move-Item -Force $tmp $exe
 
@@ -147,9 +219,6 @@ Move-Item -Force $tmp $exe
 # only Administrators and SYSTEM may read or change this directory.
 icacls $dataDir /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" | Out-Null
 
-if ($Token -notmatch '^[A-Za-z0-9_.-]+$') {
-	throw "-Token: unexpected characters"
-}
 $lines = @("server:", "  endpoints:")
 foreach ($e in $Endpoint) {
 	$lines += "    - '$e'"
@@ -173,4 +242,5 @@ sc.exe failure $name reset= 86400 actions= restart/5000/restart/5000/restart/600
 sc.exe failureflag $name 1 | Out-Null
 Set-MachinePath $true
 Start-Service -Name $name
-Write-Host "acagent installed and started"
+Write-Host "acagent $(Get-InstalledVersion) installed and started"
+Write-Notes

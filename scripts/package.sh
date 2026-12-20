@@ -16,6 +16,8 @@ if [ ! -f web/dist/index.html ]; then
 	exit 1
 fi
 
+cp web/public/install.sh web/public/install.ps1 "$OUT/"
+
 sum() { (cd "$(dirname "$1")" && sha256sum "$(basename "$1")" >"$(basename "$1").sha256"); }
 
 for target in $TARGETS; do
@@ -46,9 +48,10 @@ for target in $TARGETS; do
 		[ "$os" = linux ] && cp "deploy/$prog.service" "$stage/$name/"
 		cp README.md LICENSE "$stage/$name/"
 
-		if [ "$os" = linux ] && [ "$prog" = acagent ]; then
-			cp "$stage/$name/acagent" "$OUT/acagent-linux-$arch"
-			sum "$OUT/acagent-linux-$arch"
+		# install.sh fetches these bare binaries
+		if [ "$os" = linux ] || [ "$os" = darwin ]; then
+			cp "$stage/$name/$prog" "$OUT/$prog-$os-$arch"
+			sum "$OUT/$prog-$os-$arch"
 		fi
 
 		if [ "$os" = windows ] && [ "$prog" = acagent ]; then

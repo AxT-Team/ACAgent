@@ -13,8 +13,72 @@ export type InstallOs = "linux" | "windows" | "other";
 // installOsOf maps the OS an agent reported to the installer to show.
 export function installOsOf(os: string): InstallOs {
   if (os === "windows") return "windows";
-  if (os === "" || os === "linux") return "linux";
+  if (os === "" || os === "linux" || os === "darwin") return "linux";
   return "other";
+}
+
+export const deployDocs = "https://github.com/AxT-Team/ACAgent/blob/main/docs/DEPLOY.md";
+const tls12 = "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; ";
+
+// scriptCommand runs the installer served by the panel at base with args.
+function scriptCommand(base: string, windows: boolean, args: string): string {
+  return windows
+    ? `${tls12}& ([scriptblock]::Create((irm ${base}/install.ps1))) ${args}`
+    : `curl -fsSL ${base}/install.sh | sudo sh -s -- ${args}`;
+}
+
+// maintenanceCommands returns the upgrade and uninstall commands for an
+// installed agent, or null where there is no installer.
+export function maintenanceCommands(base: string, os: InstallOs): { upgrade: string; uninstall: string } | null {
+  if (os === "other") return null;
+  const windows = os === "windows";
+  return {
+    upgrade: scriptCommand(base, windows, windows ? "-Upgrade" : "upgrade"),
+    uninstall: scriptCommand(base, windows, windows ? "-Uninstall -Purge" : "uninstall --purge"),
+  };
+}
+
+export function UninstallCommand({ os }: { os: InstallOs }) {
+  const cmds = maintenanceCommands(window.location.origin, os);
+  if (!cmds) return null;
+  return <CopyBox text={cmds.uninstall} prompt={os === "windows" ? "PS>" : "$"} />;
+}
+
+// AgentMaintenance shows how to upgrade or remove the agent on a host.
+export function AgentMaintenance({ os }: { os: InstallOs }) {
+  const cmds = maintenanceCommands(window.location.origin, os);
+  const prompt = os === "windows" ? "PS>" : "$";
+  return (
+    <div className="stack">
+      {cmds ? (
+        <>
+          <p className="text-2 small">
+            {os === "windows"
+              ? t("在主机上以管理员身份打开 PowerShell 执行。")
+              : t("在主机上以 root 执行，支持 systemd、OpenRC 和 macOS launchd。")}
+          </p>
+          <h4 className="inst-title">{t("更新")}</h4>
+          <p className="text-2 small">{t("下载最新版本替换程序并重启服务，配置和插件数据保持不变。")}</p>
+          <CopyBox text={cmds.upgrade} prompt={prompt} />
+          <h4 className="inst-title">{t("卸载")}</h4>
+          <p className="text-2 small">
+            {t(
+              "停止并删除服务、程序、配置和插件数据。去掉 {0} 会保留配置和数据。",
+              os === "windows" ? "-Purge" : "--purge",
+            )}
+          </p>
+          <CopyBox text={cmds.uninstall} prompt={prompt} />
+        </>
+      ) : (
+        <p className="text-2 small">{t("这个系统没有安装脚本，按部署指南手动更新或卸载。")}</p>
+      )}
+      <p className="text-2 small">
+        <a href={deployDocs} target="_blank" rel="noreferrer">
+          {t("部署指南：安装、更新与卸载")}
+        </a>
+      </p>
+    </div>
+  );
 }
 
 interface Options {
@@ -76,7 +140,7 @@ function linuxCommand(creds: AgentCredentials, o: Options, p: Plan, linux: boole
   if (o.official) args.push("--trust-official");
   else if (o.plugins) args.push("--plugins");
   if (o.plugins && o.docker && linux) args.push("--docker");
-  return `curl -fsSL ${creds.base}/install.sh | sudo bash -s -- ${args.join(" ")}`;
+  return scriptCommand(creds.base, false, args.join(" "));
 }
 
 function windowsCommand(creds: AgentCredentials, o: Options, p: Plan): string {
@@ -89,10 +153,7 @@ function windowsCommand(creds: AgentCredentials, o: Options, p: Plan): string {
   if (o.procs) args.push(o.cmdline ? "-DeepCmdline" : "-DeepProcesses");
   if (o.official) args.push("-TrustOfficial");
   else if (o.plugins) args.push("-Plugins");
-  return (
-    "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; " +
-    `& ([scriptblock]::Create((irm ${creds.base}/install.ps1))) ${args.join(" ")}`
-  );
+  return scriptCommand(creds.base, true, args.join(" "));
 }
 
 function configYaml(creds: AgentCredentials, o: Options, p: Plan): string {
@@ -183,7 +244,9 @@ export function Credentials({ creds, os = "linux" }: { creds: AgentCredentials; 
               ? t(
                   "在目标服务器上以管理员身份打开 PowerShell 执行，会安装二进制、写入配置并注册为开机自启的 Windows 服务。",
                 )
-              : t("在目标服务器上以 root 执行，会安装二进制、写入配置并注册 systemd 服务。")}
+              : t(
+                  "在目标服务器上以 root 执行，会安装二进制、写入配置并注册系统服务（systemd、OpenRC 或 macOS launchd）。",
+                )}
           </p>
           <CopyBox text={command} prompt={windows ? "PS>" : "$"} />
         </>

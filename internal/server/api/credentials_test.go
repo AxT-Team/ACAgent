@@ -18,7 +18,7 @@ func TestCreateAgentReturnsInstallCommands(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &c); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(c.Install, "/install.sh | sudo bash") || !strings.Contains(c.Install, c.Token) {
+	if !strings.Contains(c.Install, "/install.sh | sudo sh") || !strings.Contains(c.Install, c.Token) {
 		t.Fatalf("linux install: %q", c.Install)
 	}
 	if !strings.Contains(c.InstallWindows, "/install.ps1") || !strings.Contains(c.InstallWindows, "-Token '"+c.Token+"'") ||
