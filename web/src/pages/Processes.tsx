@@ -373,23 +373,27 @@ function EventRow({ event: e, host, onHandle, onAllow }: EventRowProps) {
       <div className="lrow-actions">
         {suspicious && !e.handled_at && (
           <>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => onAllow(false)}
-              title={t("只对这台主机放行")}
-            >
-              <ShieldPlus size={13} />
-              {t("加入白名单")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => onAllow(true)}
-              title={t("对全部主机放行")}
-            >
-              {t("全部主机")}
-            </button>
+            {(e.name || e.exe) && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onAllow(false)}
+                  title={t("只对这台主机放行")}
+                >
+                  <ShieldPlus size={13} />
+                  {t("加入白名单")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onAllow(true)}
+                  title={t("对全部主机放行")}
+                >
+                  {t("全部主机")}
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="btn btn-ghost btn-icon btn-sm"

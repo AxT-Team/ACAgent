@@ -102,6 +102,7 @@
   "CPU 占用过高": "High CPU usage",
   "内存占用过高": "High memory usage",
   "匹配规则为 1–512 个字符": "Match rules must be 1–512 characters",
+  "无法读取这个进程的名称和路径，不能加入白名单，请标记为已处理": "The name and path of this process could not be read, so it cannot be whitelisted; mark it as handled instead",
   "匹配规则不是有效的通配符": "The match rule is not a valid wildcard",
   "用户名无效": "Invalid username",
   "备注最多 200 个字符": "Notes can be at most 200 characters",

@@ -270,7 +270,8 @@ func (s *Service) flagLocked(agentID string, snap *Snapshot) {
 			if s.cfg.DetectTemp && inTempDir(g.Exe, s.cfg.TempDirs) {
 				g.Flags = append(g.Flags, KindTemp)
 			}
-			if s.cfg.DetectNew && baselined {
+			// a process the agent could not name cannot be whitelisted
+			if s.cfg.DetectNew && baselined && identity(g) != "" {
 				g.Flags = append(g.Flags, KindNew)
 			}
 		}
@@ -443,7 +444,7 @@ func (s *Service) saveBaselineLocked(ctx context.Context, agentID string, snap *
 	rules := []*store.ProcessRule{}
 	for i := range snap.Groups {
 		g := &snap.Groups[i]
-		if g.ExeDeleted || inTempDir(g.Exe, s.cfg.TempDirs) {
+		if g.ExeDeleted || inTempDir(g.Exe, s.cfg.TempDirs) || identity(g) == "" {
 			continue
 		}
 		rules = append(rules, ruleFor(g, agentID, "snapshot"))
@@ -495,6 +496,10 @@ func (s *Service) Rules() []*store.ProcessRule {
 	return slices.Clone(s.rules)
 }
 
+// ErrUnidentified is returned when whitelisting a process whose name and
+// executable the agent could not read.
+var ErrUnidentified = errors.New("无法读取这个进程的名称和路径，不能加入白名单，请标记为已处理")
+
 // AllowEvent whitelists the program of an event, for its host or for every
 // host, and handles the event.
 func (s *Service) AllowEvent(ctx context.Context, id int64, allHosts bool) error {
@@ -503,6 +508,9 @@ func (s *Service) AllowEvent(ctx context.Context, id int64, allHosts bool) error
 		return err
 	}
 	g := &Group{Name: e.Name, Exe: e.Exe, User: e.User}
+	if identity(g) == "" {
+		return ErrUnidentified
+	}
 	scope := e.AgentID
 	if allHosts {
 		scope = ""

@@ -173,6 +173,10 @@ func (s *Server) allowProcessEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.procs.AllowEvent(r.Context(), id, req.AllHosts); err != nil {
+		if errors.Is(err, procmon.ErrUnidentified) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		s.internalError(w, err)
 		return
 	}

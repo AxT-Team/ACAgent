@@ -2,6 +2,7 @@ package procmon
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -185,5 +186,41 @@ func TestDisabledHostIgnored(t *testing.T) {
 	svc.Record(ctx, "h2", 0, snapshot(&pb.ProcessGroup{Name: "x", Exe: "/tmp/x"}))
 	if _, ok := svc.Snapshot("h2"); ok {
 		t.Fatal("reports from uncovered hosts must be ignored")
+	}
+}
+
+func TestUnnamedProcess(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.CreateAgent(ctx, "h1", "web-1", "", "hash"); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(st, slog.Default())
+	if err := svc.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sshd := &pb.ProcessGroup{Name: "sshd", Exe: "/usr/sbin/sshd", User: "root"}
+	anon := &pb.ProcessGroup{User: "root", Pid: 1544795}
+	svc.Record(ctx, "h1", 1<<30, snapshot(sshd, anon))
+	if h := svc.Summary("h1"); h.Rules != 1 {
+		t.Fatalf("baseline must skip unnamed processes: %+v", h)
+	}
+	hot := &pb.ProcessGroup{User: "root", Pid: 1544796, CpuPercent: 400}
+	for range 3 {
+		svc.Record(ctx, "h1", 1<<30, snapshot(sshd, hot))
+	}
+	events := svc.OpenEvents("h1")
+	if len(events) != 1 || events[0].Kind != KindCPU {
+		t.Fatalf("unnamed process must not be flagged as new, got %+v", events)
+	}
+	if err := svc.AllowEvent(ctx, events[0].ID, false); !errors.Is(err, ErrUnidentified) {
+		t.Fatalf("whitelisting an unnamed process: %v", err)
+	}
+	if h := svc.Summary("h1"); h.Rules != 1 {
+		t.Fatalf("no rule may be added: %+v", h)
 	}
 }

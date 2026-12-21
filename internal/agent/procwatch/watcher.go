@@ -175,6 +175,12 @@ func (w *Watcher) snapshot(ctx context.Context) *pb.ProcessSnapshot {
 		// when include_cmdline is set
 		args, _ := p.CmdlineSliceWithContext(ctx)
 		pr.exe, pr.deleted = executable(ctx, p, args)
+		if pr.name == "" && pr.exe == "" {
+			// exited while being read; nothing identifies it
+			if alive, err := p.IsRunningWithContext(ctx); err == nil && !alive {
+				continue
+			}
+		}
 		pr.user = w.username(ctx, p)
 		if mi, err := p.MemoryInfoWithContext(ctx); err == nil {
 			pr.rss = mi.RSS
